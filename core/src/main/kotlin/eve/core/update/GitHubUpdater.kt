@@ -56,8 +56,15 @@ class GitHubUpdater(
         .header("Accept", "application/vnd.github+json")
         .build()
 
-    private fun failFor(r: Response): HttpFail =
-        HttpFail(if (r.code == 401 || r.code == 403) MSG_AUTH else "업데이트 확인 실패 (${r.code})")
+    /** 비공개 저장소는 권한이 없으면 404를 주므로, 확인 단계의 404는 토큰 문제로 본다. */
+    private fun failFor(r: Response, download: Boolean = false): HttpFail = HttpFail(
+        when (r.code) {
+            401, 403 -> MSG_AUTH
+            404 -> if (download) MSG_EXPIRED else MSG_AUTH
+            410 -> MSG_EXPIRED
+            else -> "업데이트 확인 실패 (${r.code})"
+        },
+    )
 
     private fun getJson(url: String): JsonObject = http.newCall(request(url)).execute().use { r ->
         if (!r.isSuccessful) throw failFor(r)
@@ -93,7 +100,7 @@ class GitHubUpdater(
     suspend fun downloadApk(c: UpdateCandidate, dest: File): String? = withContext(Dispatchers.IO) {
         try {
             http.newCall(request(c.artifactUrl)).execute().use { r ->
-                if (!r.isSuccessful) throw failFor(r)
+                if (!r.isSuccessful) throw failFor(r, download = true)
                 ZipInputStream(r.body!!.byteStream()).use { zip ->
                     while (true) {
                         val e = zip.nextEntry ?: return@withContext MSG_NO_APK

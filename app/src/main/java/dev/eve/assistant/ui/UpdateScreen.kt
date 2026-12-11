@@ -39,7 +39,6 @@ private fun accentButtonColors() = ButtonDefaults.buttonColors(containerColor = 
 @Composable
 fun UpdateScreen(app: EveApp, modifier: Modifier = Modifier) {
     val state by app.updater.state.collectAsState()
-    val scope = rememberCoroutineScope()
     var token by remember { mutableStateOf("") }
     var hasToken by remember { mutableStateOf(app.settings.githubToken.isNotBlank()) }
 
@@ -73,10 +72,10 @@ fun UpdateScreen(app: EveApp, modifier: Modifier = Modifier) {
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { scope.launch { app.updater.check(manual = true) } }, shape = ButtonShape, colors = accentButtonColors(),
+            Button(onClick = { app.updater.requestCheck(manual = true) }, shape = ButtonShape, colors = accentButtonColors(),
                 enabled = state !is UpdateUi.Checking && state !is UpdateUi.Downloading) { Text("지금 확인") }
             if (state is UpdateUi.Available) {
-                Button(onClick = { scope.launch { app.updater.install() } }, shape = ButtonShape, colors = accentButtonColors()) { Text("설치") }
+                Button(onClick = { app.updater.requestInstall() }, shape = ButtonShape, colors = accentButtonColors()) { Text("설치") }
             }
         }
         Text(
@@ -97,11 +96,9 @@ fun UpdateScreen(app: EveApp, modifier: Modifier = Modifier) {
 @Composable
 fun UpdateBanner(app: EveApp) {
     val state by app.updater.state.collectAsState()
-    val scope = rememberCoroutineScope()
     val text = when (val s = state) {
         is UpdateUi.Available -> "새 버전이 있어요 · 설치"
         UpdateUi.Downloading -> "새 버전 받는 중…"
-        is UpdateUi.Error -> if (s.message.isNotBlank()) "업데이트: ${s.message}" else null
         else -> null
     } ?: return
     Text(
@@ -111,7 +108,7 @@ fun UpdateBanner(app: EveApp) {
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .background(EveColors.AccentSoft, RoundedCornerShape(14.dp))
-            .clickable(enabled = state is UpdateUi.Available) { scope.launch { app.updater.install() } }
+            .clickable(enabled = state is UpdateUi.Available) { app.updater.requestInstall() }
             .padding(horizontal = 14.dp, vertical = 10.dp),
     )
 }

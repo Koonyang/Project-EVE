@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
         val app = application as EveApp
         if (app.settings.wakeEnabled) dev.eve.assistant.wake.WakeService.start(this)
         app.gate.setUiVisible(true)
-        lifecycleScope.launch { app.updater.check(manual = false) }
+        app.updater.requestCheck(manual = false)
     }
 
     override fun onPause() {
@@ -98,6 +98,7 @@ class MainActivity : ComponentActivity() {
                 val drawer = rememberDrawerState(DrawerValue.Closed)
                 val scope = rememberCoroutineScope()
                 BackHandler(enabled = screen != Screen.Chat) { screen = Screen.Chat }
+                BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
 
                 ModalNavigationDrawer(
                     drawerState = drawer,

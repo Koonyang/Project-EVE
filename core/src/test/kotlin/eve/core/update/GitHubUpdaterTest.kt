@@ -73,4 +73,10 @@ class GitHubUpdaterTest {
         server.enqueue(MockResponse().setBody(zip("readme.txt", "x")))
         assertEquals("빌드 파일 안에 APK가 없어요", updater().downloadApk(UpdateCandidate(60, server.url("/zip").toString()), File(dir, "u.apk")))
     }
+
+    @Test fun downloadGoneArtifactMessage(@TempDir dir: File) = runTest {
+        server.enqueue(MockResponse().setResponseCode(410))
+        assertEquals("새 빌드 파일이 만료됐거나 없어요. PC로 업데이트해 주세요",
+            updater().downloadApk(UpdateCandidate(60, server.url("/zip").toString()), File(dir, "u.apk")))
+    }
 }
