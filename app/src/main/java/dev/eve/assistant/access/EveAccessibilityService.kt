@@ -65,11 +65,24 @@ class EveAccessibilityService : AccessibilityService() {
         val rootInfo = src.window?.root ?: rootInActiveWindow
         val snap = rootInfo?.let(::snapshotOf)
         val node = snap?.nodeFor(src)
-        val step = if (snap != null && node != null) stepFor(snap.root, node)
-        else snapshotOf(src).let { stepFor(it.root, it.root) }
+        val step = (if (snap != null && node != null) stepFor(snap.root, node)
+        else snapshotOf(src).let { stepFor(it.root, it.root) })
+            ?: stepFromEvent(event, src)
         if (step == null) return
         steps += step
         overlay?.setCount(steps.size)
+    }
+
+    /**
+     * 클릭 직후 화면이 바뀌면 source의 자식이 이미 사라져 글자를 못 얻는다(뒤로가기처럼 자기 자신에 글자가 있는 건 괜찮음).
+     * 이벤트가 클릭 시점에 담아 온 글자로 단계를 만든다.
+     */
+    private fun stepFromEvent(event: AccessibilityEvent, src: AccessibilityNodeInfo): RoutineStep? {
+        val text = event.text.firstNotNullOfOrNull { eve.core.routine.normText(it?.toString()) }
+        val desc = eve.core.routine.normText(event.contentDescription?.toString())
+        if (text == null && desc == null) return null
+        val level = if (text != null) eve.core.routine.MatchLevel.TEXT else eve.core.routine.MatchLevel.DESC
+        return RoutineStep(text, desc.takeIf { text == null }, src.viewIdResourceName, src.className?.toString(), level, 0)
     }
 
     /** 앱을 처음 화면부터 열고 녹화 시작. 완료면 단계 목록, 취소면 null. */
