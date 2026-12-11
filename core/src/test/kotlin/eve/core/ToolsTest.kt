@@ -42,7 +42,7 @@ class ToolsTest {
         assertTrue(r.exceptionOrNull()!!.message!!.contains("알 수 없는 도구"))
     }
 
-    @Test fun catalogHasEightTools() = assertEquals(
-        setOf("set_alarm", "set_timer", "find_contact", "send_sms", "call", "open_app", "search_in_app", "open_url"),
+    @Test fun catalogHasNineTools() = assertEquals(
+        setOf("set_alarm", "set_timer", "find_contact", "send_sms", "call", "open_app", "search_in_app", "open_url", "run_routine"),
         ToolCatalog.specs.map { it.function.name }.toSet())
 }

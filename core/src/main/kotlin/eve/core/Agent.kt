@@ -17,9 +17,12 @@ class Agent(
     private val clock: () -> ZonedDateTime = { ZonedDateTime.now() },
     private val locale: Locale = Locale.getDefault(),
     private val name: String = DEFAULT_NAME,
+    private val routines: String = "",
+    /** 실행하면 모델을 다시 부르지 않고 결과를 바로 답으로 쓰는 도구(무료 모델 한도 절약). */
+    private val terminalTools: Set<String> = setOf("run_routine"),
 ) {
     suspend fun run(history: MutableList<ChatMessage>, userText: String): String {
-        val system = ChatMessage("system", systemPrompt(clock(), locale, name))
+        val system = ChatMessage("system", systemPrompt(clock(), locale, name, routines))
         if (history.firstOrNull()?.role == "system") history[0] = system else history.add(0, system)
         history += ChatMessage("user", userText)
         repeat(maxSteps) {
@@ -28,6 +31,7 @@ class Agent(
             history += reply
             val calls = reply.toolCalls.orEmpty()
             if (calls.isEmpty()) return reply.content.orEmpty()
+            var terminal: String? = null
             for (call in calls) {
                 val result = ToolParser.parse(call.function.name, call.function.arguments).fold(
                     onSuccess = { action ->
@@ -42,6 +46,11 @@ class Agent(
                     onFailure = { "오류: ${it.message}" },
                 )
                 history += ChatMessage("tool", result, toolCallId = call.id)
+                if (call.function.name in terminalTools) terminal = result
+            }
+            if (terminal != null) {
+                history += ChatMessage("assistant", terminal)
+                return terminal
             }
         }
         return TOO_MANY_STEPS
