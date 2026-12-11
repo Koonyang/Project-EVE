@@ -72,6 +72,16 @@ GitHub → Actions → **Build APK** → 최신 성공 실행 → Artifacts의 `
 - 잠금 상태: 앱 실행과 같은 규칙. 목소리+말투가 맞으면 확인 후 잠금 해제를 요청하고, 풀리면 재생해요.
 - 글자 입력·길게 누르기·드래그는 녹화되지 않아요. 비밀번호 칸은 기록하지 않아요.
 
+## 자동업데이트 (앱에서)
+1. GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token
+   - Repository access: Only select repositories → Project-EVE
+   - Permissions: Actions → Read-only (이것만)
+2. 빌레 → ⚙ → 업데이트 탭에 토큰 붙여넣고 '토큰 저장'.
+3. 폰 설정 → 애플리케이션 → 빌레 → '출처를 알 수 없는 앱 설치' 허용.
+4. 삼성 '자동 차단'이 켜져 있으면 설치가 막힐 수 있음 → 끄거나 아래 PC 방식 사용.
+
+앱을 열 때 하루 1번 새 빌드를 확인하고, 있으면 채팅 위에 "새 버전이 있어요 · 설치"가 떠요. 누르면 받아서 설치 화면이 열리고, 설치 버튼만 누르면 돼요.
+
 ## 업데이트 (PC, 무선)
 처음 한 번: PC에 platform-tools 받기 → 폰 개발자 옵션 → 무선 디버깅 → `adb pair IP:포트` 로 페어링.
 이후 매번:

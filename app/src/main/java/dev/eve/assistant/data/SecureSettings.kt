@@ -32,6 +32,15 @@ class SecureSettings(context: Context) {
         get() = prefs.getString("api_key", null)?.let { decrypt(it) }.orEmpty()
         set(v) = prefs.edit().putString("api_key", encrypt(v.trim())).apply()
 
+    /** GitHub Actions 읽기 전용 토큰(자동업데이트용). API 키와 같은 방식으로 암호화. */
+    var githubToken: String
+        get() = prefs.getString("gh_token", null)?.let { decrypt(it) }.orEmpty()
+        set(v) = prefs.edit().putString("gh_token", encrypt(v.trim())).apply()
+
+    var lastUpdateCheck: Long
+        get() = prefs.getLong("last_update_check", 0L)
+        set(v) = prefs.edit().putLong("last_update_check", v).apply()
+
     var assistantName: String
         get() = prefs.getString("name", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_NAME
         set(v) = prefs.edit().putString("name", v.trim()).apply()

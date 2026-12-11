@@ -33,7 +33,10 @@ android {
         getByName("debug") { signingConfig = signingConfigs.getByName("eve") }
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
