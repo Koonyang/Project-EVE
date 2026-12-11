@@ -25,13 +25,33 @@ import dev.eve.assistant.ui.ConfirmDialog
 import dev.eve.assistant.ui.EveTheme
 import dev.eve.assistant.ui.OnboardingScreen
 import dev.eve.assistant.ui.SettingsScreen
+import dev.eve.assistant.voice.VoiceHelper
+import androidx.compose.runtime.collectAsState
 
 class MainActivity : ComponentActivity() {
+    private lateinit var voice: VoiceHelper
+
+    override fun onResume() {
+        super.onResume()
+        voice.attach()
+    }
+
+    override fun onPause() {
+        voice.detach()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        voice.shutdown()
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = application as EveApp
         val controller = app.controller
+        voice = VoiceHelper(this, controller)
         setContent {
             EveTheme {
                 Surface(Modifier.fillMaxSize()) {
@@ -48,7 +68,8 @@ class MainActivity : ComponentActivity() {
                         when (tab) {
                             0 -> Column(content) {
                                 Row { TextButton(onClick = controller::reset) { Text("새 대화") } }
-                                ChatScreen(controller, Modifier.weight(1f))
+                                val listening by voice.listening.collectAsState()
+                                ChatScreen(controller, Modifier.weight(1f), listening, voice::toggleMic)
                             }
                             1 -> SettingsScreen(app.settings, onSaved = { tab = 0 }, modifier = content)
                             else -> OnboardingScreen(content)

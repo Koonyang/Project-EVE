@@ -76,6 +76,9 @@ class ChatController(
         }
     }
 
+    /** 대화 기록에 남기지 않는 안내/오류 메시지. */
+    fun notice(text: String) = add(text, error = true)
+
     fun reset() {
         job?.cancel()
         gate.answer(false)
