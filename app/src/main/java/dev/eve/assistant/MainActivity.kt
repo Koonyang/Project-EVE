@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import dev.eve.assistant.ui.ChatScreen
 import dev.eve.assistant.ui.ConfirmCard
 import dev.eve.assistant.ui.EveTheme
+import dev.eve.assistant.ui.EnrollScreen
 import dev.eve.assistant.ui.OnboardingScreen
 import dev.eve.assistant.ui.SettingsScreen
 import dev.eve.assistant.voice.VoiceHelper
@@ -62,7 +63,7 @@ class MainActivity : ComponentActivity() {
                     }
                     Column(Modifier.safeDrawingPadding()) {
                         TabRow(selectedTabIndex = tab) {
-                            listOf("채팅", "설정", "시작하기").forEachIndexed { i, label ->
+                            listOf("채팅", "설정", "시작하기", "목소리").forEachIndexed { i, label ->
                                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
                             }
                         }
@@ -75,7 +76,8 @@ class MainActivity : ComponentActivity() {
                                 ChatScreen(controller, Modifier.weight(1f), listening, voice::toggleMic)
                             }
                             1 -> SettingsScreen(app.settings, onSaved = { tab = 0 }, modifier = content)
-                            else -> OnboardingScreen(content)
+                            2 -> OnboardingScreen(content)
+                            else -> EnrollScreen(app.settings, content)
                         }
                     }
                 }
