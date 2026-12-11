@@ -54,14 +54,20 @@ fun stepFor(root: UiNode, clicked: UiNode): RoutineStep? {
     return null
 }
 
-/** 재생: 저장된 단계로 먼저 찾고, 없으면 낮은 단계로 내려가며 첫 후보. */
-fun findNode(root: UiNode, step: RoutineStep): UiNode? {
+/**
+ * 재생: 저장된 단계(level)로 찾는다. fallback이면 낮은 단계로 내려가며 첫 후보를 쓰되,
+ * 글자/설명이 있는 단계는 id만 같은 노드(목록의 다른 항목일 수 있음)로는 절대 대체하지 않는다.
+ */
+fun findNode(root: UiNode, step: RoutineStep, fallback: Boolean = false): UiNode? {
     val all = root.flatten()
     val text = normText(step.text)
     val desc = normText(step.contentDesc)
     val primary = all.filter { matches(it, step.level, text, desc, step.viewId) }
     if (primary.isNotEmpty()) return primary.getOrNull(step.occurrence) ?: primary.first()
+    if (!fallback) return null
+    val labeled = text != null || desc != null
     for (level in MatchLevel.entries.drop(step.level.ordinal + 1)) {
+        if (level == MatchLevel.ID && labeled) continue
         all.firstOrNull { matches(it, level, text, desc, step.viewId) }?.let { return it }
     }
     return null
@@ -84,8 +90,8 @@ sealed interface StepResolution {
 }
 
 /** 가끔만 뜨는 화면(광고·공지) 대응: 이번 단계가 없고 다음 단계가 보이면 건너뛴다. */
-fun resolveStep(root: UiNode, steps: List<RoutineStep>, index: Int): StepResolution {
-    findNode(root, steps[index])?.let { return StepResolution.Found(index, it) }
+fun resolveStep(root: UiNode, steps: List<RoutineStep>, index: Int, fallback: Boolean = false): StepResolution {
+    findNode(root, steps[index], fallback)?.let { return StepResolution.Found(index, it) }
     val next = steps.getOrNull(index + 1) ?: return StepResolution.Missing
-    return findNode(root, next)?.let { StepResolution.Skipped(index + 1, it) } ?: StepResolution.Missing
+    return findNode(root, next, fallback)?.let { StepResolution.Skipped(index + 1, it) } ?: StepResolution.Missing
 }

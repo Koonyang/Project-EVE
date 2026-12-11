@@ -38,6 +38,8 @@ class AndroidActionExecutor(
     private val unlockerProvider: () -> Unlocker? = { null },
     private val onLaunched: () -> Unit = {},
     private val routines: () -> List<Routine> = { emptyList() },
+    /** 재생 후 결과. 대화창이 닫힌 뒤라 따로 음성으로 알릴 때 사용. */
+    private val onRoutineResult: (String) -> Unit = {},
 ) : ActionExecutor {
 
     private val guard = ActionGuard(
@@ -136,7 +138,10 @@ class AndroidActionExecutor(
             PlayResult.ServiceOff -> "접근성 권한이 꺼져 있어요. 빌레 앱 루틴 탭에서 켜 주세요"
             PlayResult.AppMissing -> "앱이 설치되어 있지 않아요"
         }
-        withContext(Dispatchers.Main) { Toast.makeText(context, out, Toast.LENGTH_LONG).show() }
+        withContext(Dispatchers.Main) {
+            Toast.makeText(context, out, Toast.LENGTH_LONG).show()
+            onRoutineResult(out)
+        }
         return out
     }
 

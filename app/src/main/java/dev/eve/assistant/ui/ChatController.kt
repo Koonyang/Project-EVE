@@ -14,6 +14,7 @@ import eve.core.matchesStyle
 import eve.core.effectiveSecurity
 import android.app.KeyguardManager
 import dev.eve.assistant.routine.RoutineRepository
+import dev.eve.assistant.voice.Speaker
 import eve.core.Action
 import eve.core.routine.matchRoutine
 import eve.core.routine.routineSummary
@@ -70,7 +71,10 @@ class ChatController(
         unlockerProvider = { unlocker },
         onLaunched = { _launched.tryEmit(Unit) },
         routines = { routines.routines.value },
+        onRoutineResult = { routineSpeaker.speak(it) },
     )
+    /** 루틴 재생 결과용. 대화창은 이미 닫혀 onReply가 없으므로 앱 수준에서 읽는다(설정의 읽기 옵션 따름). */
+    private val routineSpeaker by lazy { Speaker(appContext, settings) }
     private var job: Job? = null
 
     fun send(text: String) {

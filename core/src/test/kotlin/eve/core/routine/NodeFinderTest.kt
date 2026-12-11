@@ -53,7 +53,23 @@ class NodeFinderTest {
     @Test fun findFallsBackToLowerLevel() {
         val target = n("수강중", id = "other")
         val step = RoutineStep(text = "수강중", viewId = "x", level = MatchLevel.ID_TEXT)
-        assertSame(target, findNode(root(target), step))
+        assertSame(target, findNode(root(target), step, fallback = true))
+    }
+
+    @Test fun strictDoesNotFallBack() {
+        val target = n("수강중", id = "other")
+        assertNull(findNode(root(target), RoutineStep(text = "수강중", viewId = "x", level = MatchLevel.ID_TEXT)))
+    }
+
+    @Test fun fallbackNeverUsesIdOnlyForLabeledStep() {
+        val wrongRow = n("아빠", id = "a:id/name")
+        assertNull(findNode(root(wrongRow), RoutineStep(text = "엄마", viewId = "a:id/name", level = MatchLevel.ID_TEXT), fallback = true))
+    }
+
+    @Test fun resolveStrictIgnoresWeakMatch() {
+        val wrongRow = n("아빠", id = "a:id/name")
+        val steps = listOf(RoutineStep(text = "엄마", viewId = "a:id/name", level = MatchLevel.ID_TEXT))
+        assertEquals(StepResolution.Missing, resolveStep(root(wrongRow), steps, 0))
     }
 
     @Test fun occurrenceOutOfRangeUsesFirst() {

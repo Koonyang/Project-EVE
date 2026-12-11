@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Path
+import android.graphics.Rect
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -108,13 +109,18 @@ class EveAccessibilityService : AccessibilityService() {
         return snapshotOf(root)
     }
 
-    /** 노드(또는 클릭 가능한 조상)를 누른다. 둘 다 없으면 영역 중앙을 탭. */
+    /**
+     * 노드(또는 클릭 가능한 조상)를 누른다. 클릭 가능한 게 없으면 노드 영역 중앙을 탭.
+     * 노드가 이미 사라졌으면(refresh 실패) 아무것도 누르지 않고 false.
+     */
     fun click(snap: Snapshot, node: UiNode): Boolean {
-        val target = clickTarget(snap.root, node)
-        val info = target?.let { snap.infos[it] }
-        if (info != null && info.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
-        val b = node.bounds
-        val path = Path().apply { moveTo((b[0] + b[2]) / 2f, (b[1] + b[3]) / 2f) }
+        val info = clickTarget(snap.root, node)?.let { snap.infos[it] }
+        if (info != null) return info.refresh() && info.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        val src = snap.infos[node] ?: return false
+        if (!src.refresh()) return false
+        val r = Rect()
+        src.getBoundsInScreen(r)
+        val path = Path().apply { moveTo(r.exactCenterX(), r.exactCenterY()) }
         return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 50)).build(), null, null)
     }
 
