@@ -16,9 +16,10 @@ class Agent(
     private val maxSteps: Int = 5,
     private val clock: () -> ZonedDateTime = { ZonedDateTime.now() },
     private val locale: Locale = Locale.getDefault(),
+    private val name: String = DEFAULT_NAME,
 ) {
     suspend fun run(history: MutableList<ChatMessage>, userText: String): String {
-        val system = ChatMessage("system", systemPrompt(clock(), locale))
+        val system = ChatMessage("system", systemPrompt(clock(), locale, name))
         if (history.firstOrNull()?.role == "system") history[0] = system else history.add(0, system)
         history += ChatMessage("user", userText)
         repeat(maxSteps) {
