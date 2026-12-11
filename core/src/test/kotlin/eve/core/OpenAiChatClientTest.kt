@@ -4,6 +4,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.jupiter.api.AfterEach
@@ -144,5 +146,20 @@ class OpenAiChatClientImageTest {
         server.enqueue(MockResponse().setResponseCode(400).setBody("{}"))
         val e = assertFailsWith<ChatApiException> { client().complete(listOf(ChatMessage("user", "x")), emptyList()) }
         assertEquals(400, e.code)
+    }
+}
+
+class OpenAiChatClientCancelTest {
+    @Test fun cancelStopsWaitingForServer() = kotlinx.coroutines.runBlocking {
+        val server = MockWebServer().apply { start() }
+        server.enqueue(MockResponse().setHeadersDelay(10, java.util.concurrent.TimeUnit.SECONDS).setBody("{}"))
+        val client = OpenAiChatClient(server.url("/v1").toString(), "k", "m")
+        val job = launch(kotlinx.coroutines.Dispatchers.Default) { client.complete(listOf(ChatMessage("user", "x")), emptyList()) }
+        kotlinx.coroutines.delay(300)
+        val t0 = System.currentTimeMillis()
+        job.cancelAndJoin()
+        assertTrue(System.currentTimeMillis() - t0 < 2000, "취소 후 2초 안에 끝나야 함")
+        runCatching { server.shutdown() } // 지연 응답 중인 서버 스레드는 정리가 늦을 수 있음
+        Unit
     }
 }

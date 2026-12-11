@@ -191,11 +191,15 @@ class AndroidActionExecutor(
             delay(CLOSE_SETTLE_MS) // 대화창이 닫히고 원래 화면이 보이도록
         }
         val pm = context.packageManager
-        val device = AndroidScreenDevice(svc) { p ->
-            runCatching { pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString() }.getOrDefault(p)
-        }
         val out = supervisorScope {
-            val overlay = withContext(Dispatchers.Main) { ScreenOverlay(svc, onStop = { stopScreen() }).also { it.show() } }
+            lateinit var overlay: ScreenOverlay
+            overlay = withContext(Dispatchers.Main) {
+                // 중지는 바로 보이게: 오버레이를 먼저 내리고 작업 취소(진행 중 요청은 취소로 끊김)
+                ScreenOverlay(svc, onStop = { overlay.hide(); stopScreen() }).also { it.show() }
+            }
+            val device = AndroidScreenDevice(svc, { p ->
+                runCatching { pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString() }.getOrDefault(p)
+            }, overlay)
             val job = async {
                 ScreenAgent(
                     client, device,

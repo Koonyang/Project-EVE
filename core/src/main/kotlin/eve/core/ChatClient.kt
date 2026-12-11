@@ -61,9 +61,7 @@ class OpenAiChatClient(
                 throw ChatApiException("서버 주소(Base URL)가 올바르지 않아요.", e)
             }
             val (code, text, retryAfter) = try {
-                http.newCall(request).execute().use {
-                    Triple(it.code, it.body?.string().orEmpty(), it.header("Retry-After")?.trim()?.toLongOrNull())
-                }
+                awaitCall(http.newCall(request))
             } catch (e: java.net.SocketTimeoutException) {
                 throw ChatApiException("AI 응답 시간이 너무 오래 걸려요. 잠시 후 다시 시도해 주세요.", e)
             } catch (e: IOException) {
@@ -85,6 +83,26 @@ class OpenAiChatClient(
             }
         }
 }
+
+/** 코루틴이 취소되면 진행 중인 HTTP 요청도 바로 끊는다(화면 조작 중지 등). */
+private suspend fun awaitCall(call: okhttp3.Call): Triple<Int, String, Long?> =
+    kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, e: IOException) {
+                if (cont.isActive) cont.resumeWith(Result.failure(e))
+            }
+
+            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                val r = try {
+                    response.use { Result.success(Triple(it.code, it.body?.string().orEmpty(), it.header("Retry-After")?.trim()?.toLongOrNull())) }
+                } catch (e: IOException) {
+                    Result.failure(e)
+                }
+                if (cont.isActive) cont.resumeWith(r)
+            }
+        })
+    }
 
 /** 요청 JSON. 이미지가 붙은 메시지는 content를 [글자, 이미지] 조각 배열로 바꾼다. */
 internal fun requestBody(req: ChatRequest): String {

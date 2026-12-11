@@ -67,3 +67,23 @@ class ScreenViewTest {
         assertEquals("출석체크", v.item(1)?.label)
     }
 }
+
+class ScreenViewReviewTest {
+    private fun n(text: String? = null, clickable: Boolean = false, password: Boolean = false, children: List<UiNode> = emptyList()) =
+        UiNode(text, null, null, "android.widget.TextView", clickable, false, password, intArrayOf(0, 0, 100, 100), children)
+
+    private fun root(vararg c: UiNode) = UiNode(null, null, null, "Frame", false, false, false, intArrayOf(0, 0, 1000, 1000), c.toList())
+
+    @Test fun passwordDescendantNotMerged() {
+        val v = describeScreen(root(n(clickable = true, children = listOf(n("비번"), n("secret99", password = true)))), "앱", 1000, 1000)
+        assertFalse(v.text.contains("secret99"))
+        assertFalse(v.items.single().fullLabel.contains("secret99"))
+    }
+
+    @Test fun fullLabelNotTruncated() {
+        val long = "가".repeat(70)
+        val item = describeScreen(root(n(clickable = true, children = listOf(n(long), n("바로 구매")))), "앱", 1000, 1000).items.single()
+        assertTrue(item.label.length <= 60)
+        assertTrue(item.fullLabel.endsWith("바로 구매"))
+    }
+}

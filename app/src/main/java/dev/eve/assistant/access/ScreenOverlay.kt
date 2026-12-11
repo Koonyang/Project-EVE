@@ -12,12 +12,18 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** AI 화면 조작 중 아래쪽에 뜨는 진행 표시 + 중지 버튼. 위험 버튼 확인도 여기서 받는다. 메인 스레드에서 만들 것. */
 class ScreenOverlay(private val service: AccessibilityService, onStop: () -> Unit) {
-    private companion object { const val CONFIRM_MS = 20_000L }
+    private companion object {
+        const val CONFIRM_MS = 20_000L
+        const val PASS_SETTLE_MS = 120L
+        const val GESTURE_SETTLE_MS = 400L
+    }
 
     private val wm = service.getSystemService(WindowManager::class.java)
     private val status = TextView(service).apply {
@@ -45,6 +51,7 @@ class ScreenOverlay(private val service: AccessibilityService, onStop: () -> Uni
         })
     }
     private var shown = false
+    private var lp: WindowManager.LayoutParams? = null
 
     fun show() {
         if (shown) return
@@ -59,7 +66,30 @@ class ScreenOverlay(private val service: AccessibilityService, onStop: () -> Uni
             y = 160
         }
         wm.addView(view, lp)
+        this.lp = lp
         shown = true
+    }
+
+    private fun setPassThrough(on: Boolean) {
+        val p = lp ?: return
+        if (!shown) return
+        p.alpha = if (on) 0f else 1f
+        p.flags = if (on) p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        else p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        runCatching { wm.updateViewLayout(view, p) }
+    }
+
+    /** 실제 터치·스크린샷 동안 잠깐 투명+터치 통과로 둔다(오버레이가 터치를 가로채거나 캡처에 찍히지 않도록). */
+    suspend fun <T> passThroughWhile(block: suspend () -> T): T {
+        withContext(Dispatchers.Main) { setPassThrough(true) }
+        delay(PASS_SETTLE_MS)
+        try {
+            val r = block()
+            delay(GESTURE_SETTLE_MS) // dispatchGesture는 비동기라 터치가 끝날 때까지 통과 상태 유지
+            return r
+        } finally {
+            withContext(NonCancellable + Dispatchers.Main) { setPassThrough(false) }
+        }
     }
 
     fun setProgress(step: Int, max: Int, line: String) {

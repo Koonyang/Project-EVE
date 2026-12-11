@@ -4,6 +4,7 @@ import eve.core.screen.ScreenAction
 import eve.core.screen.ScreenCapture
 import eve.core.screen.ScreenDevice
 import eve.core.screen.ScreenItem
+import eve.core.screen.isRisky
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -12,6 +13,7 @@ import kotlinx.coroutines.withContext
 class AndroidScreenDevice(
     private val svc: EveAccessibilityService,
     private val appLabel: (String) -> String,
+    private val overlay: ScreenOverlay? = null,
 ) : ScreenDevice {
     private companion object {
         const val POLL_MS = 500L
@@ -27,7 +29,12 @@ class AndroidScreenDevice(
         ScreenCapture(snap.root, appLabel(pkg), w, h)
     }
 
-    override suspend fun screenshotJpegBase64(): String? = svc.screenshotJpegBase64()
+    override suspend fun screenshotJpegBase64(): String? = pass { svc.screenshotJpegBase64() }
+
+    private suspend fun <T> pass(block: suspend () -> T): T {
+        val o = overlay ?: return block()
+        return o.passThroughWhile(block)
+    }
 
     override suspend fun perform(action: ScreenAction, item: ScreenItem?): Boolean {
         val snap = last ?: return false
@@ -36,7 +43,8 @@ class AndroidScreenDevice(
             return true
         }
         val before = screenSignature(snap.root)
-        val ok = withContext(Dispatchers.Default) {
+        val ok = pass {
+            withContext(Dispatchers.Default) {
             when (action) {
                 is ScreenAction.Tap -> svc.click(snap, item!!.node)
                 is ScreenAction.TapXY -> svc.tapAt(action.x, action.y)
@@ -45,11 +53,12 @@ class AndroidScreenDevice(
                 ScreenAction.Back -> svc.back()
                 else -> false
             }
+            }
         }
         if (!ok) return false
-        if (!waitForChange(before) && action is ScreenAction.Tap) {
-            // 접근성 클릭을 무시하는 앱 → 실제 터치로 한 번 더
-            if (svc.tap(snap, item!!.node)) waitForChange(before)
+        if (!waitForChange(before) && action is ScreenAction.Tap && !isRisky(item!!.fullLabel)) {
+            // 접근성 클릭을 무시하는 앱 → 실제 터치로 한 번 더. 결제 같은 위험 버튼은 두 번 눌릴 수 있어 하지 않음.
+            if (pass { svc.tap(snap, item.node) }) waitForChange(before)
         }
         return true
     }

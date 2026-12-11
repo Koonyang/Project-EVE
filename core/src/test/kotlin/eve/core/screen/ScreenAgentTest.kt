@@ -156,3 +156,48 @@ class ScreenAgentTest {
         assertEquals(5, recent.lines().size)
     }
 }
+
+class ScreenAgentReviewTest {
+    private class Client(vararg replies: ChatMessage) : ChatClient {
+        val queue = ArrayDeque(replies.toList())
+        var calls = 0
+        override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage { calls++; return queue.removeFirst() }
+    }
+
+    private class Device(val root: UiNode, val shot: String? = null) : ScreenDevice {
+        override suspend fun capture() = ScreenCapture(root, "앱", 1000, 1000)
+        override suspend fun screenshotJpegBase64() = shot
+        override suspend fun perform(action: ScreenAction, item: ScreenItem?) = true
+    }
+
+    private fun node(text: String?, clickable: Boolean = true, children: List<UiNode> = emptyList()) =
+        UiNode(text, null, null, "Button", clickable, false, false, intArrayOf(0, 0, 10, 10), children)
+
+    private fun screen(vararg c: UiNode) = UiNode(null, null, null, "Frame", false, false, false, intArrayOf(0, 0, 1000, 1000), c.toList())
+
+    private fun call(name: String, args: String = "{}") =
+        ChatMessage("assistant", null, toolCalls = listOf(ToolCall("c", function = FunctionCall(name, args))))
+
+    @Test fun longLabelRiskStillConfirmed() = runTest {
+        val card = node(null, children = listOf(node("가".repeat(70), clickable = false), node("바로 구매", clickable = false)))
+        val asked = mutableListOf<String>()
+        val out = ScreenAgent(Client(call("tap", """{"index":1}""")), Device(screen(card, node("a"), node("b"))),
+            confirmRisk = { asked += it; false }).run("x")
+        assertEquals(1, asked.size)
+        assertTrue(out.contains("안 누르고 멈췄어요"))
+    }
+
+    @Test fun needScreenshotUnavailableStops() = runTest {
+        val c = Client(call("need_screenshot"))
+        val out = ScreenAgent(c, Device(screen(node("a"), node("b"), node("c")), shot = null), confirmRisk = { true }).run("x")
+        assertEquals(SCREEN_NO_SCREENSHOT, out)
+        assertEquals(1, c.calls)
+    }
+
+    @Test fun unlabeledButtonsDoNotCountWithoutScreenshot() = runTest {
+        val c = Client()
+        val out = ScreenAgent(c, Device(screen(node(null), node(null)), shot = null), confirmRisk = { true }).run("x")
+        assertEquals(SCREEN_NO_SCREENSHOT, out)
+        assertEquals(0, c.calls)
+    }
+}

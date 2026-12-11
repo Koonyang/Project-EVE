@@ -67,8 +67,9 @@ class ScreenAgent(
             var image: String? = null
             if (view.needsImage || forceImage) {
                 image = device.screenshotJpegBase64()
-                val hasButtons = view.items.any { it.kind == ItemKind.BUTTON || it.kind == ItemKind.INPUT }
-                if (image == null && !hasButtons) return SCREEN_NO_SCREENSHOT
+                val hasButtons = view.items.any { (it.kind == ItemKind.BUTTON || it.kind == ItemKind.INPUT) && it.label.isNotBlank() }
+                // AI가 이미지를 달라고 했는데 못 찍으면 계속 같은 요청을 반복하므로 멈춘다(무료 한도 보호).
+                if (image == null && (forceImage || !hasButtons)) return SCREEN_NO_SCREENSHOT
             }
             forceImage = false
             val user = "목표: $goal\n최근 행동:\n${recent.joinToString("\n").ifEmpty { "(없음)" }}\n현재 화면:\n${view.text}"
@@ -119,7 +120,7 @@ class ScreenAgent(
             while (keys.size > STUCK_REPEATS) keys.removeFirst()
             if (keys.size == STUCK_REPEATS && keys.all { it == key }) return SCREEN_STUCK
             val riskLabel = when (action) {
-                is ScreenAction.Tap -> item!!.label
+                is ScreenAction.Tap -> item!!.fullLabel
                 is ScreenAction.TapXY -> action.label
                 else -> null
             }

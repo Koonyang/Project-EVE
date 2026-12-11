@@ -14,6 +14,8 @@ class ScreenItem(
     val cx: Int,
     val cy: Int,
     val node: UiNode,
+    /** 자르지 않은 글자. 위험 버튼 판정용. */
+    val fullLabel: String = label,
 )
 
 class ScreenView(val items: List<ScreenItem>, val text: String, val needsImage: Boolean) {
@@ -28,24 +30,26 @@ private fun UiNode.visible() = bounds[2] > bounds[0] && bounds[3] > bounds[1]
 
 private fun UiNode.ownText(): List<String> = listOfNotNull(normText(text), normText(contentDesc)).distinct()
 
-/** 클릭 가능한 노드의 글자: 자기 글자 + 클릭 불가 후손 글자(클릭 가능한 후손에서 멈춤). */
+/** 클릭 가능한 노드의 글자: 자기 글자 + 클릭 불가 후손 글자(클릭 가능한 후손에서 멈춤). 비밀번호 칸은 내용 대신 표시만. 자르지 않음. */
 private fun mergedLabel(n: UiNode): String {
     val parts = ArrayList<String>()
     fun walk(x: UiNode) {
+        if (x.isPassword) { parts += PASSWORD_LABEL; return }
         parts += x.ownText()
         x.children.filter { it.visible() && !it.clickable }.forEach(::walk)
     }
     walk(n)
-    return parts.distinct().joinToString(" ").take(MAX_LABEL)
+    return parts.distinct().joinToString(" ")
 }
 
 /** 접근성 트리를 번호 붙은 목록으로. 비밀번호 칸 내용은 넣지 않는다. */
 fun describeScreen(root: UiNode, appLabel: String, width: Int, height: Int): ScreenView {
     val items = ArrayList<ScreenItem>()
-    fun add(n: UiNode, label: String, kind: ItemKind) {
+    fun add(n: UiNode, full: String, kind: ItemKind) {
+        val label = full.take(MAX_LABEL)
         val cx = ((n.bounds[0] + n.bounds[2]) / 2L * 1000 / width.coerceAtLeast(1)).toInt().coerceIn(0, 1000)
         val cy = ((n.bounds[1] + n.bounds[3]) / 2L * 1000 / height.coerceAtLeast(1)).toInt().coerceIn(0, 1000)
-        items += ScreenItem(items.size + 1, label, kind, n.isPassword, cx, cy, n)
+        items += ScreenItem(items.size + 1, label, kind, n.isPassword, cx, cy, n, full)
     }
     fun walk(n: UiNode, underClickable: Boolean) {
         if (!n.visible()) return
@@ -57,7 +61,7 @@ fun describeScreen(root: UiNode, appLabel: String, width: Int, height: Int): Scr
             }
             n.scrollable -> add(n, "스크롤 영역", ItemKind.SCROLL)
             !underClickable && n.ownText().isNotEmpty() ->
-                add(n, if (n.isPassword) PASSWORD_LABEL else n.ownText().joinToString(" ").take(MAX_LABEL), ItemKind.TEXT)
+                add(n, if (n.isPassword) PASSWORD_LABEL else n.ownText().joinToString(" "), ItemKind.TEXT)
         }
         n.children.forEach { walk(it, underClickable || n.clickable) }
     }
