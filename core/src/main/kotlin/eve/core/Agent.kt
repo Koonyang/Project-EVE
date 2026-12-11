@@ -23,7 +23,8 @@ class Agent(
         if (history.firstOrNull()?.role == "system") history[0] = system else history.add(0, system)
         history += ChatMessage("user", userText)
         repeat(maxSteps) {
-            val reply = client.complete(history.toList(), ToolCatalog.specs)
+            val raw = client.complete(history.toList(), ToolCatalog.specs)
+            val reply = normalizeReply(raw, history.size)
             history += reply
             val calls = reply.toolCalls.orEmpty()
             if (calls.isEmpty()) return reply.content.orEmpty()
@@ -45,4 +46,16 @@ class Agent(
         }
         return TOO_MANY_STEPS
     }
+}
+
+/**
+ * 서버 호환성: 도구 호출 메시지의 content가 null이면 ""로, 비어 있는 호출 id는 채운다.
+ * (content null이나 빈 id를 거부하는 OpenAI 호환 서버가 있음)
+ */
+private fun normalizeReply(reply: ChatMessage, seq: Int): ChatMessage {
+    val calls = reply.toolCalls?.takeIf { it.isNotEmpty() } ?: return reply
+    return reply.copy(
+        content = reply.content ?: "",
+        toolCalls = calls.mapIndexed { i, c -> if (c.id.isBlank()) c.copy(id = "call_${seq}_$i") else c },
+    )
 }

@@ -55,10 +55,11 @@ class OpenAiChatClient(
             } catch (e: IOException) {
                 throw ChatApiException("네트워크 연결에 실패했어요.", e)
             }
+            val detail = serverErrorMessage(text)?.let { "\n서버 메시지: $it" }.orEmpty()
             when {
-                code == 401 || code == 403 -> throw ChatApiException("API 키가 올바르지 않거나 권한이 없어요. ($code)")
-                code == 429 -> throw ChatApiException("요청 한도를 넘었어요. 잠시 후 다시 시도해 주세요. (429)")
-                code !in 200..299 -> throw ChatApiException("AI 서버 오류가 발생했어요. ($code)")
+                code == 401 || code == 403 -> throw ChatApiException("API 키가 올바르지 않거나 권한이 없어요. ($code)$detail")
+                code == 429 -> throw ChatApiException("요청 한도를 넘었어요. 잠시 후 다시 시도해 주세요. (429)$detail")
+                code !in 200..299 -> throw ChatApiException("AI 서버 오류가 발생했어요. ($code)$detail")
             }
             try {
                 EveJson.decodeFromString(ChatResponse.serializer(), text).choices.firstOrNull()?.message
@@ -69,4 +70,23 @@ class OpenAiChatClient(
                 throw ChatApiException("AI 응답을 해석할 수 없어요.", e)
             }
         }
+}
+
+/** OpenAI 형식 {"error":{"message":..}} 또는 그 배열 형식에서 오류 메시지를 꺼낸다. 최대 300자. */
+internal fun serverErrorMessage(body: String): String? = try {
+    val root = EveJson.parseToJsonElement(body)
+    val obj = when (root) {
+        is kotlinx.serialization.json.JsonArray -> root.firstOrNull() as? kotlinx.serialization.json.JsonObject
+        is kotlinx.serialization.json.JsonObject -> root
+        else -> null
+    }
+    val err = obj?.get("error")
+    val msg = when (err) {
+        is kotlinx.serialization.json.JsonObject -> (err["message"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+        is kotlinx.serialization.json.JsonPrimitive -> err.content
+        else -> (obj?.get("message") as? kotlinx.serialization.json.JsonPrimitive)?.content
+    }
+    msg?.take(300)
+} catch (e: Exception) {
+    body.trim().takeIf { it.isNotEmpty() && !it.startsWith("<") }?.take(200)
 }

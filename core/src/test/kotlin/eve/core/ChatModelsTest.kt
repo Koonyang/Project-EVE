@@ -22,3 +22,11 @@ class ChatModelsTest {
         assertFalse(s.contains("tool_calls"), s)
     }
 }
+
+class ChatModelsCompatTest {
+    @Test fun toolCallWithoutIdParses() {
+        val json = """{"choices":[{"message":{"role":"assistant","tool_calls":[{"type":"function","function":{"name":"set_timer","arguments":"{}"}}]}}]}"""
+        val res = EveJson.decodeFromString(ChatResponse.serializer(), json)
+        assertEquals("", res.choices[0].message.toolCalls!![0].id)
+    }
+}

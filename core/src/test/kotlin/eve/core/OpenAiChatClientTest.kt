@@ -76,3 +76,26 @@ class OpenAiChatClientTimeoutTest {
     @Test fun defaultClientWaitsLongEnough() =
         assertTrue(OpenAiChatClient.DEFAULT_HTTP.readTimeoutMillis >= 60_000)
 }
+
+class OpenAiChatClientErrorBodyTest {
+    @Test fun showsServerErrorMessage() = runTest {
+        val server = MockWebServer().apply { start() }
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"message":"messages[2].content must be a string","type":"invalid_request_error"}}"""))
+        val e = assertFailsWith<ChatApiException> {
+            OpenAiChatClient(server.url("/v1").toString(), "k", "m").complete(listOf(ChatMessage("user", "x")), emptyList())
+        }
+        assertTrue(e.userMessage.contains("400"), e.userMessage)
+        assertTrue(e.userMessage.contains("must be a string"), e.userMessage)
+        server.shutdown()
+    }
+
+    @Test fun showsServerErrorArrayForm() = runTest {
+        val server = MockWebServer().apply { start() }
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""[{"error":{"code":400,"message":"Invalid tool_call_id"}}]"""))
+        val e = assertFailsWith<ChatApiException> {
+            OpenAiChatClient(server.url("/v1").toString(), "k", "m").complete(listOf(ChatMessage("user", "x")), emptyList())
+        }
+        assertTrue(e.userMessage.contains("Invalid tool_call_id"), e.userMessage)
+        server.shutdown()
+    }
+}

@@ -105,3 +105,28 @@ class AgentFixesTest {
         kotlin.test.assertNotSame<List<ChatMessage>>(history, client.last!!)
     }
 }
+
+class AgentCompatTest {
+    private class Recording(vararg replies: ChatMessage) : ChatClient {
+        val queue = ArrayDeque(replies.toList())
+        val sent = mutableListOf<List<ChatMessage>>()
+        override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage {
+            sent += messages
+            return queue.removeFirst()
+        }
+    }
+
+    @Test fun toolCallMessageGetsEmptyContentAndId() = runTest {
+        val client = Recording(
+            ChatMessage("assistant", toolCalls = listOf(ToolCall("", function = FunctionCall("set_timer", """{"seconds":5}""")))),
+            ChatMessage("assistant", "됐어"),
+        )
+        Agent(client, { "ok" }).run(mutableListOf(), "타이머")
+        val second = client.sent[1]
+        val assistant = second.first { it.toolCalls != null }
+        assertEquals("", assistant.content)
+        val id = assistant.toolCalls!![0].id
+        assertTrue(id.isNotBlank())
+        assertEquals(id, second.first { it.role == "tool" }.toolCallId)
+    }
+}
