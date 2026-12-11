@@ -1,0 +1,79 @@
+package eve.core
+
+import java.time.ZonedDateTime
+import java.util.Locale
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Test
+
+class AgentTest {
+    private class FakeClient(vararg replies: ChatMessage) : ChatClient {
+        val queue = ArrayDeque(replies.toList())
+        var calls = 0
+        var repeatLast: ChatMessage? = null
+        override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage {
+            calls++
+            return queue.removeFirstOrNull() ?: repeatLast!!
+        }
+    }
+
+    private fun toolCall(id: String, name: String, args: String) =
+        ChatMessage("assistant", toolCalls = listOf(ToolCall(id, function = FunctionCall(name, args))))
+
+    @Test fun plainAnswer() = runTest {
+        val history = mutableListOf<ChatMessage>()
+        val out = Agent(FakeClient(ChatMessage("assistant", "안녕")), { "x" }).run(history, "hi")
+        assertEquals("안녕", out)
+        assertEquals(listOf("system", "user", "assistant"), history.map { it.role })
+    }
+
+    @Test fun executesToolThenAnswers() = runTest {
+        val executed = mutableListOf<Action>()
+        val client = FakeClient(
+            toolCall("c1", "set_alarm", """{"hour":7,"minute":0}"""),
+            ChatMessage("assistant", "7시 알람 맞췄어"),
+        )
+        val history = mutableListOf<ChatMessage>()
+        val out = Agent(client, { executed += it; "완료" }).run(history, "7시 알람")
+        assertEquals(listOf<Action>(Action.SetAlarm(7, 0, null, null)), executed)
+        assertTrue(history.any { it.role == "tool" && it.toolCallId == "c1" && it.content == "완료" })
+        assertEquals("7시 알람 맞췄어", out)
+    }
+
+    @Test fun badArgsReportedToModel() = runTest {
+        var execCount = 0
+        val client = FakeClient(toolCall("c1", "set_alarm", "{bad"), ChatMessage("assistant", "다시 말해줘"))
+        val history = mutableListOf<ChatMessage>()
+        Agent(client, { execCount++; "x" }).run(history, "알람")
+        assertEquals(0, execCount)
+        assertTrue(history.first { it.role == "tool" }.content!!.startsWith("오류"))
+    }
+
+    @Test fun executorExceptionReportedToModel() = runTest {
+        val client = FakeClient(toolCall("c1", "call", """{"to":"1"}"""), ChatMessage("assistant", "실패했어"))
+        val history = mutableListOf<ChatMessage>()
+        Agent(client, { error("권한 없음") }).run(history, "전화")
+        assertEquals("오류: 권한 없음", history.first { it.role == "tool" }.content)
+    }
+
+    @Test fun stopsAfterMaxSteps() = runTest {
+        val client = FakeClient().apply { repeatLast = toolCall("c", "open_app", """{"name":"a"}""") }
+        val out = Agent(client, { "ok" }).run(mutableListOf(), "loop")
+        assertEquals(TOO_MANY_STEPS, out)
+        assertEquals(5, client.calls)
+    }
+
+    @Test fun keepsSingleSystemMessageAcrossTurns() = runTest {
+        val history = mutableListOf<ChatMessage>()
+        val agent = Agent(FakeClient(ChatMessage("assistant", "a"), ChatMessage("assistant", "b")), { "x" })
+        agent.run(history, "1"); agent.run(history, "2")
+        assertEquals(1, history.count { it.role == "system" })
+    }
+
+    @Test fun promptContainsTime() {
+        val p = systemPrompt(ZonedDateTime.parse("2026-12-11T09:05+09:00[Asia/Seoul]"), Locale.KOREA)
+        assertTrue(p.contains("2026-12-11"))
+        assertTrue(p.contains("find_contact"))
+    }
+}
