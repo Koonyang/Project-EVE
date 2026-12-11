@@ -61,8 +61,8 @@
 
 **Interfaces:**
 - Produces:
-  - `sealed interface Action` — `SetAlarm(hour: Int, minute: Int, label: String?, days: List<Int>?)` (days: 1=일..7=토, `Calendar` 규약), `SetTimer(seconds: Int, label: String?)`, `FindContact(name: String)`, `SendSms(to: String, body: String)`, `Call(to: String)`, `OpenApp(name: String)`
-  - `object ToolCatalog { val specs: List<ToolSpec> }` — 도구명 `set_alarm`, `set_timer`, `find_contact`, `send_sms`, `call`, `open_app`. `send_sms`/`call`의 `to` 설명: "전화번호. 이름만 알면 먼저 find_contact로 번호를 찾을 것".
+  - `sealed interface Action` — `SetAlarm(hour: Int, minute: Int, label: String?, days: List<Int>?)` (days: 1=일..7=토, `Calendar` 규약), `SetTimer(seconds: Int, label: String?)`, `FindContact(name: String)`, `SendSms(to: String, body: String)`, `Call(to: String)`, `OpenApp(name: String)`, `SearchInApp(app: String, query: String)`, `OpenUrl(url: String)`
+  - `object ToolCatalog { val specs: List<ToolSpec> }` — 도구명 `set_alarm`, `set_timer`, `find_contact`, `send_sms`, `call`, `open_app`, `search_in_app`, `open_url`. `send_sms`/`call`의 `to` 설명: "전화번호. 이름만 알면 먼저 find_contact로 번호를 찾을 것".
   - `object ToolParser { fun parse(name: String, argumentsJson: String): Result<Action> }`
 
 - [ ] **Step 1: 실패 테스트**
@@ -72,7 +72,9 @@
   - `parsesSendSms`: → `SendSms("01012345678","늦어")`
   - `failsOnMalformedJson`: `parse("call", "{to:")` → `isFailure`, 예외 없음
   - `failsOnUnknownTool`: `parse("delete_all", "{}")` → `isFailure`, 메시지에 `"알 수 없는 도구"` 포함
-  - `catalogHasSixTools`: `ToolCatalog.specs.map{it.function.name}.toSet()` == 위 6개
+  - `parsesSearchInApp`: `parse("search_in_app", """{"app":"유튜브","query":"밤수록"}""")` → `SearchInApp("유튜브","밤수록")`
+  - `rejectsNonUrl`: `parse("open_url", """{"url":"그냥 글자"}""")` → `isFailure` (`scheme://` 형식 필요)
+  - `catalogHasEightTools`: `ToolCatalog.specs.map{it.function.name}.toSet()` == 위 8개
 - [ ] **Step 2:** `./gradlew :core:test --tests '*ToolsTest'` → FAIL.
 - [ ] **Step 3:** 구현. 파싱은 `EveJson.parseToJsonElement` 후 필드 추출, 범위 검증(hour 0–23, minute 0–59, seconds > 0, 문자열 비어있지 않음).
 - [ ] **Step 4:** 테스트 → PASS.
@@ -128,15 +130,16 @@
 - [ ] **Step 4:** 테스트 → PASS.
 - [ ] **Step 5:** 커밋 `feat(core): 에이전트 도구 루프`.
 
-### Task 5: 앱 이름 매칭 + 프리셋
+### Task 5: 앱 이름 매칭 + 검색 딥링크 + 프리셋
 
 **Files:**
-- Create: `core/src/main/kotlin/eve/core/AppMatcher.kt`, `core/src/main/kotlin/eve/core/Presets.kt`
-- Test: `core/src/test/kotlin/eve/core/AppMatcherTest.kt`
+- Create: `core/src/main/kotlin/eve/core/AppMatcher.kt`, `core/src/main/kotlin/eve/core/SearchLinks.kt`, `core/src/main/kotlin/eve/core/Presets.kt`
+- Test: `core/src/test/kotlin/eve/core/AppMatcherTest.kt`, `core/src/test/kotlin/eve/core/SearchLinksTest.kt`
 
 **Interfaces:**
 - Produces:
   - `data class AppEntry(label: String, packageName: String)`; `fun matchApp(query: String, apps: List<AppEntry>): AppEntry?`
+  - `fun searchUrl(app: String, query: String): String?` — 앱 이름 별칭(대소문자·공백 무시) → URL, query는 UTF-8 URL 인코딩: 유튜브/youtube → `https://www.youtube.com/results?search_query=Q`, 네이버/naver → `https://m.search.naver.com/search.naver?query=Q`, 구글/google → `https://www.google.com/search?q=Q`, 플레이스토어/play store → `market://search?q=Q`, 네이버지도 → `nmap://search?query=Q&appname=dev.eve.assistant`, 카카오맵 → `kakaomap://search?q=Q`. 모르는 앱 → null.
   - `data class ProviderPreset(name: String, baseUrl: String, defaultModel: String)`; `val PRESETS: List<ProviderPreset>` — OpenAI(`https://api.openai.com/v1`), OpenRouter(`https://openrouter.ai/api/v1`), Groq(`https://api.groq.com/openai/v1`), 직접 입력. 모델 기본값은 구현 시점 최신으로.
 
 - [ ] **Step 1: 실패 테스트** (apps: 카카오톡/com.kakao.talk, 카카오맵/net.daum.android.map, YouTube/com.google.android.youtube, 설정/com.android.settings):
@@ -145,6 +148,9 @@
   - `prefix`: "카카오" → null 아님 (모호하면 라벨 짧은 쪽 우선 = 카카오톡, 길이 같으면 목록 순)
   - `typoTolerance`: "youtbe" → YouTube (편집거리 ≤ 2)
   - `noMatch`: "넷플릭스" → null
+  - `SearchLinksTest.youtube`: `searchUrl("유튜브","밤수록")` == `"https://www.youtube.com/results?search_query=%EB%B0%A4%EC%88%98%EB%A1%9D"`
+  - `SearchLinksTest.aliasCaseInsensitive`: `searchUrl("YouTube","a b")` 가 `search_query=a+b`로 끝남
+  - `SearchLinksTest.unknown`: `searchUrl("넷플릭스","x")` == null
 - [ ] **Step 2:** 테스트 → FAIL.
 - [ ] **Step 3:** 구현. 정규화(소문자, 공백 제거) 후 우선순위: 정확 일치 > 접두 > 포함 > 편집거리 ≤ 2(최소값).
 - [ ] **Step 4:** 테스트 → PASS.
@@ -161,7 +167,7 @@
 - Produces:
   - `class SecureSettings(context)` — `baseUrl`, `model`, `apiKey`(Keystore AES/GCM 암호화, 키 alias `eve_api_key`), `ttsEnabled: Boolean`; SharedPreferences `eve_settings`.
   - `class ConfirmGate { val pending: StateFlow<ConfirmRequest?>; suspend fun ask(title: String, detail: String): Boolean; fun answer(ok: Boolean) }`
-  - `class AndroidActionExecutor(context, gate: ConfirmGate) : ActionExecutor` — SetAlarm/SetTimer: `AlarmClock` 인텐트 + `EXTRA_SKIP_UI`; FindContact: `ContactsContract` 이름 LIKE 검색, 최대 5명 "이름: 번호" 줄바꿈 반환; SendSms: `gate.ask("문자 보내기", "$to\n$body")` 후 `SmsManager.sendMultipartTextMessage`; Call: `gate.ask("전화 걸기", to)` 후 `ACTION_CALL`; OpenApp: 런처 앱 목록 → `matchApp` → `getLaunchIntentForPackage`. 거절 시 `"사용자가 취소함"`, 권한 없음 시 `"권한 없음: <권한명>"`.
+  - `class AndroidActionExecutor(context, gate: ConfirmGate) : ActionExecutor` — SetAlarm/SetTimer: `AlarmClock` 인텐트 + `EXTRA_SKIP_UI`; FindContact: `ContactsContract` 이름 LIKE 검색, 최대 5명 "이름: 번호" 줄바꿈 반환; SendSms: `gate.ask("문자 보내기", "$to\n$body")` 후 `SmsManager.sendMultipartTextMessage`; Call: `gate.ask("전화 걸기", to)` 후 `ACTION_CALL`; OpenApp: 런처 앱 목록 → `matchApp` → `getLaunchIntentForPackage`. SearchInApp: `searchUrl` → null이면 `"지원하지 않는 앱"` 반환, 아니면 ACTION_VIEW. OpenUrl: ACTION_VIEW, 처리할 앱 없으면 `"열 수 있는 앱 없음"`. 거절 시 `"사용자가 취소함"`, 권한 없음 시 `"권한 없음: <권한명>"`.
   - `class ChatViewModel(app)` — `messages: StateFlow<List<UiMessage>>`, `send(text: String)`, `busy: StateFlow<Boolean>`; `ChatApiException.userMessage`를 채팅에 표시.
 
 - [ ] **Step 1:** `app/build.gradle.kts`(Compose, minSdk 29, compileSdk 35, `implementation(project(":core"))`), 매니페스트 권한: RECORD_AUDIO, SEND_SMS, CALL_PHONE, READ_CONTACTS, com.android.alarm.permission.SET_ALARM, QUERY_ALL_PACKAGES, INTERNET.
@@ -187,4 +193,4 @@
 - [ ] **Step 1:** 구현 + 매니페스트 등록.
 - [ ] **Step 2:** 푸시 → CI 성공·아티팩트 확인(Task 6 Step 3과 동일 명령).
 - [ ] **Step 3:** 커밋 `feat(app): 기본 어시스턴트 등록, 음성 입출력`.
-- [ ] **Step 4: 사용자 실기기 확인 체크리스트** (README에 기록): 설치 → 제한된 설정 허용 → 권한 허용 → 기본 디지털 어시스턴트를 EVE로 → 전원 길게 → "내일 7시 알람" / "5분 타이머" / "엄마한테 늦는다고 문자" (확인 카드 표시) / "유튜브 열어" / 잘못된 API 키로 오류 메시지 확인.
+- [ ] **Step 4: 사용자 실기기 확인 체크리스트** (README에 기록): 설치 → 제한된 설정 허용 → 권한 허용 → 기본 디지털 어시스턴트를 EVE로 → 전원 길게 → "내일 7시 알람" / "5분 타이머" / "엄마한테 늦는다고 문자" (확인 카드 표시) / "유튜브 열어" / "유튜브 켜서 밤수록 검색해줘" / 잘못된 API 키로 오류 메시지 확인.
