@@ -1,6 +1,2 @@
-plugins {
-    id("org.jetbrains.kotlin.jvm") version "2.0.21" apply false
-    id("org.jetbrains.kotlin.android") version "2.0.21" apply false
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.0.21" apply false
-    id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
-}
+// 플러그인은 각 모듈이 직접 버전을 지정한다.
+// 로컬(안드로이드 SDK/구글 메이븐 없음)에서도 :core 빌드가 가능하게 하기 위함.

@@ -1,0 +1,69 @@
+package dev.eve.assistant.data
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import eve.core.PRESETS
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+class SecureSettings(context: Context) {
+    private val prefs = context.getSharedPreferences("eve_settings", Context.MODE_PRIVATE)
+
+    var baseUrl: String
+        get() = prefs.getString("base_url", null) ?: PRESETS[0].baseUrl
+        set(v) = prefs.edit().putString("base_url", v.trim()).apply()
+
+    var model: String
+        get() = prefs.getString("model", null) ?: PRESETS[0].defaultModel
+        set(v) = prefs.edit().putString("model", v.trim()).apply()
+
+    var ttsEnabled: Boolean
+        get() = prefs.getBoolean("tts", true)
+        set(v) = prefs.edit().putBoolean("tts", v).apply()
+
+    var apiKey: String
+        get() = prefs.getString("api_key", null)?.let { decrypt(it) }.orEmpty()
+        set(v) = prefs.edit().putString("api_key", encrypt(v.trim())).apply()
+
+    val isConfigured: Boolean get() = apiKey.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank()
+
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+        (ks.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
+        gen.init(
+            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .build()
+        )
+        return gen.generateKey()
+    }
+
+    private fun encrypt(plain: String): String {
+        val c = Cipher.getInstance(TRANSFORM).apply { init(Cipher.ENCRYPT_MODE, key()) }
+        val out = c.iv + c.doFinal(plain.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(out, Base64.NO_WRAP)
+    }
+
+    private fun decrypt(stored: String): String? = try {
+        val bytes = Base64.decode(stored, Base64.NO_WRAP)
+        val c = Cipher.getInstance(TRANSFORM)
+        c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, IV_LEN))
+        String(c.doFinal(bytes, IV_LEN, bytes.size - IV_LEN), Charsets.UTF_8)
+    } catch (e: Exception) {
+        null
+    }
+
+    private companion object {
+        const val KEYSTORE = "AndroidKeyStore"
+        const val ALIAS = "eve_api_key"
+        const val TRANSFORM = "AES/GCM/NoPadding"
+        const val IV_LEN = 12
+    }
+}

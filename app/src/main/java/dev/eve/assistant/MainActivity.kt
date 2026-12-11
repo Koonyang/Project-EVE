@@ -1,0 +1,62 @@
+package dev.eve.assistant
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.eve.assistant.ui.ChatScreen
+import dev.eve.assistant.ui.ConfirmDialog
+import dev.eve.assistant.ui.EveTheme
+import dev.eve.assistant.ui.OnboardingScreen
+import dev.eve.assistant.ui.SettingsScreen
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val app = application as EveApp
+        val controller = app.controller
+        setContent {
+            EveTheme {
+                Surface(Modifier.fillMaxSize()) {
+                    var tab by rememberSaveable {
+                        mutableIntStateOf(if (app.settings.isConfigured) 0 else 2)
+                    }
+                    Column(Modifier.safeDrawingPadding()) {
+                        TabRow(selectedTabIndex = tab) {
+                            listOf("채팅", "설정", "시작하기").forEachIndexed { i, label ->
+                                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
+                            }
+                        }
+                        val content = Modifier.weight(1f).padding(16.dp)
+                        when (tab) {
+                            0 -> Column(content) {
+                                Row { TextButton(onClick = controller::reset) { Text("새 대화") } }
+                                ChatScreen(controller, Modifier.weight(1f))
+                            }
+                            1 -> SettingsScreen(app.settings, onSaved = { tab = 0 }, modifier = content)
+                            else -> OnboardingScreen(content)
+                        }
+                    }
+                    ConfirmDialog(controller.gate)
+                }
+            }
+        }
+    }
+}
