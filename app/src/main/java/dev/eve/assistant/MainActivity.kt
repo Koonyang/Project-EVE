@@ -21,7 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.eve.assistant.ui.ChatScreen
-import dev.eve.assistant.ui.ConfirmDialog
+import dev.eve.assistant.ui.ConfirmCard
 import dev.eve.assistant.ui.EveTheme
 import dev.eve.assistant.ui.OnboardingScreen
 import dev.eve.assistant.ui.SettingsScreen
@@ -34,10 +34,12 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         voice.attach()
+        (application as EveApp).gate.setUiVisible(true)
     }
 
     override fun onPause() {
         voice.detach()
+        (application as EveApp).gate.setUiVisible(false)
         super.onPause()
     }
 
@@ -68,6 +70,7 @@ class MainActivity : ComponentActivity() {
                         when (tab) {
                             0 -> Column(content) {
                                 Row { TextButton(onClick = controller::reset) { Text("새 대화") } }
+                                ConfirmCard(controller.gate, Modifier.padding(bottom = 8.dp))
                                 val listening by voice.listening.collectAsState()
                                 ChatScreen(controller, Modifier.weight(1f), listening, voice::toggleMic)
                             }
@@ -75,7 +78,6 @@ class MainActivity : ComponentActivity() {
                             else -> OnboardingScreen(content)
                         }
                     }
-                    ConfirmDialog(controller.gate)
                 }
             }
         }

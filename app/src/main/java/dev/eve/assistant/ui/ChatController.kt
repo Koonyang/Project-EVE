@@ -3,7 +3,7 @@ package dev.eve.assistant.ui
 import android.content.Context
 import dev.eve.assistant.data.SecureSettings
 import dev.eve.assistant.exec.AndroidActionExecutor
-import dev.eve.assistant.exec.ConfirmGate
+import eve.core.ConfirmGate
 import eve.core.Agent
 import eve.core.ChatApiException
 import eve.core.ChatMessage

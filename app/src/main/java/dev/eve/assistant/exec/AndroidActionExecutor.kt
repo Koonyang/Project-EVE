@@ -13,6 +13,7 @@ import android.telephony.SmsManager
 import eve.core.Action
 import eve.core.ActionExecutor
 import eve.core.AppEntry
+import eve.core.ConfirmGate
 import eve.core.matchApp
 import eve.core.searchUrl
 import kotlinx.coroutines.Dispatchers

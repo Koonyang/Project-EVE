@@ -42,7 +42,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dev.eve.assistant.EveApp
 import dev.eve.assistant.ui.ChatController
 import dev.eve.assistant.ui.ChatScreen
-import dev.eve.assistant.ui.ConfirmDialog
+import dev.eve.assistant.ui.ConfirmCard
 import dev.eve.assistant.ui.EveTheme
 import dev.eve.assistant.voice.VoiceHelper
 import kotlinx.coroutines.CoroutineScope
@@ -78,13 +78,14 @@ class EveSession(context: Context) : VoiceInteractionSession(context), Lifecycle
         super.onShow(args, showFlags)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         voice.attach()
+        app.gate.setUiVisible(true)
         scope = MainScope().also { s -> s.launch { app.controller.launched.collect { hide() } } }
         if (!app.controller.busy.value) voice.toggleMic()
     }
 
     override fun onHide() {
         voice.detach()
-        app.gate.answer(false)
+        app.gate.setUiVisible(false)
         scope?.cancel()
         scope = null
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
@@ -123,9 +124,9 @@ private fun SessionUi(controller: ChatController, voice: VoiceHelper, onClose: (
                     TextButton(onClick = controller::reset) { Text("새 대화") }
                     TextButton(onClick = onClose) { Text("닫기") }
                 }
+                ConfirmCard(controller.gate, Modifier.padding(bottom = 8.dp))
                 ChatScreen(controller, Modifier.weight(1f), listening, voice::toggleMic)
             }
         }
-        ConfirmDialog(controller.gate)
     }
 }

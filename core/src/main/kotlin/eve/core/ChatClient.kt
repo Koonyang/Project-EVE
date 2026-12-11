@@ -21,8 +21,16 @@ class OpenAiChatClient(
     baseUrl: String,
     private val apiKey: String,
     private val model: String,
-    private val http: OkHttpClient = OkHttpClient(),
+    private val http: OkHttpClient = DEFAULT_HTTP,
 ) : ChatClient {
+    companion object {
+        /** 공유 클라이언트. 추론형 모델은 응답이 느려 읽기 제한을 넉넉히 둔다. */
+        val DEFAULT_HTTP: OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(java.time.Duration.ofSeconds(15))
+            .readTimeout(java.time.Duration.ofSeconds(90))
+            .build()
+    }
+
     private val endpoint = normalizeBaseUrl(baseUrl) + "/chat/completions"
 
     override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage =
@@ -42,6 +50,8 @@ class OpenAiChatClient(
             }
             val (code, text) = try {
                 http.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }
+            } catch (e: java.net.SocketTimeoutException) {
+                throw ChatApiException("AI 응답 시간이 너무 오래 걸려요. 잠시 후 다시 시도해 주세요.", e)
             } catch (e: IOException) {
                 throw ChatApiException("네트워크 연결에 실패했어요.", e)
             }

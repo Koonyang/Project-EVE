@@ -18,10 +18,11 @@ class Agent(
     private val locale: Locale = Locale.getDefault(),
 ) {
     suspend fun run(history: MutableList<ChatMessage>, userText: String): String {
-        if (history.isEmpty()) history += ChatMessage("system", systemPrompt(clock(), locale))
+        val system = ChatMessage("system", systemPrompt(clock(), locale))
+        if (history.firstOrNull()?.role == "system") history[0] = system else history.add(0, system)
         history += ChatMessage("user", userText)
         repeat(maxSteps) {
-            val reply = client.complete(history, ToolCatalog.specs)
+            val reply = client.complete(history.toList(), ToolCatalog.specs)
             history += reply
             val calls = reply.toolCalls.orEmpty()
             if (calls.isEmpty()) return reply.content.orEmpty()

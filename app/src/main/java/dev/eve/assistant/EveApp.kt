@@ -2,7 +2,7 @@ package dev.eve.assistant
 
 import android.app.Application
 import dev.eve.assistant.data.SecureSettings
-import dev.eve.assistant.exec.ConfirmGate
+import eve.core.ConfirmGate
 import dev.eve.assistant.ui.ChatController
 import kotlinx.coroutines.MainScope
 

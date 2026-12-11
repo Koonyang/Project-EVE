@@ -77,3 +77,31 @@ class AgentTest {
         assertTrue(p.contains("find_contact"))
     }
 }
+
+class AgentFixesTest {
+    private class Capturing : ChatClient {
+        var last: List<ChatMessage>? = null
+        override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage {
+            last = messages
+            return ChatMessage("assistant", "ok")
+        }
+    }
+
+    @Test fun refreshesSystemPromptEachRun() = runTest {
+        var now = ZonedDateTime.parse("2026-12-11T09:00+09:00[Asia/Seoul]")
+        val history = mutableListOf<ChatMessage>()
+        val agent = Agent(Capturing(), { "x" }, clock = { now }, locale = Locale.KOREA)
+        agent.run(history, "1")
+        now = ZonedDateTime.parse("2026-12-12T15:00+09:00[Asia/Seoul]")
+        agent.run(history, "2")
+        assertTrue(history[0].content!!.contains("2026-12-12T15:00"), history[0].content)
+        assertEquals(1, history.count { it.role == "system" })
+    }
+
+    @Test fun passesSnapshotNotLiveHistory() = runTest {
+        val client = Capturing()
+        val history = mutableListOf<ChatMessage>()
+        Agent(client, { "x" }).run(history, "hi")
+        kotlin.test.assertNotSame<List<ChatMessage>>(history, client.last!!)
+    }
+}

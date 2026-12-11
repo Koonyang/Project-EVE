@@ -60,3 +60,19 @@ class OpenAiChatClientTest {
         assertTrue(e.userMessage.contains("네트워크"), e.userMessage)
     }
 }
+
+class OpenAiChatClientTimeoutTest {
+    @Test fun timeoutGivesFriendlyError() = runTest {
+        val server = MockWebServer().apply { start() }
+        server.enqueue(MockResponse().setHeadersDelay(2, java.util.concurrent.TimeUnit.SECONDS).setBody("{}"))
+        val http = okhttp3.OkHttpClient.Builder().readTimeout(java.time.Duration.ofMillis(300)).build()
+        val e = assertFailsWith<ChatApiException> {
+            OpenAiChatClient(server.url("/v1").toString(), "k", "m", http).complete(listOf(ChatMessage("user", "x")), emptyList())
+        }
+        assertTrue(e.userMessage.contains("시간"), e.userMessage)
+        server.shutdown()
+    }
+
+    @Test fun defaultClientWaitsLongEnough() =
+        assertTrue(OpenAiChatClient.DEFAULT_HTTP.readTimeoutMillis >= 60_000)
+}
