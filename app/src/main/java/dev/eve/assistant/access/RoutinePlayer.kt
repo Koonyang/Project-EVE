@@ -54,7 +54,10 @@ class RoutinePlayer(private val context: Context) {
             }
             retries = 0
             i = next
-            if (i < r.steps.size) waitForChange(svc, r.packageName, before)
+            if (i < r.steps.size && !waitForChange(svc, r.packageName, before)) {
+                // 접근성 클릭이 true를 줬는데 화면이 안 바뀜(앱이 ACTION_CLICK을 무시) → 실제 터치로 재시도
+                if (svc.tap(snap, node)) waitForChange(svc, r.packageName, before)
+            }
         }
         return PlayResult.Ok
     }
@@ -62,12 +65,13 @@ class RoutinePlayer(private val context: Context) {
     private fun signature(root: UiNode): Int =
         root.flatten().joinToString("|") { "${it.text}/${it.contentDesc}/${it.viewId}" }.hashCode()
 
-    private suspend fun waitForChange(svc: EveAccessibilityService, pkg: String, before: Int) {
+    private suspend fun waitForChange(svc: EveAccessibilityService, pkg: String, before: Int): Boolean {
         repeat(CHANGE_POLLS) {
             delay(POLL_MS)
             val now = withContext(Dispatchers.Default) { svc.currentSnapshot(pkg) } ?: return@repeat
-            if (signature(now.root) != before) return
+            if (signature(now.root) != before) return true
         }
+        return false
     }
 
     private suspend fun await(svc: EveAccessibilityService, r: Routine, i: Int): Pair<StepResolution, Snapshot?> {

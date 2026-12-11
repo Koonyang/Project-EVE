@@ -116,6 +116,11 @@ class EveAccessibilityService : AccessibilityService() {
     fun click(snap: Snapshot, node: UiNode): Boolean {
         val info = clickTarget(snap.root, node)?.let { snap.infos[it] }
         if (info != null) return info.refresh() && info.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        return tap(snap, node)
+    }
+
+    /** 노드 영역 중앙을 실제 터치로 탭. */
+    fun tap(snap: Snapshot, node: UiNode): Boolean {
         val src = snap.infos[node] ?: return false
         if (!src.refresh()) return false
         val r = Rect()
