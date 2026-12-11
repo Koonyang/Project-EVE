@@ -27,3 +27,11 @@ class SpeechTest {
         assertTrue(p.contains("짧게"))
     }
 }
+
+class YesNoNegationTest {
+    @Test fun negatedVerbsAreNo() = listOf("보내지 마", "보내지마", "안 보내", "보내면 안 돼", "걸지 마", "하지 말아")
+        .forEach { assertEquals(false, parseYesNo(it), it) }
+
+    @Test fun positiveVerbsStillYes() = listOf("보내", "보내줘", "보내렴", "걸어", "그렇게 하라")
+        .forEach { assertEquals(true, parseYesNo(it), it) }
+}

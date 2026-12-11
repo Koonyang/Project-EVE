@@ -39,3 +39,60 @@ class LockPolicyTest {
     @Test fun rulesOffLockedSmsNeedsUnlock() = assertEquals(REQUIRE_UNLOCK, decide(sms, rulesOff, true))
     @Test fun rulesOffLockedTimerAllowed() = assertEquals(ALLOW, decide(Action.SetTimer(60, null), rulesOff, false))
 }
+
+class EffectiveSecurityTest {
+    @Test fun lockedOutsideHandsFreeIsUnverified() {
+        val eff = effectiveSecurity(SecurityContext(), keyguardLocked = true, handsFreeActive = false)
+        kotlin.test.assertTrue(eff.locked)
+        kotlin.test.assertFalse(eff.voiceVerified)
+    }
+
+    @Test fun staleVerifiedIgnoredOutsideHandsFree() {
+        val stale = SecurityContext(locked = true, voiceVerified = true, styleOk = true)
+        assertEquals(REQUIRE_UNLOCK, decide(Action.SendSms("1", "x"), effectiveSecurity(stale, true, false), true))
+    }
+
+    @Test fun handsFreeKeepsVerification() {
+        val ctx = SecurityContext(locked = true, voiceVerified = true, styleOk = true)
+        assertEquals(ctx, effectiveSecurity(ctx, keyguardLocked = true, handsFreeActive = true))
+    }
+
+    @Test fun liveUnlockWins() =
+        kotlin.test.assertFalse(effectiveSecurity(SecurityContext(locked = true), keyguardLocked = false, handsFreeActive = true).locked)
+}
+
+class ActionGuardTest {
+    private val sms = Action.SendSms("010", "늦어")
+
+    @Test fun unlockThenStillConfirms() = kotlinx.coroutines.test.runTest {
+        var ctx = SecurityContext(locked = true, voiceVerified = false)
+        var asked = 0
+        val guard = ActionGuard(
+            security = { ctx },
+            confirm = { _, _ -> asked++; true },
+            unlocker = { Unlocker { ctx = ctx.copy(locked = false); true } },
+        )
+        assertEquals(null, guard.check(sms, isFavorite = true) { "t" to "d" })
+        assertEquals(1, asked)
+    }
+
+    @Test fun unlockRefusedBlocks() = kotlinx.coroutines.test.runTest {
+        val guard = ActionGuard({ SecurityContext(locked = true) }, { _, _ -> true }, { Unlocker { false } })
+        assertEquals(NEED_UNLOCK, guard.check(sms, true) { "t" to "d" })
+    }
+
+    @Test fun noUnlockerBlocks() = kotlinx.coroutines.test.runTest {
+        val guard = ActionGuard({ SecurityContext(locked = true) }, { _, _ -> true }, { null })
+        assertEquals(NEED_UNLOCK, guard.check(sms, true) { "t" to "d" })
+    }
+
+    @Test fun confirmDeclinedCancels() = kotlinx.coroutines.test.runTest {
+        val guard = ActionGuard({ SecurityContext() }, { _, _ -> false }, { null })
+        assertEquals(CANCELLED, guard.check(sms, false) { "t" to "d" })
+    }
+
+    @Test fun allowedPassesWithoutAsking() = kotlinx.coroutines.test.runTest {
+        val guard = ActionGuard({ SecurityContext() }, { _, _ -> error("asked") }, { null })
+        assertEquals(null, guard.check(Action.SetTimer(5, null), false) { "t" to "d" })
+    }
+}

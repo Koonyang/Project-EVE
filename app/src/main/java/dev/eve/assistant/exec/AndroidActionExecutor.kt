@@ -14,10 +14,9 @@ import eve.core.Action
 import eve.core.ActionExecutor
 import eve.core.AppEntry
 import eve.core.ConfirmGate
-import eve.core.Decision
+import eve.core.ActionGuard
 import eve.core.SecurityContext
 import eve.core.Unlocker
-import eve.core.decide
 import eve.core.matchApp
 import eve.core.searchUrl
 import kotlinx.coroutines.Dispatchers
@@ -31,19 +30,16 @@ class AndroidActionExecutor(
     private val onLaunched: () -> Unit = {},
 ) : ActionExecutor {
 
+    private val guard = ActionGuard(
+        security = securityProvider,
+        confirm = { title, detail -> gate.ask(title, detail) },
+        unlocker = unlockerProvider,
+    )
+
     override suspend fun execute(action: Action): String {
         val target = (action as? Action.SendSms)?.to ?: (action as? Action.Call)?.to
         val favorite = target != null && isFavorite(target)
-        when (decide(action, securityProvider(), favorite)) {
-            Decision.ALLOW -> Unit
-            Decision.CONFIRM -> {
-                val (title, detail) = describeForConfirm(action)
-                if (!gate.ask(title, detail)) return CANCELLED
-            }
-            Decision.REQUIRE_UNLOCK -> {
-                if (unlockerProvider()?.unlock() != true) return NEED_UNLOCK
-            }
-        }
+        guard.check(action, favorite) { describeForConfirm(action) }?.let { return it }
         return executeAction(action)
     }
 
@@ -191,8 +187,5 @@ class AndroidActionExecutor(
         }
     }
 
-    companion object {
-        const val NEED_UNLOCK = "잠금 해제가 필요해요. 사용자가 잠금을 풀지 않아 실행하지 않음"
-        const val CANCELLED = "사용자가 취소함"
-    }
+
 }

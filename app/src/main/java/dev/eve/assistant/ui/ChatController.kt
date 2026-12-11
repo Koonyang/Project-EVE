@@ -11,6 +11,8 @@ import eve.core.OpenAiChatClient
 import eve.core.SecurityContext
 import eve.core.Unlocker
 import eve.core.matchesStyle
+import eve.core.effectiveSecurity
+import android.app.KeyguardManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -47,13 +49,19 @@ class ChatController(
     /** 이번 호출의 보안 상태. 핸즈프리 화면이 설정하고, 사용자 문장마다 말투 판정을 갱신한다. */
     @Volatile var security: SecurityContext = SecurityContext()
 
+    /** 핸즈프리(이름 호출) 대화 화면이 떠 있는 동안 true. 이때만 목소리 인증 결과를 믿는다. */
+    @Volatile var handsFreeActive: Boolean = false
+
     /** 잠금 해제를 요청할 수 있는 화면이 있을 때 설정. */
     @Volatile var unlocker: Unlocker? = null
 
     private val history = mutableListOf<ChatMessage>()
     private val executor = AndroidActionExecutor(
         appContext, gate,
-        securityProvider = { security },
+        securityProvider = {
+            val locked = appContext.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked ?: true
+            effectiveSecurity(security, locked, handsFreeActive)
+        },
         unlockerProvider = { unlocker },
         onLaunched = { _launched.tryEmit(Unit) },
     )
@@ -93,6 +101,12 @@ class ChatController(
 
     /** 대화 기록에 남기지 않는 안내/오류 메시지. */
     fun notice(text: String) = add(text, error = true)
+
+    /** 진행 중인 요청을 취소(핸즈프리 종료 시). */
+    fun cancelCurrent() {
+        job?.cancel()
+        gate.answer(false)
+    }
 
     fun reset() {
         job?.cancel()

@@ -16,3 +16,12 @@ class ListenConditionTest {
     @Test fun disabledSilent() = assertFalse(shouldListen(false, false, null, null))
     @Test fun noHomeSetListens() = assertTrue(shouldListen(true, false, null, null))
 }
+
+class ListenFailClosedTest {
+    @Test fun wifiConnectedButUnknownSsidTreatedAsHome() =
+        assertFalse(shouldListen(true, false, "<unknown ssid>", "우리집", wifiConnected = true))
+
+    @Test fun noWifiListens() = assertTrue(shouldListen(true, false, null, "우리집", wifiConnected = false))
+
+    @Test fun otherKnownWifiListens() = assertTrue(shouldListen(true, false, "\"카페\"", "우리집", wifiConnected = true))
+}

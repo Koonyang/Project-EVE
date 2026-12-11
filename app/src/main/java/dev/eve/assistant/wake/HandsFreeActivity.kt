@@ -52,7 +52,6 @@ class HandsFreeActivity : ComponentActivity() {
                     override fun onDismissCancelled() { if (cont.isActive) cont.resume(false) }
                 })
             }
-            if (ok) app.controller.security = app.controller.security.copy(locked = false)
             ok
         }
     }
@@ -65,6 +64,7 @@ class HandsFreeActivity : ComponentActivity() {
         getSystemService(NotificationManager::class.java).cancel(WakeService.ALERT_ID)
 
         val controller = app.controller
+        controller.handsFreeActive = true
         voice = VoiceHelper(this, controller, handsFree = true)
         controller.unlocker = unlocker
         voice.onIdle = {
@@ -124,6 +124,8 @@ class HandsFreeActivity : ComponentActivity() {
 
     override fun onDestroy() {
         val c = app.controller
+        c.cancelCurrent()
+        c.handsFreeActive = false
         if (c.unlocker === unlocker) c.unlocker = null
         c.security = SecurityContext()
         voice.shutdown()

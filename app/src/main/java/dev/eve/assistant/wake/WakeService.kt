@@ -40,6 +40,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,6 +54,7 @@ class WakeService : Service() {
     private var listenJob: Job? = null
     private var screenOn = true
     private var paused = false
+    private var micError = false
     private val app get() = application as EveApp
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -92,7 +94,7 @@ class WakeService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_RESUME) paused = false
+        if (intent?.action == ACTION_RESUME || !app.controller.handsFreeActive) paused = false
         reevaluate()
         return START_NOT_STICKY
     }
@@ -110,14 +112,15 @@ class WakeService : Service() {
         val ssid = currentSsid(this)
         val ready = Enrollment.isComplete(this) &&
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        val listen = ready && !paused && shouldListen(s.wakeEnabled, screenOn, ssid, home)
+        val listen = ready && !paused && shouldListen(s.wakeEnabled, screenOn, ssid, home, wifiConnected())
         if (listen && listenJob == null) startListening()
         if (!listen) stopListening()
         val text = when {
             !ready -> "목소리 등록이 필요해요"
             paused -> "대화 중"
+            micError && listen -> "마이크를 쓸 수 없어 잠시 후 다시 시도"
             listen -> "\"${s.assistantName}\" 듣는 중"
-            home != null && ssid == home -> "집이라 쉬는 중"
+            home != null && (ssid == home || (ssid == null && wifiConnected())) -> "집이라 쉬는 중"
             screenOn -> "화면이 켜져 있어 쉬는 중"
             else -> "대기 중"
         }
@@ -131,7 +134,16 @@ class WakeService : Service() {
         listenJob = scope.launch {
             val clip = withContext(Dispatchers.IO) { listenForWake(templates, threshold) }
             listenJob = null
-            if (clip != null) onWake(clip)
+            if (clip != null) {
+                micError = false
+                onWake(clip)
+            } else {
+                // 취소가 아니라 녹음 실패(다른 앱이 마이크 사용 등): 잠시 후 재시도
+                micError = true
+                reevaluate()
+                delay(5_000)
+                reevaluate()
+            }
         }
     }
 
@@ -202,6 +214,21 @@ class WakeService : Service() {
             .setAutoCancel(true)
             .build()
         getSystemService(NotificationManager::class.java).notify(ALERT_ID, alert)
+        // 핸즈프리 화면이 끝내 안 뜨면(전체 화면 알림 거부 등) 상태를 되돌리고 대기 재개
+        scope.launch {
+            delay(10_000)
+            if (paused && !app.controller.handsFreeActive) {
+                paused = false
+                app.controller.security = SecurityContext()
+                getSystemService(NotificationManager::class.java).cancel(ALERT_ID)
+                reevaluate()
+            }
+        }
+    }
+
+    private fun wifiConnected(): Boolean {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        return cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
     }
 
     private fun statusNotification(text: String): Notification =
