@@ -26,7 +26,7 @@ sealed interface Action {
 }
 
 object ToolCatalog {
-    private fun tool(name: String, desc: String, required: List<String>, props: Map<String, Pair<String, String>>) =
+    internal fun tool(name: String, desc: String, required: List<String>, props: Map<String, Pair<String, String>>) =
         ToolSpec(function = FunctionSpec(name, desc, buildJsonObject {
             put("type", "object")
             putJsonObject("properties") {
