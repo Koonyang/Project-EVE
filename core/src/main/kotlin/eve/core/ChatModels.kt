@@ -17,6 +17,8 @@ data class ChatMessage(
     val content: String? = null,
     @SerialName("tool_calls") val toolCalls: List<ToolCall>? = null,
     @SerialName("tool_call_id") val toolCallId: String? = null,
+    /** 함께 보낼 화면 이미지(JPEG base64). 요청할 때만 content 조각으로 바뀌고 저장·직렬화되지 않는다. */
+    @kotlinx.serialization.Transient val imageJpegBase64: String? = null,
 )
 
 @Serializable

@@ -99,3 +99,50 @@ class OpenAiChatClientErrorBodyTest {
         server.shutdown()
     }
 }
+
+class OpenAiChatClientImageTest {
+    private val server = MockWebServer().apply { start() }
+    private val ok = """{"choices":[{"message":{"role":"assistant","content":"ok"}}]}"""
+
+    @AfterEach fun tearDown() = runCatching { server.shutdown() }.let { }
+
+    private fun client() = OpenAiChatClient(server.url("/v1").toString(), "k", "m")
+
+    private fun sentMessages(): kotlinx.serialization.json.JsonArray {
+        val body = EveJson.parseToJsonElement(server.takeRequest().body.readUtf8()) as kotlinx.serialization.json.JsonObject
+        return body["messages"] as kotlinx.serialization.json.JsonArray
+    }
+
+    @Test fun imageMessageSentAsParts() = runTest {
+        server.enqueue(MockResponse().setBody(ok))
+        client().complete(listOf(ChatMessage("user", "화면", imageJpegBase64 = "QUJD")), emptyList())
+        val content = (sentMessages()[0] as kotlinx.serialization.json.JsonObject)["content"] as kotlinx.serialization.json.JsonArray
+        val text = content[0] as kotlinx.serialization.json.JsonObject
+        assertEquals("text", (text["type"] as kotlinx.serialization.json.JsonPrimitive).content)
+        assertEquals("화면", (text["text"] as kotlinx.serialization.json.JsonPrimitive).content)
+        val img = content[1] as kotlinx.serialization.json.JsonObject
+        assertEquals("image_url", (img["type"] as kotlinx.serialization.json.JsonPrimitive).content)
+        val url = ((img["image_url"] as kotlinx.serialization.json.JsonObject)["url"] as kotlinx.serialization.json.JsonPrimitive).content
+        assertEquals("data:image/jpeg;base64,QUJD", url)
+    }
+
+    @Test fun plainMessageStaysString() = runTest {
+        server.enqueue(MockResponse().setBody(ok))
+        client().complete(listOf(ChatMessage("user", "hi")), emptyList())
+        val c = (sentMessages()[0] as kotlinx.serialization.json.JsonObject)["content"]
+        assertTrue(c is kotlinx.serialization.json.JsonPrimitive && c.content == "hi")
+    }
+
+    @Test fun rateLimitCarriesCodeAndRetryAfter() = runTest {
+        server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After", "7").setBody("{}"))
+        val e = assertFailsWith<ChatApiException> { client().complete(listOf(ChatMessage("user", "x")), emptyList()) }
+        assertEquals(429, e.code)
+        assertEquals(7L, e.retryAfterSec)
+    }
+
+    @Test fun badRequestCarriesCode() = runTest {
+        server.enqueue(MockResponse().setResponseCode(400).setBody("{}"))
+        val e = assertFailsWith<ChatApiException> { client().complete(listOf(ChatMessage("user", "x")), emptyList()) }
+        assertEquals(400, e.code)
+    }
+}

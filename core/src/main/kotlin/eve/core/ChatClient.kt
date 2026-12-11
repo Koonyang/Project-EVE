@@ -8,12 +8,27 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
 interface ChatClient {
     suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage
 }
 
-class ChatApiException(val userMessage: String, cause: Throwable? = null) : Exception(userMessage, cause)
+class ChatApiException(
+    val userMessage: String,
+    cause: Throwable? = null,
+    /** HTTP 응답 코드(서버가 답한 경우). */
+    val code: Int? = null,
+    /** 429일 때 Retry-After 초. */
+    val retryAfterSec: Long? = null,
+) : Exception(userMessage, cause)
 
 fun normalizeBaseUrl(url: String): String = url.trim().trimEnd('/')
 
@@ -35,10 +50,7 @@ class OpenAiChatClient(
 
     override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage =
         withContext(Dispatchers.IO) {
-            val body = EveJson.encodeToString(
-                ChatRequest.serializer(),
-                ChatRequest(model, messages, tools.ifEmpty { null }),
-            )
+            val body = requestBody(ChatRequest(model, messages, tools.ifEmpty { null }))
             val request = try {
                 Request.Builder()
                     .url(endpoint)
@@ -48,8 +60,10 @@ class OpenAiChatClient(
             } catch (e: IllegalArgumentException) {
                 throw ChatApiException("서버 주소(Base URL)가 올바르지 않아요.", e)
             }
-            val (code, text) = try {
-                http.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }
+            val (code, text, retryAfter) = try {
+                http.newCall(request).execute().use {
+                    Triple(it.code, it.body?.string().orEmpty(), it.header("Retry-After")?.trim()?.toLongOrNull())
+                }
             } catch (e: java.net.SocketTimeoutException) {
                 throw ChatApiException("AI 응답 시간이 너무 오래 걸려요. 잠시 후 다시 시도해 주세요.", e)
             } catch (e: IOException) {
@@ -57,9 +71,9 @@ class OpenAiChatClient(
             }
             val detail = serverErrorMessage(text)?.let { "\n서버 메시지: $it" }.orEmpty()
             when {
-                code == 401 || code == 403 -> throw ChatApiException("API 키가 올바르지 않거나 권한이 없어요. ($code)$detail")
-                code == 429 -> throw ChatApiException("요청 한도를 넘었어요. 잠시 후 다시 시도해 주세요. (429)$detail")
-                code !in 200..299 -> throw ChatApiException("AI 서버 오류가 발생했어요. ($code)$detail")
+                code == 401 || code == 403 -> throw ChatApiException("API 키가 올바르지 않거나 권한이 없어요. ($code)$detail", code = code)
+                code == 429 -> throw ChatApiException("요청 한도를 넘었어요. 잠시 후 다시 시도해 주세요. (429)$detail", code = code, retryAfterSec = retryAfter)
+                code !in 200..299 -> throw ChatApiException("AI 서버 오류가 발생했어요. ($code)$detail", code = code)
             }
             try {
                 EveJson.decodeFromString(ChatResponse.serializer(), text).choices.firstOrNull()?.message
@@ -70,6 +84,23 @@ class OpenAiChatClient(
                 throw ChatApiException("AI 응답을 해석할 수 없어요.", e)
             }
         }
+}
+
+/** 요청 JSON. 이미지가 붙은 메시지는 content를 [글자, 이미지] 조각 배열로 바꾼다. */
+internal fun requestBody(req: ChatRequest): String {
+    val obj = EveJson.encodeToJsonElement(ChatRequest.serializer(), req).jsonObject
+    if (req.messages.none { it.imageJpegBase64 != null }) return obj.toString()
+    val msgs = obj["messages"]!!.jsonArray.mapIndexed { i, m ->
+        val img = req.messages[i].imageJpegBase64 ?: return@mapIndexed m
+        JsonObject(m.jsonObject + ("content" to buildJsonArray {
+            add(buildJsonObject { put("type", "text"); put("text", req.messages[i].content.orEmpty()) })
+            add(buildJsonObject {
+                put("type", "image_url")
+                putJsonObject("image_url") { put("url", "data:image/jpeg;base64,$img") }
+            })
+        }))
+    }
+    return JsonObject(obj + ("messages" to JsonArray(msgs))).toString()
 }
 
 /** OpenAI 형식 {"error":{"message":..}} 또는 그 배열 형식에서 오류 메시지를 꺼낸다. 최대 300자. */
