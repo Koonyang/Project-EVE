@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         voice.attach()
+        if ((application as EveApp).settings.wakeEnabled) dev.eve.assistant.wake.WakeService.start(this)
         (application as EveApp).gate.setUiVisible(true)
     }
 

@@ -20,12 +20,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
-private val PERMISSIONS = arrayOf(
-    Manifest.permission.RECORD_AUDIO,
-    Manifest.permission.READ_CONTACTS,
-    Manifest.permission.SEND_SMS,
-    Manifest.permission.CALL_PHONE,
-)
+private val PERMISSIONS = buildList {
+    add(Manifest.permission.RECORD_AUDIO)
+    add(Manifest.permission.READ_CONTACTS)
+    add(Manifest.permission.SEND_SMS)
+    add(Manifest.permission.CALL_PHONE)
+    add(Manifest.permission.ACCESS_FINE_LOCATION)
+    if (android.os.Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+}.toTypedArray()
 
 @Composable
 fun OnboardingScreen(modifier: Modifier = Modifier) {
@@ -41,8 +43,20 @@ fun OnboardingScreen(modifier: Modifier = Modifier) {
         Button({ openAppInfo(ctx) }, Modifier.fillMaxWidth()) { Text("앱 정보 열기") }
 
         Text("2. 권한 허용", style = MaterialTheme.typography.titleMedium)
-        Text("마이크, 연락처, 문자, 전화 권한이 필요해요.")
+        Text("마이크, 연락처, 문자, 전화, 위치(와이파이 이름 확인용), 알림 권한이 필요해요.")
         Button({ launcher.launch(PERMISSIONS) }, Modifier.fillMaxWidth()) { Text("권한 요청") }
+
+        Text("이름 호출용 추가 설정", style = MaterialTheme.typography.titleMedium)
+        Text("• 위치: 앱 정보 → 권한 → 위치 → '항상 허용' (집 와이파이 확인)\n• 전체 화면 알림 허용 (잠금화면 위에 띄우기)\n• 배터리 최적화 제외 (대기가 꺼지지 않게)")
+        Button({ openAppInfo(ctx) }, Modifier.fillMaxWidth()) { Text("위치 '항상 허용' 설정하러 가기") }
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            Button({ openSetting(ctx, Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT) }, Modifier.fillMaxWidth()) {
+                Text("전체 화면 알림 허용")
+            }
+        }
+        Button({ openSetting(ctx, Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) }, Modifier.fillMaxWidth()) {
+            Text("배터리 최적화 제외")
+        }
 
         Text("3. 기본 비서로 설정", style = MaterialTheme.typography.titleMedium)
         Text("'디지털 어시스턴트 앱'을 EVE로 바꾸면 전원/홈 버튼을 길게 눌러 EVE를 부를 수 있어요.")
@@ -55,6 +69,14 @@ private fun openAppInfo(ctx: Context) {
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     )
+}
+
+private fun openSetting(ctx: Context, action: String) {
+    try {
+        ctx.startActivity(Intent(action, Uri.fromParts("package", ctx.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: Exception) {
+        openAppInfo(ctx)
+    }
 }
 
 private fun openAssistantSettings(ctx: Context) {

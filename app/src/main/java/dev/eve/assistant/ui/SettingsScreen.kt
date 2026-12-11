@@ -28,6 +28,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.platform.LocalContext
 import dev.eve.assistant.wake.currentSsid
+import dev.eve.assistant.wake.WakeService
+import dev.eve.assistant.voice.Enrollment
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -42,6 +44,7 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
     var speakerTh by remember { mutableStateOf(settings.speakerThreshold) }
     var endings by remember { mutableStateOf(settings.styleEndings.joinToString(", ")) }
     var lockRules by remember { mutableStateOf(settings.lockRulesEnabled) }
+    var wake by remember { mutableStateOf(settings.wakeEnabled) }
     var homeMsg by remember { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current
 
@@ -72,6 +75,11 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
         Text("이름 호출·잠금 보안", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(),
             label = { Text("비서 이름") }, singleLine = true)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("이름 호출 (집 밖 + 화면 꺼짐일 때)", Modifier.weight(1f))
+            Switch(wake, { wake = it })
+        }
+        if (wake && !Enrollment.isComplete(ctx)) Text("먼저 '목소리' 탭에서 목소리를 등록해 주세요.", color = MaterialTheme.colorScheme.error)
         Text("집 와이파이: ${home ?: "등록 안 됨"}")
         OutlinedButton(onClick = {
             val ssid = currentSsid(ctx)
@@ -96,6 +104,8 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
             settings.speakerThreshold = speakerTh
             settings.styleEndings = endings.split(',')
             settings.lockRulesEnabled = lockRules
+            settings.wakeEnabled = wake
+            if (wake) WakeService.start(ctx) else WakeService.stop(ctx)
             settings.baseUrl = baseUrl
             settings.model = model
             settings.apiKey = apiKey
