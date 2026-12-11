@@ -44,6 +44,7 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
     var speakerTh by remember { mutableStateOf(settings.speakerThreshold) }
     var endings by remember { mutableStateOf(settings.styleEndings.joinToString(", ")) }
     var lockRules by remember { mutableStateOf(settings.lockRulesEnabled) }
+    var screenAgent by remember { mutableStateOf(settings.screenAgentEnabled) }
     var wake by remember { mutableStateOf(settings.wakeEnabled) }
     var homeMsg by remember { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current
@@ -71,6 +72,14 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("답변 소리내어 읽기", Modifier.weight(1f))
             Switch(tts, { tts = it })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("AI 화면 조작")
+                Text("루틴이 없을 때 AI가 화면을 보고 대신 눌러요. 화면 내용이 AI 서버로 전송돼요.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(screenAgent, { screenAgent = it })
         }
         Text("이름 호출·잠금 보안", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(),
@@ -110,6 +119,7 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
             settings.model = model
             settings.apiKey = apiKey
             settings.ttsEnabled = tts
+            settings.screenAgentEnabled = screenAgent
             onSaved()
         }, modifier = Modifier.fillMaxWidth()) { Text("저장") }
     }

@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         voice.attach()
         val app = application as EveApp
+        app.controller.stopScreen()
         if (app.settings.wakeEnabled) dev.eve.assistant.wake.WakeService.start(this)
         app.gate.setUiVisible(true)
         app.updater.requestCheck(manual = false)

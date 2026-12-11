@@ -67,6 +67,10 @@ class SecureSettings(context: Context) {
             ?.takeIf { it.isNotEmpty() } ?: DEFAULT_STYLE_ENDINGS
         set(v) = prefs.edit().putString("style_endings", v.joinToString(",")).apply()
 
+    var screenAgentEnabled: Boolean
+        get() = prefs.getBoolean("screen_agent", true)
+        set(v) = prefs.edit().putBoolean("screen_agent", v).apply()
+
     var lockRulesEnabled: Boolean
         get() = prefs.getBoolean("lock_rules", true)
         set(v) = prefs.edit().putBoolean("lock_rules", v).apply()

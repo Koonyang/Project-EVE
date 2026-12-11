@@ -76,6 +76,7 @@ class EveSession(context: Context) : VoiceInteractionSession(context), Lifecycle
 
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
+        app.controller.stopScreen()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         voice.attach()
         app.gate.setUiVisible(true)

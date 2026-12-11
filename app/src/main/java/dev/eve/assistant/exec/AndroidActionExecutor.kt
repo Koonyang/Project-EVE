@@ -23,6 +23,21 @@ import eve.core.NEED_UNLOCK
 import eve.core.routine.Routine
 import dev.eve.assistant.access.PlayResult
 import dev.eve.assistant.access.RoutinePlayer
+import dev.eve.assistant.access.AndroidScreenDevice
+import dev.eve.assistant.access.EveAccessibilityService
+import dev.eve.assistant.access.ScreenOverlay
+import eve.core.ChatApiException
+import eve.core.ChatClient
+import eve.core.screen.SCREEN_STOPPED
+import eve.core.screen.ScreenAgent
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.supervisorScope
 import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -30,6 +45,10 @@ import android.app.Notification
 import android.widget.Toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+private const val SCREEN_MAX_STEPS = 15
+private const val LAUNCH_SETTLE_MS = 1500L
+private const val CLOSE_SETTLE_MS = 800L
 
 class AndroidActionExecutor(
     private val context: Context,
@@ -40,7 +59,16 @@ class AndroidActionExecutor(
     private val routines: () -> List<Routine> = { emptyList() },
     /** 재생 후 결과. 대화창이 닫힌 뒤라 따로 음성으로 알릴 때 사용. */
     private val onRoutineResult: (String) -> Unit = {},
+    /** AI 화면 조작에 쓸 클라이언트. 설정이 안 돼 있으면 null. */
+    private val screenClient: () -> ChatClient? = { null },
 ) : ActionExecutor {
+
+    @Volatile private var screenJob: Job? = null
+
+    /** 진행 중인 AI 화면 조작을 멈춘다. */
+    fun stopScreen() {
+        screenJob?.cancel()
+    }
 
     private val guard = ActionGuard(
         security = securityProvider,
@@ -62,6 +90,7 @@ class AndroidActionExecutor(
         is Action.SearchInApp -> "검색" to "${action.app}: ${action.query}"
         is Action.OpenUrl -> "열기" to action.url
         is Action.RunRoutine -> "루틴 실행" to action.name
+        is Action.OperateScreen -> "화면 조작" to (action.app?.let { "$it: " }.orEmpty() + action.goal)
         else -> "실행" to action.toString()
     }
 
@@ -122,6 +151,8 @@ class AndroidActionExecutor(
         is Action.OpenUrl -> view(action.url) ?: "열었음: ${action.url}"
 
         is Action.RunRoutine -> runRoutine(action.name)
+
+        is Action.OperateScreen -> operateScreen(action)
         }
     }
 
@@ -137,6 +168,56 @@ class AndroidActionExecutor(
             is PlayResult.Failed -> "${res.step}단계 '${res.label}'을 못 찾았어요. 다시 녹화해 주세요".also { notifyFailure(it) }
             PlayResult.ServiceOff -> "접근성 권한이 꺼져 있어요. 빌레 앱 루틴 탭에서 켜 주세요"
             PlayResult.AppMissing -> "앱이 설치되어 있지 않아요"
+        }
+        withContext(Dispatchers.Main) {
+            Toast.makeText(context, out, Toast.LENGTH_LONG).show()
+            onRoutineResult(out)
+        }
+        return out
+    }
+
+    private suspend fun operateScreen(a: Action.OperateScreen): String {
+        val svc = EveAccessibilityService.instance ?: return "접근성 권한이 꺼져 있어요. 빌레 앱 루틴 탭에서 켜 주세요"
+        val client = screenClient() ?: return "설정에서 AI 서버를 먼저 입력해 주세요"
+        val locked = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked ?: true
+        if (locked && unlockerProvider()?.unlock() != true) return NEED_UNLOCK
+        val pkg = a.app?.let { name -> matchApp(name, launcherApps())?.packageName ?: return "앱이 설치되어 있지 않아요" }
+        withContext(Dispatchers.Main) { onLaunched() }
+        if (pkg != null) {
+            val ok = withContext(Dispatchers.Main) { EveAccessibilityService.launchFresh(context, pkg) }
+            if (!ok) return "앱이 설치되어 있지 않아요"
+            delay(LAUNCH_SETTLE_MS)
+        } else {
+            delay(CLOSE_SETTLE_MS) // 대화창이 닫히고 원래 화면이 보이도록
+        }
+        val pm = context.packageManager
+        val device = AndroidScreenDevice(svc) { p ->
+            runCatching { pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString() }.getOrDefault(p)
+        }
+        val out = supervisorScope {
+            val overlay = withContext(Dispatchers.Main) { ScreenOverlay(svc, onStop = { stopScreen() }).also { it.show() } }
+            val job = async {
+                ScreenAgent(
+                    client, device,
+                    confirmRisk = { overlay.confirm(it) },
+                    onProgress = { step, line -> overlay.setProgress(step, SCREEN_MAX_STEPS, line) },
+                    maxSteps = SCREEN_MAX_STEPS,
+                ).run(a.goal)
+            }
+            screenJob = job
+            try {
+                job.await()
+            } catch (e: CancellationException) {
+                if (!currentCoroutineContext().isActive) throw e
+                SCREEN_STOPPED
+            } catch (e: ChatApiException) {
+                e.userMessage
+            } catch (e: Exception) {
+                "화면 조작 오류: ${e.javaClass.simpleName}"
+            } finally {
+                screenJob = null
+                withContext(NonCancellable + Dispatchers.Main) { overlay.hide() }
+            }
         }
         withContext(Dispatchers.Main) {
             Toast.makeText(context, out, Toast.LENGTH_LONG).show()
