@@ -1,0 +1,119 @@
+package eve.core
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+
+sealed interface Action {
+    /** days: 1=일 … 7=토 (java.util.Calendar 규약) */
+    data class SetAlarm(val hour: Int, val minute: Int, val label: String?, val days: List<Int>?) : Action
+    data class SetTimer(val seconds: Int, val label: String?) : Action
+    data class FindContact(val name: String) : Action
+    data class SendSms(val to: String, val body: String) : Action
+    data class Call(val to: String) : Action
+    data class OpenApp(val name: String) : Action
+    data class SearchInApp(val app: String, val query: String) : Action
+    data class OpenUrl(val url: String) : Action
+}
+
+object ToolCatalog {
+    private fun tool(name: String, desc: String, required: List<String>, props: Map<String, Pair<String, String>>) =
+        ToolSpec(function = FunctionSpec(name, desc, buildJsonObject {
+            put("type", "object")
+            putJsonObject("properties") {
+                props.forEach { (k, v) ->
+                    putJsonObject(k) {
+                        put("type", v.first)
+                        put("description", v.second)
+                        if (v.first == "array") putJsonObject("items") { put("type", "integer") }
+                    }
+                }
+            }
+            putJsonArray("required") { required.forEach { add(JsonPrimitive(it)) } }
+        }))
+
+    private const val TO_DESC = "전화번호. 이름만 알면 먼저 find_contact로 번호를 찾을 것"
+
+    val specs: List<ToolSpec> = listOf(
+        tool("set_alarm", "알람을 맞춘다", listOf("hour", "minute"), mapOf(
+            "hour" to ("integer" to "시(0-23)"),
+            "minute" to ("integer" to "분(0-59)"),
+            "label" to ("string" to "알람 이름"),
+            "days" to ("array" to "반복 요일. 1=일,2=월,…,7=토"),
+        )),
+        tool("set_timer", "타이머를 시작한다", listOf("seconds"), mapOf(
+            "seconds" to ("integer" to "초 단위 길이"),
+            "label" to ("string" to "타이머 이름"),
+        )),
+        tool("find_contact", "연락처에서 이름으로 전화번호를 찾는다", listOf("name"), mapOf(
+            "name" to ("string" to "찾을 이름"),
+        )),
+        tool("send_sms", "문자를 보낸다. 사용자 확인 후 전송됨", listOf("to", "body"), mapOf(
+            "to" to ("string" to TO_DESC),
+            "body" to ("string" to "문자 내용"),
+        )),
+        tool("call", "전화를 건다. 사용자 확인 후 발신됨", listOf("to"), mapOf(
+            "to" to ("string" to TO_DESC),
+        )),
+        tool("open_app", "설치된 앱을 실행한다", listOf("name"), mapOf(
+            "name" to ("string" to "앱 이름"),
+        )),
+        tool("search_in_app", "앱에서 검색 결과 화면을 바로 연다. 지원: 유튜브, 네이버, 구글, 플레이스토어, 네이버지도, 카카오맵", listOf("app", "query"), mapOf(
+            "app" to ("string" to "앱 이름"),
+            "query" to ("string" to "검색어"),
+        )),
+        tool("open_url", "웹 주소나 앱 링크를 연다", listOf("url"), mapOf(
+            "url" to ("string" to "scheme://로 시작하는 주소"),
+        )),
+    )
+}
+
+object ToolParser {
+    fun parse(name: String, argumentsJson: String): Result<Action> = runCatching {
+        val o = try {
+            EveJson.parseToJsonElement(argumentsJson.ifBlank { "{}" }).jsonObject
+        } catch (e: Exception) {
+            throw IllegalArgumentException("인자 JSON 형식 오류")
+        }
+        when (name) {
+            "set_alarm" -> Action.SetAlarm(
+                o.int("hour").also { require(it in 0..23) { "hour 범위 오류" } },
+                o.int("minute").also { require(it in 0..59) { "minute 범위 오류" } },
+                o.optStr("label"),
+                (o["days"] as? JsonArray)?.map { d ->
+                    d.jsonPrimitive.int.also { require(it in 1..7) { "days 범위 오류" } }
+                },
+            )
+            "set_timer" -> Action.SetTimer(
+                o.int("seconds").also { require(it > 0) { "seconds는 양수여야 함" } },
+                o.optStr("label"),
+            )
+            "find_contact" -> Action.FindContact(o.str("name"))
+            "send_sms" -> Action.SendSms(o.str("to"), o.str("body"))
+            "call" -> Action.Call(o.str("to"))
+            "open_app" -> Action.OpenApp(o.str("name"))
+            "search_in_app" -> Action.SearchInApp(o.str("app"), o.str("query"))
+            "open_url" -> Action.OpenUrl(o.str("url").also {
+                require(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://\\S+$").matches(it)) { "url 형식 오류" }
+            })
+            else -> throw IllegalArgumentException("알 수 없는 도구: $name")
+        }
+    }
+
+    private fun JsonObject.int(k: String): Int =
+        (this[k] as? JsonPrimitive)?.intOrNull ?: throw IllegalArgumentException("$k 누락 또는 정수 아님")
+
+    private fun JsonObject.str(k: String): String =
+        optStr(k) ?: throw IllegalArgumentException("$k 누락")
+
+    private fun JsonObject.optStr(k: String): String? =
+        (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() }
+}
