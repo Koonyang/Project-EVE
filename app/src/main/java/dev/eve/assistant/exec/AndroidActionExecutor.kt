@@ -14,6 +14,10 @@ import eve.core.Action
 import eve.core.ActionExecutor
 import eve.core.AppEntry
 import eve.core.ConfirmGate
+import eve.core.Decision
+import eve.core.SecurityContext
+import eve.core.Unlocker
+import eve.core.decide
 import eve.core.matchApp
 import eve.core.searchUrl
 import kotlinx.coroutines.Dispatchers
@@ -22,10 +26,35 @@ import kotlinx.coroutines.withContext
 class AndroidActionExecutor(
     private val context: Context,
     private val gate: ConfirmGate,
+    private val securityProvider: () -> SecurityContext = { SecurityContext() },
+    private val unlockerProvider: () -> Unlocker? = { null },
     private val onLaunched: () -> Unit = {},
 ) : ActionExecutor {
 
-    override suspend fun execute(action: Action): String = executeAction(action)
+    override suspend fun execute(action: Action): String {
+        val target = (action as? Action.SendSms)?.to ?: (action as? Action.Call)?.to
+        val favorite = target != null && isFavorite(target)
+        when (decide(action, securityProvider(), favorite)) {
+            Decision.ALLOW -> Unit
+            Decision.CONFIRM -> {
+                val (title, detail) = describeForConfirm(action)
+                if (!gate.ask(title, detail)) return CANCELLED
+            }
+            Decision.REQUIRE_UNLOCK -> {
+                if (unlockerProvider()?.unlock() != true) return NEED_UNLOCK
+            }
+        }
+        return executeAction(action)
+    }
+
+    private suspend fun describeForConfirm(action: Action): Pair<String, String> = when (action) {
+        is Action.SendSms -> "문자 보내기" to "받는 사람: ${describe(action.to)}\n\n${action.body}"
+        is Action.Call -> "전화 걸기" to describe(action.to)
+        is Action.OpenApp -> "앱 실행" to action.name
+        is Action.SearchInApp -> "검색" to "${action.app}: ${action.query}"
+        is Action.OpenUrl -> "열기" to action.url
+        else -> "실행" to action.toString()
+    }
 
     private suspend fun executeAction(action: Action): String {
         return when (action) {
@@ -51,7 +80,6 @@ class AndroidActionExecutor(
 
         is Action.SendSms -> missing(Manifest.permission.SEND_SMS) ?: run {
             val who = describe(action.to)
-            if (!gate.ask("문자 보내기", "받는 사람: $who\n\n${action.body}")) return CANCELLED
             withContext(Dispatchers.IO) {
                 val sms = if (Build.VERSION.SDK_INT >= 31) context.getSystemService(SmsManager::class.java)
                 else @Suppress("DEPRECATION") SmsManager.getDefault()
@@ -62,7 +90,6 @@ class AndroidActionExecutor(
 
         is Action.Call -> missing(Manifest.permission.CALL_PHONE) ?: run {
             val who = describe(action.to)
-            if (!gate.ask("전화 걸기", who)) return CANCELLED
             start(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", action.to, null)), launches = true)
                 ?: "전화 거는 중: $who"
         }
@@ -150,7 +177,22 @@ class AndroidActionExecutor(
         if (name == null) number else "$name ($number)"
     }
 
+    /** 번호가 즐겨찾기(별표) 연락처인지. */
+    private suspend fun isFavorite(number: String): Boolean = withContext(Dispatchers.IO) {
+        if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return@withContext false
+        }
+        val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+        try {
+            context.contentResolver.query(uri, arrayOf(ContactsContract.PhoneLookup.STARRED), null, null, null)
+                ?.use { c -> generateSequence { if (c.moveToNext()) c.getInt(0) else null }.any { it == 1 } } ?: false
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     companion object {
+        const val NEED_UNLOCK = "잠금 해제가 필요해요. 사용자가 잠금을 풀지 않아 실행하지 않음"
         const val CANCELLED = "사용자가 취소함"
     }
 }

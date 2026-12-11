@@ -24,6 +24,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.eve.assistant.data.SecureSettings
 import eve.core.PRESETS
+import androidx.compose.material3.Slider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.platform.LocalContext
+import dev.eve.assistant.wake.currentSsid
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -32,6 +36,14 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
     var model by remember { mutableStateOf(settings.model) }
     var apiKey by remember { mutableStateOf(settings.apiKey) }
     var tts by remember { mutableStateOf(settings.ttsEnabled) }
+    var name by remember { mutableStateOf(settings.assistantName) }
+    var home by remember { mutableStateOf(settings.homeSsid) }
+    var wakeTh by remember { mutableStateOf(settings.wakeThreshold) }
+    var speakerTh by remember { mutableStateOf(settings.speakerThreshold) }
+    var endings by remember { mutableStateOf(settings.styleEndings.joinToString(", ")) }
+    var lockRules by remember { mutableStateOf(settings.lockRulesEnabled) }
+    var homeMsg by remember { mutableStateOf<String?>(null) }
+    val ctx = LocalContext.current
 
     Column(
         modifier.verticalScroll(rememberScrollState()),
@@ -57,7 +69,33 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
             Text("답변 소리내어 읽기", Modifier.weight(1f))
             Switch(tts, { tts = it })
         }
+        Text("이름 호출·잠금 보안", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(),
+            label = { Text("비서 이름") }, singleLine = true)
+        Text("집 와이파이: ${home ?: "등록 안 됨"}")
+        OutlinedButton(onClick = {
+            val ssid = currentSsid(ctx)
+            if (ssid == null) homeMsg = "와이파이 이름을 읽지 못했어요. 와이파이 연결과 위치 권한을 확인해 주세요."
+            else { home = ssid; homeMsg = null }
+        }, modifier = Modifier.fillMaxWidth()) { Text("지금 연결된 와이파이를 집으로 등록") }
+        homeMsg?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Text("호출 감도 (낮을수록 잘 반응, 오작동 증가): ${"%.2f".format(wakeTh)}")
+        Slider(wakeTh, { wakeTh = it }, valueRange = 0.5f..0.95f)
+        Text("목소리 인증 기준 (높을수록 엄격): ${"%.2f".format(speakerTh)}")
+        Slider(speakerTh, { speakerTh = it }, valueRange = 0.2f..0.8f)
+        OutlinedTextField(endings, { endings = it }, Modifier.fillMaxWidth(),
+            label = { Text("말투 암호 어미 (쉼표로 구분)") }, singleLine = true)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("잠금 상태 보안 규칙 사용", Modifier.weight(1f))
+            Switch(lockRules, { lockRules = it })
+        }
         Button(onClick = {
+            settings.assistantName = name
+            settings.homeSsid = home
+            settings.wakeThreshold = wakeTh
+            settings.speakerThreshold = speakerTh
+            settings.styleEndings = endings.split(',')
+            settings.lockRulesEnabled = lockRules
             settings.baseUrl = baseUrl
             settings.model = model
             settings.apiKey = apiKey

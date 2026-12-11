@@ -120,7 +120,7 @@ private fun SessionUi(controller: ChatController, voice: VoiceHelper, onClose: (
         ) {
             Column(Modifier.navigationBarsPadding().imePadding().padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("EVE", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Text(controller.settings.assistantName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     TextButton(onClick = controller::reset) { Text("새 대화") }
                     TextButton(onClick = onClose) { Text("닫기") }
                 }

@@ -4,6 +4,8 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import eve.core.DEFAULT_NAME
+import eve.core.DEFAULT_STYLE_ENDINGS
 import eve.core.PRESETS
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -29,6 +31,36 @@ class SecureSettings(context: Context) {
     var apiKey: String
         get() = prefs.getString("api_key", null)?.let { decrypt(it) }.orEmpty()
         set(v) = prefs.edit().putString("api_key", encrypt(v.trim())).apply()
+
+    var assistantName: String
+        get() = prefs.getString("name", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_NAME
+        set(v) = prefs.edit().putString("name", v.trim()).apply()
+
+    var wakeEnabled: Boolean
+        get() = prefs.getBoolean("wake_enabled", false)
+        set(v) = prefs.edit().putBoolean("wake_enabled", v).apply()
+
+    var homeSsid: String?
+        get() = prefs.getString("home_ssid", null)
+        set(v) = prefs.edit().putString("home_ssid", v).apply()
+
+    var wakeThreshold: Float
+        get() = prefs.getFloat("wake_threshold", 0.70f)
+        set(v) = prefs.edit().putFloat("wake_threshold", v).apply()
+
+    var speakerThreshold: Float
+        get() = prefs.getFloat("speaker_threshold", 0.45f)
+        set(v) = prefs.edit().putFloat("speaker_threshold", v).apply()
+
+    var styleEndings: List<String>
+        get() = prefs.getString("style_endings", null)
+            ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
+            ?.takeIf { it.isNotEmpty() } ?: DEFAULT_STYLE_ENDINGS
+        set(v) = prefs.edit().putString("style_endings", v.joinToString(",")).apply()
+
+    var lockRulesEnabled: Boolean
+        get() = prefs.getBoolean("lock_rules", true)
+        set(v) = prefs.edit().putBoolean("lock_rules", v).apply()
 
     val isConfigured: Boolean get() = apiKey.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank()
 

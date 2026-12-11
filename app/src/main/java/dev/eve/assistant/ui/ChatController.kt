@@ -8,6 +8,9 @@ import eve.core.Agent
 import eve.core.ChatApiException
 import eve.core.ChatMessage
 import eve.core.OpenAiChatClient
+import eve.core.SecurityContext
+import eve.core.Unlocker
+import eve.core.matchesStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -41,8 +44,19 @@ class ChatController(
     /** 응답이 나오면 호출 (음성 출력용). */
     var onReply: ((String) -> Unit)? = null
 
+    /** 이번 호출의 보안 상태. 핸즈프리 화면이 설정하고, 사용자 문장마다 말투 판정을 갱신한다. */
+    @Volatile var security: SecurityContext = SecurityContext()
+
+    /** 잠금 해제를 요청할 수 있는 화면이 있을 때 설정. */
+    @Volatile var unlocker: Unlocker? = null
+
     private val history = mutableListOf<ChatMessage>()
-    private val executor = AndroidActionExecutor(appContext, gate) { _launched.tryEmit(Unit) }
+    private val executor = AndroidActionExecutor(
+        appContext, gate,
+        securityProvider = { security },
+        unlockerProvider = { unlocker },
+        onLaunched = { _launched.tryEmit(Unit) },
+    )
     private var job: Job? = null
 
     fun send(text: String) {
@@ -53,11 +67,12 @@ class ChatController(
             add("설정 화면에서 서버 주소, 모델, API 키를 먼저 입력해 주세요.", error = true)
             return
         }
+        security = security.copy(styleOk = matchesStyle(t, settings.styleEndings))
         _busy.value = true
         job = scope.launch {
             val mark = history.size
             try {
-                val agent = Agent(OpenAiChatClient(settings.baseUrl, settings.apiKey, settings.model), executor)
+                val agent = Agent(OpenAiChatClient(settings.baseUrl, settings.apiKey, settings.model), executor, name = settings.assistantName)
                 val out = agent.run(history, t).ifBlank { "완료했어요." }
                 add(out)
                 onReply?.invoke(out)
