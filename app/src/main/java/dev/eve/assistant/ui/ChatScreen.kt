@@ -1,22 +1,34 @@
 package dev.eve.assistant.ui
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,11 +39,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
-/**
- * 채팅 화면. onMic가 null이 아니면 마이크 버튼을 표시한다.
- */
+/** 채팅 화면. onMic가 null이 아니면 마이크 버튼을 표시한다. */
 @Composable
 fun ChatScreen(
     controller: ChatController,
@@ -44,66 +57,138 @@ fun ChatScreen(
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    LaunchedEffect(messages.size, busy) {
+        val last = messages.size + (if (busy) 1 else 0) - 1
+        if (last >= 0) listState.animateScrollToItem(last)
     }
 
     Column(modifier) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (messages.isEmpty()) {
-                item {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (messages.isEmpty() && !busy) {
+                Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("무엇을 도와줄까요?", style = MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.size(8.dp))
                     Text(
-                        "무엇을 도와줄까요? 예: \"내일 7시 알람\", \"유튜브에서 밤수록 검색해줘\"",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(8.dp),
+                        "\"내일 7시 알람\", \"유튜브에서 밤수록 검색해 줘\"",
+                        color = EveColors.SubText,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
-            items(messages) { Bubble(it) }
-        }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text(if (listening) "듣는 중…" else "메시지") },
-                maxLines = 4,
-            )
-            if (onMic != null) {
-                OutlinedButton(onClick = onMic, enabled = !busy) { Text(if (listening) "■" else "🎤") }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                item { Spacer(Modifier.size(4.dp)) }
+                items(messages) { Message(it) }
+                if (busy) item { Thinking() }
             }
-            Button(
-                onClick = { controller.send(input); input = "" },
-                enabled = !busy && input.isNotBlank(),
-            ) { Text("보내기") }
+        }
+        Composer(
+            input = input,
+            onInput = { input = it },
+            listening = listening,
+            busy = busy,
+            onMic = onMic,
+            onSend = { controller.send(input); input = "" },
+        )
+    }
+}
+
+@Composable
+private fun Message(m: UiMessage) {
+    if (m.fromUser) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+            Text(
+                m.text,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier
+                    .widthIn(max = 300.dp)
+                    .background(EveColors.UserBubble, RoundedCornerShape(20.dp))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
+    } else {
+        Text(
+            if (m.isError) "⚠ ${m.text}" else m.text,
+            color = if (m.isError) EveColors.Error else EveColors.Text,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.fillMaxWidth().padding(end = 24.dp),
+        )
+    }
+}
+
+@Composable
+private fun Thinking() {
+    val t = rememberInfiniteTransition(label = "thinking")
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+        repeat(3) { i ->
+            val a by t.animateFloat(
+                0.25f, 1f,
+                infiniteRepeatable(tween(600, delayMillis = i * 150), RepeatMode.Reverse),
+                label = "dot$i",
+            )
+            Box(Modifier.size(8.dp).alpha(a).background(EveColors.SubText, CircleShape))
         }
     }
 }
 
 @Composable
-private fun Bubble(m: UiMessage) {
-    val colors = MaterialTheme.colorScheme
-    val bg = when {
-        m.isError -> colors.errorContainer
-        m.fromUser -> colors.primaryContainer
-        else -> colors.surfaceVariant
-    }
-    Box(Modifier.fillMaxWidth(), contentAlignment = if (m.fromUser) Alignment.CenterEnd else Alignment.CenterStart) {
-        Text(
-            m.text,
-            modifier = Modifier
-                .widthIn(max = 320.dp)
-                .background(bg, RoundedCornerShape(16.dp))
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-        )
+private fun Composer(
+    input: String,
+    onInput: (String) -> Unit,
+    listening: Boolean,
+    busy: Boolean,
+    onMic: (() -> Unit)?,
+    onSend: () -> Unit,
+) {
+    Surface(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = EveColors.Card,
+        border = BorderStroke(1.dp, EveColors.Line),
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 24.dp)) {
+                if (input.isEmpty()) {
+                    Text(if (listening) "듣는 중…" else "빌레에게 말하기…", color = EveColors.SubText, style = MaterialTheme.typography.bodyLarge)
+                }
+                BasicTextField(
+                    value = input,
+                    onValueChange = onInput,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = EveColors.Text),
+                    cursorBrush = SolidColor(EveColors.Text),
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                if (onMic != null) {
+                    IconButton(
+                        onClick = onMic,
+                        enabled = !busy,
+                        colors = IconButtonDefaults.iconButtonColors(
+                            containerColor = if (listening) EveColors.AccentSoft else EveColors.Card,
+                            contentColor = EveColors.Text,
+                            disabledContentColor = EveColors.Line,
+                        ),
+                    ) { Icon(if (listening) EveIcons.Stop else EveIcons.Mic, contentDescription = if (listening) "듣기 중지" else "말하기") }
+                }
+                val canSend = !busy && input.isNotBlank()
+                IconButton(
+                    onClick = onSend,
+                    enabled = canSend,
+                    modifier = Modifier.padding(start = 4.dp).size(40.dp),
+                    colors = IconButtonDefaults.iconButtonColors(
+                        containerColor = EveColors.Accent,
+                        contentColor = EveColors.Text,
+                        disabledContainerColor = EveColors.Line,
+                        disabledContentColor = EveColors.Card,
+                    ),
+                ) { Icon(EveIcons.ArrowUp, contentDescription = "보내기", modifier = Modifier.size(20.dp)) }
+            }
+        }
     }
 }

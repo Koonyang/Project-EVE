@@ -1,16 +1,18 @@
 package dev.eve.assistant.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,16 +28,22 @@ import eve.core.ConfirmGate
 fun ConfirmCard(gate: ConfirmGate, modifier: Modifier = Modifier) {
     val req by gate.pending.collectAsState()
     val r = req ?: return
-    Card(
+    Surface(
         modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+        shape = RoundedCornerShape(20.dp),
+        color = EveColors.Card,
+        border = BorderStroke(1.dp, EveColors.Line),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(r.title, style = MaterialTheme.typography.titleMedium)
-            Text(r.detail)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { gate.answer(false) }, modifier = Modifier.weight(1f)) { Text("취소") }
-                Button(onClick = { gate.answer(true) }, modifier = Modifier.weight(1f)) { Text("실행") }
+            Text(r.title, style = MaterialTheme.typography.titleSmall)
+            Text(r.detail, color = EveColors.SubText, style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End)) {
+                TextButton(onClick = { gate.answer(false) }) { Text("취소", color = EveColors.SubText) }
+                Button(
+                    onClick = { gate.answer(true) },
+                    colors = ButtonDefaults.buttonColors(containerColor = EveColors.Accent, contentColor = EveColors.Text),
+                    shape = RoundedCornerShape(14.dp),
+                ) { Text("실행") }
             }
         }
     }
