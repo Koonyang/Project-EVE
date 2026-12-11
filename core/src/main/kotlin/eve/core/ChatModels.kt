@@ -20,7 +20,13 @@ data class ChatMessage(
 )
 
 @Serializable
-data class ToolCall(val id: String = "", val type: String = "function", val function: FunctionCall)
+data class ToolCall(
+    val id: String = "",
+    val type: String = "function",
+    val function: FunctionCall,
+    /** Gemini의 thought_signature 등 제공자별 추가 정보. 받은 그대로 다음 요청에 돌려보낸다. */
+    @SerialName("extra_content") val extraContent: JsonObject? = null,
+)
 
 @Serializable
 data class FunctionCall(val name: String, val arguments: String)
