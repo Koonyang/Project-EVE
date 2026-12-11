@@ -116,13 +116,13 @@ private fun SessionUi(controller: ChatController, voice: VoiceHelper, onClose: (
                 .fillMaxHeight(0.6f)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            tonalElevation = 4.dp,
+            color = dev.eve.assistant.ui.EveColors.Bg,
         ) {
             Column(Modifier.navigationBarsPadding().imePadding().padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(controller.settings.assistantName, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     TextButton(onClick = controller::reset) { Text("새 대화") }
-                    TextButton(onClick = onClose) { Text("닫기") }
+                    androidx.compose.material3.IconButton(onClick = onClose) { androidx.compose.material3.Icon(dev.eve.assistant.ui.EveIcons.Close, "닫기") }
                 }
                 ConfirmCard(controller.gate, Modifier.padding(bottom = 8.dp))
                 ChatScreen(controller, Modifier.weight(1f), listening, voice::toggleMic)

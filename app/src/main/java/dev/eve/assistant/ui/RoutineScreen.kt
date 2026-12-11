@@ -13,6 +13,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +46,7 @@ import java.util.UUID
 import kotlinx.coroutines.launch
 
 /** 편집 중인 루틴. 녹화하러 다른 앱에 다녀와도 유지되도록 화면 밖에 둔다. */
-private object RoutineDraft {
+internal object RoutineDraft {
     var draft by mutableStateOf<Routine?>(null)
 }
 
@@ -64,65 +68,57 @@ private fun appLabel(ctx: Context, pkg: String): String = runCatching {
 }.getOrDefault(pkg)
 
 @Composable
-fun RoutineScreen(repo: RoutineRepository, modifier: Modifier = Modifier) {
+fun RoutineEditorScreen(repo: RoutineRepository, onDone: () -> Unit, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     var enabled by remember { mutableStateOf(EveAccessibilityService.isEnabled(ctx)) }
     LifecycleResumeEffect(Unit) {
         enabled = EveAccessibilityService.isEnabled(ctx)
         onPauseOrDispose { }
     }
+    val draft = RoutineDraft.draft
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!enabled) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = EveColors.AccentSoft) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("루틴을 쓰려면 접근성 권한이 필요해요.", style = MaterialTheme.typography.titleSmall)
-                    Text("접근성 메뉴에서 빌레가 회색으로 막혀 있으면, 먼저 앱 정보 → ⋮ → '제한된 설정 허용'을 눌러 주세요.")
-                    Button({ openAccessibility(ctx) }, Modifier.fillMaxWidth()) { Text("접근성 설정 열기") }
+                    Text("접근성 메뉴에서 빌레가 회색으로 막혀 있으면, 먼저 앱 정보 → ⋮ → '제한된 설정 허용'을 눌러 주세요.",
+                        color = EveColors.SubText, style = MaterialTheme.typography.bodyMedium)
+                    Button({ openAccessibility(ctx) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("접근성 설정 열기") }
                 }
             }
         }
-        val draft = RoutineDraft.draft
-        if (draft == null) RoutineList(repo, enabled) else RoutineEditor(repo, draft, enabled)
-    }
-}
-
-@Composable
-private fun RoutineList(repo: RoutineRepository, enabled: Boolean) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val list by repo.routines.collectAsState()
-    if (list.isEmpty()) Text("아직 루틴이 없어요. 자주 가는 앱 화면을 한 번 녹화해 두면 말로 바로 갈 수 있어요.")
-    list.forEach { r ->
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(r.name, style = MaterialTheme.typography.titleMedium)
-                        Text("${appLabel(ctx, r.packageName)} · ${r.steps.size}단계", style = MaterialTheme.typography.bodySmall)
-                        Text("부르는 말: ${r.triggers.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
-                    }
-                    TextButton(enabled = enabled, onClick = {
-                        scope.launch {
-                            val msg = when (val res = RoutinePlayer(ctx).play(r)) {
-                                PlayResult.Ok -> "${r.name} 화면 열었어요"
-                                is PlayResult.Failed -> "${res.step}단계 '${res.label}'을 못 찾았어요. 다시 녹화해 주세요"
-                                PlayResult.ServiceOff -> "접근성 권한이 꺼져 있어요"
-                                PlayResult.AppMissing -> "앱이 설치되어 있지 않아요"
-                            }
-                            Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+        if (draft == null) {
+            Text("서랍에서 루틴을 고르거나 새로 만들어 주세요.", color = EveColors.SubText)
+        } else {
+            if (draft.steps.isNotEmpty() && repo.routines.value.any { it.id == draft.id }) {
+                OutlinedButton(enabled = enabled, onClick = {
+                    scope.launch {
+                        val msg = when (val res = RoutinePlayer(ctx).play(draft)) {
+                            PlayResult.Ok -> "${draft.name} 화면 열었어요"
+                            is PlayResult.Failed -> "${res.step}단계 '${res.label}'을 못 찾았어요. 다시 녹화해 주세요"
+                            PlayResult.ServiceOff -> "접근성 권한이 꺼져 있어요"
+                            PlayResult.AppMissing -> "앱이 설치되어 있지 않아요"
                         }
-                    }) { Text("▶ 테스트") }
-                    TextButton(onClick = { RoutineDraft.draft = r }) { Text("✎") }
+                        Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+                    }
+                }, shape = RoundedCornerShape(14.dp)) {
+                    Icon(EveIcons.Play, null, Modifier.size(18.dp))
+                    Text("  테스트 실행")
                 }
             }
+            RoutineEditor(repo, draft, enabled, onDone)
         }
     }
-    Button(onClick = { RoutineDraft.draft = Routine(UUID.randomUUID().toString(), "", emptyList(), "", emptyList()) },
-        modifier = Modifier.fillMaxWidth()) { Text("+ 새 루틴") }
+}
+
+/** 서랍에서 새 루틴 시작. */
+fun startNewRoutine() {
+    RoutineDraft.draft = Routine(UUID.randomUUID().toString(), "", emptyList(), "", emptyList())
 }
 
 @Composable
-private fun RoutineEditor(repo: RoutineRepository, draft: Routine, enabled: Boolean) {
+private fun RoutineEditor(repo: RoutineRepository, draft: Routine, enabled: Boolean, onDone: () -> Unit) {
     val ctx = LocalContext.current
     var name by remember(draft.id) { mutableStateOf(draft.name) }
     var triggers by remember(draft.id) { mutableStateOf(draft.triggers.joinToString(", ")) }
@@ -198,14 +194,15 @@ private fun RoutineEditor(repo: RoutineRepository, draft: Routine, enabled: Bool
                     val fixed = if (r.triggers.isEmpty()) r.copy(triggers = listOf(r.name)) else r
                     repo.save(fixed)
                     RoutineDraft.draft = null
+                    onDone()
                 }
             }
         }) { Text("저장") }
     }
     Row {
-        TextButton({ RoutineDraft.draft = null }) { Text("나가기") }
+        TextButton({ RoutineDraft.draft = null; onDone() }) { Text("나가기", color = EveColors.SubText) }
         if (repo.routines.value.any { it.id == draft.id }) {
-            TextButton({ repo.delete(draft.id); RoutineDraft.draft = null }) { Text("루틴 삭제") }
+            TextButton({ repo.delete(draft.id); RoutineDraft.draft = null; onDone() }) { Text("루틴 삭제", color = EveColors.Error) }
         }
     }
 }
