@@ -61,7 +61,7 @@ fun EnrollScreen(settings: SecureSettings, modifier: Modifier = Modifier) {
         }
         Text(step)
         if (progress in 0..100) LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
-        message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        message?.let { Text(it, color = EveColors.Text) }
 
         val recordingDone = wakeClips.size >= WAKE_TIMES && sentenceClips.size >= SENTENCES.size
         Button(

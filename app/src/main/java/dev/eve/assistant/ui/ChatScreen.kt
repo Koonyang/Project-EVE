@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -148,7 +149,6 @@ private fun Composer(
         Modifier.fillMaxWidth().padding(top = 8.dp),
         shape = RoundedCornerShape(24.dp),
         color = EveColors.Card,
-        border = BorderStroke(1.dp, EveColors.Line),
     ) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)) {
             Box(Modifier.fillMaxWidth().heightIn(min = 24.dp)) {
@@ -170,9 +170,9 @@ private fun Composer(
                         onClick = onMic,
                         enabled = !busy,
                         colors = IconButtonDefaults.iconButtonColors(
-                            containerColor = if (listening) EveColors.AccentSoft else EveColors.Card,
+                            containerColor = if (listening) EveColors.Accent else Color.Transparent,
                             contentColor = EveColors.Text,
-                            disabledContentColor = EveColors.Line,
+                            disabledContentColor = EveColors.SubText,
                         ),
                     ) { Icon(if (listening) EveIcons.Stop else EveIcons.Mic, contentDescription = if (listening) "듣기 중지" else "말하기") }
                 }
@@ -184,8 +184,8 @@ private fun Composer(
                     colors = IconButtonDefaults.iconButtonColors(
                         containerColor = EveColors.Accent,
                         contentColor = EveColors.Text,
-                        disabledContainerColor = EveColors.Line,
-                        disabledContentColor = EveColors.Card,
+                        disabledContainerColor = EveColors.Bg,
+                        disabledContentColor = EveColors.SubText,
                     ),
                 ) { Icon(EveIcons.ArrowUp, contentDescription = "보내기", modifier = Modifier.size(20.dp)) }
             }

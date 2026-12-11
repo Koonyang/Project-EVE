@@ -12,10 +12,10 @@ import androidx.compose.ui.unit.sp
 object EveColors {
     val Bg = Color(0xFFFAF9F9)
     val Line = Color(0xFFD9D8D8)
-    val UserBubble = Color(0xFFEFEEEE)
+    val UserBubble = Line
     val Accent = Color(0xFFA1D1FC)
-    val AccentSoft = Color(0xFFE3F1FE)
-    val Card = Color(0xFFFFFFFF)
+    val AccentSoft = Line
+    val Card = Line
     val Text = Color(0xFF1F1F1F)
     val SubText = Color(0xFF6B6B6B)
     val Error = Color(0xFFC0392B)
@@ -41,7 +41,7 @@ private val scheme = lightColorScheme(
     outline = EveColors.Line,
     outlineVariant = EveColors.Line,
     error = EveColors.Error,
-    errorContainer = Color(0xFFFBE9E7),
+    errorContainer = Line,
 )
 
 private val type = Typography(
