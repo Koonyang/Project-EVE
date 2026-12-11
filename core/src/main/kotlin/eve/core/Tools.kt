@@ -23,6 +23,7 @@ sealed interface Action {
     data class SearchInApp(val app: String, val query: String) : Action
     data class OpenUrl(val url: String) : Action
     data class RunRoutine(val name: String) : Action
+    data class OperateScreen(val goal: String, val app: String?) : Action
 }
 
 object ToolCatalog {
@@ -74,6 +75,10 @@ object ToolCatalog {
         tool("open_url", "웹 주소나 앱 링크를 연다", listOf("url"), mapOf(
             "url" to ("string" to "scheme://로 시작하는 주소"),
         )),
+        tool("operate_screen", "앱 화면을 보면서 눌러서 일을 처리한다(출석체크, 이어보기 등). 루틴이 있으면 run_routine 우선", listOf("goal"), mapOf(
+            "goal" to ("string" to "화면에서 할 일"),
+            "app" to ("string" to "시작할 앱 이름(없으면 지금 화면에서 시작)"),
+        )),
         tool("run_routine", "등록된 루틴을 실행한다. 시스템 프롬프트의 루틴 목록에 있는 이름만", listOf("name"), mapOf(
             "name" to ("string" to "루틴 이름"),
         )),
@@ -109,6 +114,7 @@ object ToolParser {
                 require(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://\\S+$").matches(it)) { "url 형식 오류" }
             })
             "run_routine" -> Action.RunRoutine(o.str("name"))
+            "operate_screen" -> Action.OperateScreen(o.str("goal"), o.optStr("app"))
             else -> throw IllegalArgumentException("알 수 없는 도구: $name")
         }
     }
