@@ -1,0 +1,125 @@
+package dev.eve.assistant.access
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Path
+import android.provider.Settings
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import android.widget.Toast
+import dev.eve.assistant.MainActivity
+import eve.core.routine.RoutineStep
+import eve.core.routine.UiNode
+import eve.core.routine.clickTarget
+import eve.core.routine.stepFor
+
+/** 루틴 녹화·재생 전용. 녹화 중이 아닐 때는 이벤트를 바로 버린다. */
+class EveAccessibilityService : AccessibilityService() {
+    companion object {
+        @Volatile var instance: EveAccessibilityService? = null
+            private set
+
+        fun isEnabled(ctx: Context): Boolean {
+            val list = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+            val me = ComponentName(ctx, EveAccessibilityService::class.java)
+            return list.split(':').any { ComponentName.unflattenFromString(it) == me }
+        }
+
+        fun launchFresh(ctx: Context, packageName: String): Boolean {
+            val i = ctx.packageManager.getLaunchIntentForPackage(packageName) ?: return false
+            ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            return true
+        }
+    }
+
+    @Volatile private var recordPkg: String? = null
+    private val steps = mutableListOf<RoutineStep>()
+    private var onFinish: ((List<RoutineStep>?) -> Unit)? = null
+    private var overlay: RecordOverlay? = null
+
+    override fun onServiceConnected() {
+        instance = this
+    }
+
+    override fun onDestroy() {
+        finishRecording(save = false)
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+
+    override fun onInterrupt() = Unit
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        val pkg = recordPkg ?: return
+        if (event.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED || event.packageName?.toString() != pkg) return
+        val src = event.source ?: return
+        if (src.isPassword) {
+            Toast.makeText(this, "비밀번호 칸은 녹화 안 해요", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val rootInfo = src.window?.root ?: rootInActiveWindow
+        val snap = rootInfo?.let(::snapshotOf)
+        val node = snap?.nodeFor(src)
+        val step = if (snap != null && node != null) stepFor(snap.root, node)
+        else snapshotOf(src).let { stepFor(it.root, it.root) }
+        if (step == null) return
+        steps += step
+        overlay?.setCount(steps.size)
+    }
+
+    /** 앱을 처음 화면부터 열고 녹화 시작. 완료면 단계 목록, 취소면 null. */
+    fun startRecording(packageName: String, onFinish: (List<RoutineStep>?) -> Unit): Boolean {
+        finishRecording(save = false)
+        if (!launchFresh(this, packageName)) return false
+        steps.clear()
+        this.onFinish = onFinish
+        recordPkg = packageName
+        overlay = RecordOverlay(this, onDone = { finishRecording(save = true) }, onCancel = { finishRecording(save = false) })
+            .also { it.show() }
+        return true
+    }
+
+    private fun finishRecording(save: Boolean) {
+        if (recordPkg == null) return
+        recordPkg = null
+        overlay?.hide()
+        overlay = null
+        val cb = onFinish
+        onFinish = null
+        cb?.invoke(if (save) steps.toList() else null)
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+        )
+    }
+
+    /** 해당 앱 창의 현재 화면. 그 앱이 화면에 없으면 null. */
+    fun currentSnapshot(packageName: String): Snapshot? {
+        val root = windows
+            .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            .mapNotNull { it.root }
+            .firstOrNull { it.packageName?.toString() == packageName }
+            ?: rootInActiveWindow?.takeIf { it.packageName?.toString() == packageName }
+            ?: return null
+        return snapshotOf(root)
+    }
+
+    /** 노드(또는 클릭 가능한 조상)를 누른다. 둘 다 없으면 영역 중앙을 탭. */
+    fun click(snap: Snapshot, node: UiNode): Boolean {
+        val target = clickTarget(snap.root, node)
+        val info = target?.let { snap.infos[it] }
+        if (info != null && info.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+        val b = node.bounds
+        val path = Path().apply { moveTo((b[0] + b[2]) / 2f, (b[1] + b[3]) / 2f) }
+        return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 50)).build(), null, null)
+    }
+
+    /** 스크롤 가능한 첫 영역을 앞으로 스크롤. 성공하면 true. */
+    fun scrollForward(snap: Snapshot): Boolean =
+        snap.infos.entries.filter { it.key.scrollable }
+            .any { it.value.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) }
+}
