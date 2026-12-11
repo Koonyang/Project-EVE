@@ -7,7 +7,7 @@ import java.util.Locale
 
 const val DEFAULT_NAME = "빌레"
 
-fun systemPrompt(now: ZonedDateTime, locale: Locale, name: String = DEFAULT_NAME): String = """
+fun systemPrompt(now: ZonedDateTime, locale: Locale, name: String = DEFAULT_NAME, routines: String = ""): String = """
 너는 사용자의 안드로이드 폰에서 동작하는 AI 비서 ${name}야.
 현재 시각: ${now.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)} (${now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.KOREAN)}), 시간대 ${now.zone}, 로케일 ${locale.toLanguageTag()}.
 규칙:
@@ -18,4 +18,4 @@ fun systemPrompt(now: ZonedDateTime, locale: Locale, name: String = DEFAULT_NAME
 - 앱에서 무언가를 검색해 달라고 하면 search_in_app을 먼저 시도하고, 지원하지 않으면 open_app으로 앱만 열어.
 - 도구 결과가 '사용자가 취소함'이면 다시 시도하지 마.
 - 상대 시각(예: 30분 뒤)은 현재 시각 기준으로 계산해.
-""".trimIndent()
+""".trimIndent() + (if (routines.isNotBlank()) "\n- $routines" else "")
