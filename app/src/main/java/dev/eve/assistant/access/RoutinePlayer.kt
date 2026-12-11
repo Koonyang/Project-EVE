@@ -4,7 +4,6 @@ import android.content.Context
 import eve.core.routine.Routine
 import eve.core.routine.StepResolution
 import eve.core.routine.UiNode
-import eve.core.routine.flatten
 import eve.core.routine.label
 import eve.core.routine.resolveStep
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +45,7 @@ class RoutinePlayer(private val context: Context) {
                 is StepResolution.Skipped -> res.node to res.nextIndex + 1
                 StepResolution.Missing -> return PlayResult.Failed(i + 1, r.steps[i].label())
             }
-            val before = signature(snap!!.root)
+            val before = screenSignature(snap!!.root)
             if (!svc.click(snap, node)) {
                 if (++retries > CLICK_RETRIES) return PlayResult.Failed(i + 1, r.steps[i].label())
                 delay(POLL_MS)
@@ -62,14 +61,12 @@ class RoutinePlayer(private val context: Context) {
         return PlayResult.Ok
     }
 
-    private fun signature(root: UiNode): Int =
-        root.flatten().joinToString("|") { "${it.text}/${it.contentDesc}/${it.viewId}" }.hashCode()
 
     private suspend fun waitForChange(svc: EveAccessibilityService, pkg: String, before: Int): Boolean {
         repeat(CHANGE_POLLS) {
             delay(POLL_MS)
             val now = withContext(Dispatchers.Default) { svc.currentSnapshot(pkg) } ?: return@repeat
-            if (signature(now.root) != before) return true
+            if (screenSignature(now.root) != before) return true
         }
         return false
     }

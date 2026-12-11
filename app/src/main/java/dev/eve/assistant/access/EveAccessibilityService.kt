@@ -5,8 +5,21 @@ import android.accessibilityservice.GestureDescription
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Rect
+import android.os.Build
+import android.os.Bundle
+import android.util.Base64
+import android.util.DisplayMetrics
+import android.view.Display
+import android.view.WindowManager
+import androidx.annotation.RequiresApi
+import java.io.ByteArrayOutputStream
+import kotlin.coroutines.resume
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -146,4 +159,93 @@ class EveAccessibilityService : AccessibilityService() {
     fun scrollForward(snap: Snapshot): Boolean =
         snap.infos.entries.filter { it.key.scrollable }
             .any { it.value.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) }
+
+    // ---- AI 화면 조작용 ----
+
+    /** 앞에 떠 있는 다른 앱 창(빌레·시스템 UI 제외)의 스냅샷과 패키지명. */
+    fun foregroundSnapshot(): Pair<Snapshot, String>? {
+        fun ok(pkg: String?) = pkg != null && pkg != packageName && pkg != "com.android.systemui"
+        val active = rootInActiveWindow?.takeIf { ok(it.packageName?.toString()) }
+        val root = active ?: windows
+            .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            .mapNotNull { it.root }
+            .firstOrNull { ok(it.packageName?.toString()) }
+            ?: return null
+        return snapshotOf(root) to root.packageName.toString()
+    }
+
+    /** 실제 화면 크기(접근성 좌표와 같은 기준). */
+    @Suppress("DEPRECATION")
+    fun screenSize(): Pair<Int, Int> {
+        val m = DisplayMetrics()
+        getSystemService(WindowManager::class.java).defaultDisplay.getRealMetrics(m)
+        return m.widthPixels to m.heightPixels
+    }
+
+    /** 스크린샷을 긴 변 1024px JPEG base64로. 안드로이드 11 미만이거나 실패(보안 화면 등)면 null. */
+    suspend fun screenshotJpegBase64(): String? =
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) null else screenshotR()
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private suspend fun screenshotR(): String? {
+        val shot = suspendCancellableCoroutine<AccessibilityService.ScreenshotResult?> { cont ->
+            takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
+                override fun onSuccess(result: AccessibilityService.ScreenshotResult) { if (cont.isActive) cont.resume(result) }
+                override fun onFailure(errorCode: Int) { if (cont.isActive) cont.resume(null) }
+            })
+        } ?: return null
+        return withContext(Dispatchers.Default) {
+            val buffer = shot.hardwareBuffer
+            try {
+                val hw = Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace) ?: return@withContext null
+                val soft = hw.copy(Bitmap.Config.ARGB_8888, false)
+                hw.recycle()
+                val scale = 1024f / maxOf(soft.width, soft.height)
+                val small = if (scale < 1f) {
+                    Bitmap.createScaledBitmap(soft, (soft.width * scale).toInt(), (soft.height * scale).toInt(), true)
+                        .also { soft.recycle() }
+                } else soft
+                val out = ByteArrayOutputStream()
+                small.compress(Bitmap.CompressFormat.JPEG, 70, out)
+                small.recycle()
+                Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            } finally {
+                buffer.close()
+            }
+        }
+    }
+
+    private fun gesture(path: Path, ms: Long): Boolean =
+        dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, ms)).build(), null, null)
+
+    /** 0~1000 정규화 좌표를 실제 터치로 탭. */
+    fun tapAt(xNorm: Int, yNorm: Int): Boolean {
+        val (w, h) = screenSize()
+        return gesture(Path().apply { moveTo(xNorm * w / 1000f, yNorm * h / 1000f) }, 50)
+    }
+
+    /** 입력칸에 글자 넣기. 비밀번호 칸은 거부. */
+    fun setText(snap: Snapshot, node: UiNode, text: String): Boolean {
+        if (node.isPassword) return false
+        val info = snap.infos[node] ?: return false
+        if (!info.refresh() || info.isPassword) return false
+        val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+        return info.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    }
+
+    /** node(없으면 가장 넓은 스크롤 영역)를 스크롤. 스크롤 영역이 없으면 화면 가운데를 쓸어 넘긴다(게임 등). */
+    fun scroll(snap: Snapshot, node: UiNode?, up: Boolean): Boolean {
+        val target = node?.takeIf { it.scrollable } ?: snap.infos.keys.filter { it.scrollable }
+            .maxByOrNull { (it.bounds[2] - it.bounds[0]).toLong() * (it.bounds[3] - it.bounds[1]) }
+        val info = target?.let { snap.infos[it] }
+        if (info != null && info.refresh()) {
+            val act = if (up) AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD else AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+            if (info.performAction(act)) return true
+        }
+        val (w, h) = screenSize()
+        val (from, to) = if (up) h * 0.3f to h * 0.7f else h * 0.7f to h * 0.3f
+        return gesture(Path().apply { moveTo(w / 2f, from); lineTo(w / 2f, to) }, 300)
+    }
+
+    fun back(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
 }
