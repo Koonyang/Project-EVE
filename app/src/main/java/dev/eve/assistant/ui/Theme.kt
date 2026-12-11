@@ -41,7 +41,7 @@ private val scheme = lightColorScheme(
     outline = EveColors.Line,
     outlineVariant = EveColors.Line,
     error = EveColors.Error,
-    errorContainer = Line,
+    errorContainer = EveColors.Line,
 )
 
 private val type = Typography(
