@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application") version "8.7.3"
     id("org.jetbrains.kotlin.android") version "2.0.21"
@@ -12,8 +14,23 @@ android {
         applicationId = "dev.eve.assistant"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI 실행 번호로 버전 증가 (업데이트 설치 시 다운그레이드 방지)
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionName = "0.2.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
+    }
+
+    // 고정 서명 키: 빌드마다 서명이 같아야 기존 앱 위에 업데이트로 설치된다.
+    val signing = Properties().apply { rootProject.file("app/signing.properties").inputStream().use { load(it) } }
+    signingConfigs {
+        create("eve") {
+            storeFile = file(signing.getProperty("storeFile"))
+            storePassword = signing.getProperty("storePassword")
+            keyAlias = signing.getProperty("keyAlias")
+            keyPassword = signing.getProperty("keyPassword")
+        }
+    }
+    buildTypes {
+        getByName("debug") { signingConfig = signingConfigs.getByName("eve") }
     }
 
     buildFeatures { compose = true }

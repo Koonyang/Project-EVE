@@ -58,6 +58,15 @@ GitHub → Actions → **Build APK** → 최신 성공 실행 → Artifacts의 `
 - [ ] 아무 말 없으면 잠시 후 화면 닫히고 대기 복귀
 - [ ] 잘못 반응이 잦으면 설정에서 호출 감도 올리기, 내 목소리가 거절되면 목소리 인증 기준 낮추기
 
+## 업데이트 (PC, 무선)
+처음 한 번: PC에 platform-tools 받기 → 폰 개발자 옵션 → 무선 디버깅 → `adb pair IP:포트` 로 페어링.
+이후 매번:
+1. Actions에서 새 `eve-debug-apk` 받아 압축 풀기 → `app-debug.apk` 를 platform-tools 폴더에 넣기
+2. `tools/update.bat` 을 platform-tools 폴더에 한 번 복사해 두기
+3. 폰: 개발자 옵션 켜기 → 무선 디버깅 켜기
+4. `update.bat` 더블클릭 → "업데이트 완료!"
+설정·목소리 등록은 유지됨. (고정 서명 키 `app/eve-signing.jks` 로 서명 — 저장소를 공개로 바꾸지 말 것)
+
 ## 개발
 - `core/`: 순수 Kotlin 로직 (테스트: `./gradlew :core:test`)
 - `app/`: 안드로이드 앱 (Android SDK 필요, CI에서 빌드)
