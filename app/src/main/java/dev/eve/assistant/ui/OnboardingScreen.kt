@@ -58,6 +58,12 @@ fun OnboardingScreen(modifier: Modifier = Modifier) {
             Text("배터리 최적화 제외")
         }
 
+        Text("루틴용 접근성 켜기", style = MaterialTheme.typography.titleMedium)
+        Text("'인강 틀어줘'처럼 앱 안 화면까지 데려다주는 루틴에 필요해요. 접근성 → 설치된 앱 → 빌레를 켜 주세요. 회색으로 막혀 있으면 1번 '제한된 설정 허용'을 먼저 하세요.")
+        Button({ ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }, Modifier.fillMaxWidth()) {
+            Text("접근성 설정 열기")
+        }
+
         Text("3. 기본 비서로 설정", style = MaterialTheme.typography.titleMedium)
         Text("'디지털 어시스턴트 앱'을 EVE로 바꾸면 전원/홈 버튼을 길게 눌러 EVE를 부를 수 있어요.")
         Button({ openAssistantSettings(ctx) }, Modifier.fillMaxWidth()) { Text("기본 어시스턴트 설정 열기") }

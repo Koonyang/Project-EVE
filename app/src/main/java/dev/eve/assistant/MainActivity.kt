@@ -26,6 +26,7 @@ import dev.eve.assistant.ui.EveTheme
 import dev.eve.assistant.ui.EnrollScreen
 import dev.eve.assistant.ui.OnboardingScreen
 import dev.eve.assistant.ui.SettingsScreen
+import dev.eve.assistant.ui.RoutineScreen
 import dev.eve.assistant.voice.VoiceHelper
 import androidx.compose.runtime.collectAsState
 
@@ -60,11 +61,11 @@ class MainActivity : ComponentActivity() {
             EveTheme {
                 Surface(Modifier.fillMaxSize()) {
                     var tab by rememberSaveable {
-                        mutableIntStateOf(if (app.settings.isConfigured) 0 else 2)
+                        mutableIntStateOf(if (app.settings.isConfigured) 0 else 3)
                     }
                     Column(Modifier.safeDrawingPadding()) {
                         TabRow(selectedTabIndex = tab) {
-                            listOf("채팅", "설정", "시작하기", "목소리").forEachIndexed { i, label ->
+                            listOf("채팅", "루틴", "설정", "시작하기", "목소리").forEachIndexed { i, label ->
                                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(label) })
                             }
                         }
@@ -76,8 +77,9 @@ class MainActivity : ComponentActivity() {
                                 val listening by voice.listening.collectAsState()
                                 ChatScreen(controller, Modifier.weight(1f), listening, voice::toggleMic)
                             }
-                            1 -> SettingsScreen(app.settings, onSaved = { tab = 0 }, modifier = content)
-                            2 -> OnboardingScreen(content)
+                            1 -> RoutineScreen(app.routines, content)
+                            2 -> SettingsScreen(app.settings, onSaved = { tab = 0 }, modifier = content)
+                            3 -> OnboardingScreen(content)
                             else -> EnrollScreen(app.settings, content)
                         }
                     }
