@@ -19,6 +19,15 @@ import eve.core.SecurityContext
 import eve.core.Unlocker
 import eve.core.matchApp
 import eve.core.searchUrl
+import eve.core.NEED_UNLOCK
+import eve.core.routine.Routine
+import dev.eve.assistant.access.PlayResult
+import dev.eve.assistant.access.RoutinePlayer
+import android.app.KeyguardManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Notification
+import android.widget.Toast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -28,6 +37,7 @@ class AndroidActionExecutor(
     private val securityProvider: () -> SecurityContext = { SecurityContext() },
     private val unlockerProvider: () -> Unlocker? = { null },
     private val onLaunched: () -> Unit = {},
+    private val routines: () -> List<Routine> = { emptyList() },
 ) : ActionExecutor {
 
     private val guard = ActionGuard(
@@ -49,6 +59,7 @@ class AndroidActionExecutor(
         is Action.OpenApp -> "앱 실행" to action.name
         is Action.SearchInApp -> "검색" to "${action.app}: ${action.query}"
         is Action.OpenUrl -> "열기" to action.url
+        is Action.RunRoutine -> "루틴 실행" to action.name
         else -> "실행" to action.toString()
     }
 
@@ -107,7 +118,40 @@ class AndroidActionExecutor(
         }
 
         is Action.OpenUrl -> view(action.url) ?: "열었음: ${action.url}"
+
+        is Action.RunRoutine -> runRoutine(action.name)
         }
+    }
+
+    private suspend fun runRoutine(name: String): String {
+        val key = name.filterNot { it.isWhitespace() }.lowercase()
+        val r = routines().firstOrNull { it.name.filterNot { c -> c.isWhitespace() }.lowercase() == key }
+            ?: return "등록된 루틴 없음: $name"
+        val locked = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked ?: true
+        if (locked && unlockerProvider()?.unlock() != true) return NEED_UNLOCK
+        withContext(Dispatchers.Main) { onLaunched() }
+        val out = when (val res = RoutinePlayer(context).play(r)) {
+            PlayResult.Ok -> "${r.name} 화면 열었어요"
+            is PlayResult.Failed -> "${res.step}단계 '${res.label}'을 못 찾았어요. 다시 녹화해 주세요".also { notifyFailure(it) }
+            PlayResult.ServiceOff -> "접근성 권한이 꺼져 있어요. 빌레 앱 루틴 탭에서 켜 주세요"
+            PlayResult.AppMissing -> "앱이 설치되어 있지 않아요"
+        }
+        withContext(Dispatchers.Main) { Toast.makeText(context, out, Toast.LENGTH_LONG).show() }
+        return out
+    }
+
+    private fun notifyFailure(text: String) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.createNotificationChannel(NotificationChannel("routine", "루틴", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.notify(
+            7301,
+            Notification.Builder(context, "routine")
+                .setSmallIcon(android.R.drawable.stat_notify_error)
+                .setContentTitle("루틴 실패")
+                .setContentText(text)
+                .setAutoCancel(true)
+                .build(),
+        )
     }
 
     /** null이면 성공, 아니면 오류 문자열. */

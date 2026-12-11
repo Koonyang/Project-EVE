@@ -13,6 +13,10 @@ import eve.core.Unlocker
 import eve.core.matchesStyle
 import eve.core.effectiveSecurity
 import android.app.KeyguardManager
+import dev.eve.assistant.routine.RoutineRepository
+import eve.core.Action
+import eve.core.routine.matchRoutine
+import eve.core.routine.routineSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -32,6 +36,7 @@ class ChatController(
     context: Context,
     val settings: SecureSettings,
     val gate: ConfirmGate,
+    private val routines: RoutineRepository,
     private val scope: CoroutineScope,
 ) {
     private val appContext = context.applicationContext
@@ -64,6 +69,7 @@ class ChatController(
         },
         unlockerProvider = { unlocker },
         onLaunched = { _launched.tryEmit(Unit) },
+        routines = { routines.routines.value },
     )
     private var job: Job? = null
 
@@ -71,16 +77,21 @@ class ChatController(
         val t = text.trim()
         if (t.isEmpty() || _busy.value) return
         _messages.update { it + UiMessage(true, t) }
+        security = security.copy(styleOk = matchesStyle(t, settings.styleEndings))
+        matchRoutine(t, routines.routines.value)?.let { r ->
+            runDirect(t, r.name)
+            return
+        }
         if (!settings.isConfigured) {
             add("설정 화면에서 서버 주소, 모델, API 키를 먼저 입력해 주세요.", error = true)
             return
         }
-        security = security.copy(styleOk = matchesStyle(t, settings.styleEndings))
         _busy.value = true
         job = scope.launch {
             val mark = history.size
             try {
-                val agent = Agent(OpenAiChatClient(settings.baseUrl, settings.apiKey, settings.model), executor, name = settings.assistantName)
+                val agent = Agent(OpenAiChatClient(settings.baseUrl, settings.apiKey, settings.model), executor,
+                    name = settings.assistantName, routines = routineSummary(routines.routines.value))
                 val out = agent.run(history, t).ifBlank { "완료했어요." }
                 add(out)
                 onReply?.invoke(out)
@@ -93,6 +104,26 @@ class ChatController(
             } catch (e: Exception) {
                 rollback(mark)
                 add("알 수 없는 오류: ${e.javaClass.simpleName}", error = true)
+            } finally {
+                _busy.value = false
+            }
+        }
+    }
+
+    /** 부르는 말이 걸린 루틴은 AI 없이 바로 실행(무료 모델 한도 절약). */
+    private fun runDirect(text: String, name: String) {
+        _busy.value = true
+        job = scope.launch {
+            try {
+                val out = executor.execute(Action.RunRoutine(name))
+                history += ChatMessage("user", text)
+                history += ChatMessage("assistant", out)
+                add(out)
+                onReply?.invoke(out)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                add("루틴 실행 오류: ${e.javaClass.simpleName}", error = true)
             } finally {
                 _busy.value = false
             }
