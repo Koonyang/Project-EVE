@@ -30,8 +30,8 @@
 </head>
 <body>
 <main>
-<h1>빌레 아이콘 시안 2</h1>
-<p>흰 자기(磁器) 구체와 흑요석 구체 한 쌍. 금은 장식 테와 링에만, 호박색은 보석 박힘에만, 하늘색은 눈빛과 이마 보석에만 써.</p>
+<h1>빌레 아이콘 시안 3</h1>
+<p>흰 자기(磁器) 구체 비서와 작은 흑요석 위성. 금은 부상 장치 테에만, 하늘색은 눈빛과 부상광에만 써.</p>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <defs>
@@ -50,153 +50,89 @@
   <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
   <filter id="soft2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>
 
-  <!-- 보석 박힘 (호박색) -->
-  <symbol id="stud" viewBox="-10 -10 20 20" overflow="visible">
-    <circle r="8.2" fill="url(#gold)"/><circle r="8.2" fill="none" stroke="#6B4A14" stroke-width=".8" opacity=".7"/>
-    <circle r="5.2" fill="url(#amber)"/><circle r="5.2" fill="none" stroke="#5A2A05" stroke-width=".6" opacity=".6"/>
-    <ellipse cx="-1.8" cy="-2" rx="1.8" ry="1.1" fill="#fff" opacity=".85"/>
-  </symbol>
+  <radialGradient id="beam" cx="50%" cy="100%" r="100%"><stop offset="0" stop-color="#9FE0FF" stop-opacity=".75"/><stop offset=".5" stop-color="#7FD4FF" stop-opacity=".18"/><stop offset="1" stop-color="#7FD4FF" stop-opacity="0"/></radialGradient>
+  <linearGradient id="underLight" x1="0" y1="0" x2="0" y2="1"><stop offset=".5" stop-color="#7FD4FF" stop-opacity="0"/><stop offset=".85" stop-color="#8FDAFF" stop-opacity=".35"/><stop offset="1" stop-color="#B8E9FF" stop-opacity=".75"/></linearGradient>
+  <linearGradient id="rimV" x1="0" y1="0" x2="0" y2="1"><stop offset=".45" stop-color="#7FD4FF" stop-opacity="0"/><stop offset="1" stop-color="#A8E4FF" stop-opacity=".95"/></linearGradient>
+  <radialGradient id="pad" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#2A3442"/><stop offset="1" stop-color="#07090D"/></radialGradient>
 
-  <!-- 이마 보석 (하늘색, 마름모) -->
-  <symbol id="crest" viewBox="-14 -14 28 28" overflow="visible">
-    <path d="M0-12 9 0 0 12-9 0Z" fill="url(#gold)"/>
-    <path d="M0-8 6 0 0 8-6 0Z" fill="url(#skyGem)"/>
-    <path d="M0-8 6 0 0 0Z" fill="#fff" opacity=".35"/>
-    <circle cx="-1.5" cy="-3" r="1.1" fill="#fff"/>
-  </symbol>
-
-  <!-- 흰 구체 (레디우스 70 기준, 원점 중심) -->
+  <!-- 흰 구체 (반지름 70, 원점 중심) -->
   <symbol id="whiteOrb" viewBox="-110 -110 220 220" overflow="visible">
-    <!-- 금 궤도 링: 뒤쪽 -->
-    <g transform="rotate(-14)">
-      <path d="M-92 0A92 24 0 0 1 92 0" fill="none" stroke="#5E4413" stroke-width="7"/>
-      <path d="M-92 0A92 24 0 0 1 92 0" fill="none" stroke="url(#goldV)" stroke-width="5" opacity=".75"/>
-    </g>
-    <!-- 몸체 -->
     <circle r="70" fill="url(#porc)"/>
-    <circle r="69" fill="none" stroke="url(#porcRim)" stroke-width="3"/>
-    <!-- 패널 이음새: 정수리 캡 + 옆 판 -->
+    <circle r="70" fill="url(#underLight)"/>
+    <circle r="69" fill="none" stroke="url(#rimV)" stroke-width="3"/>
+    <!-- 패널 이음새 -->
     <path d="M-58-38Q0-62 58-38" fill="none" stroke="#A8A49B" stroke-width="1.3"/>
     <path d="M-58-36.6Q0-60.6 58-36.6" fill="none" stroke="#fff" stroke-width=".9" opacity=".9"/>
-    <path d="M-66 20Q-52 48-22 62" fill="none" stroke="#A8A49B" stroke-width="1.2"/>
-    <path d="M66 20Q52 48 22 62" fill="none" stroke="#A8A49B" stroke-width="1.2"/>
+    <path d="M-66 24Q-52 50-22 63" fill="none" stroke="#9FA9B0" stroke-width="1.2"/>
+    <path d="M66 24Q52 50 22 63" fill="none" stroke="#9FA9B0" stroke-width="1.2"/>
     <circle cx="-46" cy="-40" r="1.6" fill="#B5B1A8"/><circle cx="46" cy="-40" r="1.6" fill="#B5B1A8"/>
-    <!-- 바이저 -->
-    <rect x="-40" y="-14" width="80" height="24" rx="12" fill="#B8B4AB"/>
-    <rect x="-38.5" y="-12.5" width="77" height="21" rx="10.5" fill="url(#visor)"/>
-    <path d="M-30 7.4h60" stroke="#fff" stroke-width=".8" opacity=".18"/>
+    <!-- 모니터 -->
+    <rect x="-44" y="-24" width="88" height="42" rx="19" fill="#B8B4AB"/>
+    <rect x="-42.5" y="-22.5" width="85" height="39" rx="17.5" fill="url(#visor)"/>
+    <path d="M-32 13.6h64" stroke="#fff" stroke-width=".8" opacity=".16"/>
+    <path d="M-34-17q20-4 40-2" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".12" fill="none"/>
     <!-- 눈 -->
-    <rect x="-17" y="-4.4" width="34" height="6" rx="3" fill="#7FD4FF" filter="url(#glow)"/>
-    <rect x="-13" y="-3.4" width="26" height="2.2" rx="1.1" fill="#E8FAFF"/>
-    <!-- 이마 보석 -->
-    <use href="#crest" x="-14" y="-14" width="28" height="28" transform="translate(0 -38) scale(.9)"/>
-    <!-- 귀 박힘 -->
-    <use href="#stud" x="-10" y="-10" width="20" height="20" transform="translate(-60 -2)"/>
-    <use href="#stud" x="-10" y="-10" width="20" height="20" transform="translate(60 -2)"/>
+    <g filter="url(#glow)" fill="#7FD4FF">
+      <rect x="-19" y="-13" width="10" height="19" rx="5"/>
+      <rect x="9" y="-13" width="10" height="19" rx="5"/>
+    </g>
+    <rect x="-17.4" y="-11" width="7" height="15" rx="3.5" fill="#CFF2FF"/>
+    <rect x="10.6" y="-11" width="7" height="15" rx="3.5" fill="#CFF2FF"/>
+    <circle cx="-15.6" cy="-7.6" r="1.7" fill="#fff"/><circle cx="12.4" cy="-7.6" r="1.7" fill="#fff"/>
     <!-- 반사광 -->
-    <ellipse cx="-26" cy="-34" rx="20" ry="11" transform="rotate(-30 -26 -34)" fill="#fff" opacity=".75" filter="url(#soft2)"/>
-    <ellipse cx="-30" cy="-38" rx="6" ry="3" transform="rotate(-30 -30 -38)" fill="#fff"/>
-    <!-- 금 궤도 링: 앞쪽 -->
-    <g transform="rotate(-14)">
-      <path d="M92 0A92 24 0 0 1-92 0" fill="none" stroke="#5E4413" stroke-width="7.5"/>
-      <path d="M92 0A92 24 0 0 1-92 0" fill="none" stroke="url(#gold)" stroke-width="5.5"/>
-      <path d="M92 0A92 24 0 0 1-92 0" fill="none" stroke="#6B4A14" stroke-width="5.5" stroke-dasharray="1 9" opacity=".55"/>
-      <path d="M88 4A92 24 0 0 1-60 17" fill="none" stroke="#FFF4CF" stroke-width="1.2" opacity=".8"/>
-    </g>
+    <ellipse cx="-26" cy="-38" rx="20" ry="10" transform="rotate(-30 -26 -38)" fill="#fff" opacity=".75" filter="url(#soft2)"/>
+    <ellipse cx="-31" cy="-43" rx="6" ry="3" transform="rotate(-30 -31 -43)" fill="#fff"/>
   </symbol>
 
-  <!-- 검은 구체 (레디우스 34, 원점 중심) -->
-  <symbol id="blackOrb" viewBox="-60 -60 120 120" overflow="visible">
-    <g id="blades">
-      <path d="M-10-30Q-6-48 8-52Q4-40 11-30Z" fill="url(#obsidBlade)" stroke="url(#gold)" stroke-width="1.4" stroke-linejoin="round"/>
-    </g>
-    <use href="#blades" transform="rotate(60)"/><use href="#blades" transform="rotate(120)"/>
-    <use href="#blades" transform="rotate(180)"/><use href="#blades" transform="rotate(240)"/><use href="#blades" transform="rotate(300)"/>
-    <circle r="34" fill="url(#obsid)"/>
-    <circle r="33" fill="none" stroke="url(#gold)" stroke-width="2.4"/>
-    <circle r="24" fill="none" stroke="#2C2E36" stroke-width="1.2"/>
-    <path d="M-22 10Q0 22 22 10" fill="none" stroke="#C9A24A" stroke-width="1" opacity=".5"/>
-    <use href="#stud" x="-10" y="-10" width="20" height="20" transform="translate(-12 1) scale(.5)"/>
-    <use href="#stud" x="-10" y="-10" width="20" height="20" transform="translate(0 5) scale(.5)"/>
-    <use href="#stud" x="-10" y="-10" width="20" height="20" transform="translate(12 1) scale(.5)"/>
-    <ellipse cx="-12" cy="-16" rx="11" ry="6" transform="rotate(-35 -12 -16)" fill="#fff" opacity=".22" filter="url(#soft2)"/>
-    <ellipse cx="-14" cy="-19" rx="3.4" ry="1.6" transform="rotate(-35 -14 -19)" fill="#fff" opacity=".8"/>
+  <!-- 부상 장치 (원점 = 링 중심) -->
+  <symbol id="hover" viewBox="-90 -90 180 180" overflow="visible">
+    <ellipse cx="0" cy="8" rx="86" ry="18" fill="#7FD4FF" opacity=".22" filter="url(#soft)"/>
+    <path d="M-50 0Q0-120 50 0Z" fill="url(#beam)" opacity=".7" filter="url(#soft2)"/>
+    <ellipse rx="64" ry="15" fill="url(#pad)"/>
+    <ellipse cy="2.5" rx="64" ry="15" fill="none" stroke="#4A3510" stroke-width="5"/>
+    <ellipse rx="64" ry="15" fill="none" stroke="url(#gold)" stroke-width="4.5"/>
+    <ellipse rx="64" ry="15" fill="none" stroke="#6B4A14" stroke-width="4.5" stroke-dasharray="1 8" opacity=".5"/>
+    <ellipse rx="46" ry="9.5" fill="none" stroke="#7FD4FF" stroke-width="2.4" filter="url(#glow)"/>
+    <ellipse rx="46" ry="9.5" fill="none" stroke="#E6F8FF" stroke-width=".9"/>
+    <ellipse rx="24" ry="4.6" fill="#7FD4FF" opacity=".5" filter="url(#soft2)"/>
   </symbol>
 
-  <!-- 반짝이 -->
+  <!-- 위성 (반지름 17) -->
+  <symbol id="moon" viewBox="-30 -30 60 60" overflow="visible">
+    <circle r="17" fill="url(#obsid)"/>
+    <circle r="16.4" fill="none" stroke="#7FD4FF" stroke-width=".9" opacity=".25"/>
+    <circle cx="-4.6" cy="1" r="1.9" fill="#DDF5FF"/><circle cx="4.6" cy="1" r="1.9" fill="#DDF5FF"/>
+    <ellipse cx="-6" cy="-9" rx="4" ry="2" transform="rotate(-35 -6 -9)" fill="#fff" opacity=".75"/>
+  </symbol>
+
   <symbol id="spark" viewBox="-6 -6 12 12" overflow="visible"><path d="M0-6Q.6-.6 6 0Q.6.6 0 6Q-.6.6-6 0Q-.6-.6 0-6Z" fill="#F3D88E"/></symbol>
 
-  <!-- ===== 런처 A: 한 쌍 (432 = 108dp × 4) ===== -->
+  <!-- ===== 런처 (432 = 108dp × 4) ===== -->
   <symbol id="launchA" viewBox="0 0 432 432">
     <rect width="432" height="432" fill="url(#bg)"/>
-    <ellipse cx="216" cy="222" rx="176" ry="54" transform="rotate(-18 216 222)" fill="none" stroke="#C9A24A" stroke-width="1.2" opacity=".28"/>
-    <ellipse cx="216" cy="222" rx="150" ry="44" transform="rotate(-18 216 222)" fill="none" stroke="#C9A24A" stroke-width=".8" stroke-dasharray="2 7" opacity=".3"/>
-    <ellipse cx="186" cy="290" rx="50" ry="8" fill="#7FD4FF" opacity=".22" filter="url(#soft)"/>
-    <ellipse cx="282" cy="330" rx="28" ry="5" fill="#C9A24A" opacity=".18" filter="url(#soft)"/>
-    <use href="#whiteOrb" x="-110" y="-110" width="220" height="220" transform="translate(190 190)"/>
-    <use href="#blackOrb" x="-60" y="-60" width="120" height="120" transform="translate(282 280) rotate(12)"/>
-    <use href="#spark" x="-6" y="-6" width="12" height="12" transform="translate(300 128) scale(1.1)"/>
-    <use href="#spark" x="-6" y="-6" width="12" height="12" transform="translate(112 300) scale(.7)" opacity=".7"/>
-    <use href="#spark" x="-6" y="-6" width="12" height="12" transform="translate(318 168) scale(.5)" opacity=".6"/>
-  </symbol>
-
-  <!-- ===== 런처 B: 마이크 ===== -->
-  <symbol id="launchB" viewBox="0 0 432 432">
-    <rect width="432" height="432" fill="url(#bg)"/>
-    <ellipse cx="206" cy="328" rx="58" ry="9" fill="#C9A24A" opacity=".22" filter="url(#soft)"/>
-    <!-- 받침 -->
-    <ellipse cx="206" cy="320" rx="46" ry="11" fill="#5E4413"/>
-    <ellipse cx="206" cy="316" rx="46" ry="11" fill="url(#goldV)"/>
-    <ellipse cx="206" cy="314" rx="34" ry="6.5" fill="none" stroke="#FFF1C2" stroke-width="1" opacity=".55"/>
-    <rect x="200" y="262" width="12" height="54" rx="3" fill="url(#gold)"/>
-    <rect x="194" y="268" width="24" height="9" rx="4.5" fill="url(#goldV)"/>
-    <!-- 요크 (U자 금 받침대) -->
-    <path d="M144 196A62 66 0 0 0 268 196" fill="none" stroke="#5E4413" stroke-width="12" stroke-linecap="round"/>
-    <path d="M144 196A62 66 0 0 0 268 196" fill="none" stroke="url(#gold)" stroke-width="9" stroke-linecap="round"/>
-    <path d="M152 214A56 58 0 0 0 206 254" fill="none" stroke="#FFF4CF" stroke-width="1.4" opacity=".7"/>
-    <!-- 마이크 머리 -->
-    <rect x="160" y="100" width="92" height="140" rx="46" fill="url(#porc)"/>
-    <rect x="161" y="101" width="90" height="138" rx="45" fill="none" stroke="url(#porcRim)" stroke-width="2.6"/>
-    <!-- 그릴 홈 -->
-    <g stroke="#ADA99F" stroke-width="1.4" stroke-linecap="round">
-      <path d="M174 196h64"/><path d="M172 206h68"/><path d="M174 216h64"/><path d="M180 226h52"/>
-    </g>
-    <g stroke="#fff" stroke-width=".9" stroke-linecap="round" opacity=".9">
-      <path d="M174 197.3h64"/><path d="M172 207.3h68"/><path d="M174 217.3h64"/><path d="M180 227.3h52"/>
-    </g>
-    <path d="M166 180h80" stroke="#A8A49B" stroke-width="1.3"/>
-    <!-- 바이저 + 눈 -->
-    <rect x="170" y="140" width="72" height="24" rx="12" fill="#B8B4AB"/>
-    <rect x="171.5" y="141.5" width="69" height="21" rx="10.5" fill="url(#visor)"/>
-    <rect x="190" y="149" width="32" height="6" rx="3" fill="#7FD4FF" filter="url(#glow)"/>
-    <rect x="194" y="150" width="24" height="2.2" rx="1.1" fill="#E8FAFF"/>
-    <use href="#crest" x="-14" y="-14" width="28" height="28" transform="translate(206 120) scale(.8)"/>
-    <ellipse cx="184" cy="128" rx="9" ry="20" transform="rotate(18 184 128)" fill="#fff" opacity=".7" filter="url(#soft2)"/>
-    <!-- 요크 축 박힘 -->
-    <use href="#stud" x="-10" y="-10" width="20" height="20" transform="translate(152 196) scale(1.15)"/>
-    <use href="#stud" x="-10" y="-10" width="20" height="20" transform="translate(260 196) scale(1.15)"/>
-    <!-- 동반 구체 -->
-    <use href="#blackOrb" x="-60" y="-60" width="120" height="120" transform="translate(292 136) scale(.62) rotate(20)"/>
-    <use href="#spark" x="-6" y="-6" width="12" height="12" transform="translate(126 142) scale(.9)"/>
-    <use href="#spark" x="-6" y="-6" width="12" height="12" transform="translate(320 214) scale(.55)" opacity=".7"/>
+    <ellipse cx="236" cy="190" rx="118" ry="64" transform="rotate(-32 236 190)" fill="none" stroke="#C9A24A" stroke-width=".9" stroke-dasharray="2 7" opacity=".35"/>
+    <use href="#hover" x="-90" y="-90" width="180" height="180" transform="translate(206 300)"/>
+    <use href="#whiteOrb" x="-110" y="-110" width="220" height="220" transform="translate(206 196)"/>
+    <use href="#moon" x="-30" y="-30" width="60" height="60" transform="translate(304 126)"/>
+    <use href="#spark" x="-6" y="-6" width="12" height="12" transform="translate(128 120) scale(.9)"/>
+    <use href="#spark" x="-6" y="-6" width="12" height="12" transform="translate(318 236) scale(.55)" opacity=".7"/>
+    <use href="#spark" x="-6" y="-6" width="12" height="12" transform="translate(110 250) scale(.5)" opacity=".6"/>
   </symbol>
 
   <!-- ===== 알림: 일하는 중 (단색 24dp) ===== -->
   <mask id="mHead"><rect width="24" height="24" fill="#fff"/>
-    <rect x="9.1" y="6.3" width="5.8" height="2.6" rx="1.3" fill="#000"/>
-    <path d="M12 2.9 12.9 4 12 5.1 11.1 4Z" fill="#000"/>
+    <rect x="9" y="4.6" width="6" height="4.6" rx="1.8" fill="#000"/>
     <path d="M9.4 10.8h5.2M9.8 12.2h4.4" stroke="#000" stroke-width=".6" stroke-linecap="round"/>
   </mask>
   <symbol id="work" viewBox="0 0 24 24">
     <g fill="currentColor" stroke="currentColor">
       <rect x="8" y="1.6" width="8" height="12.6" rx="4" stroke="none" mask="url(#mHead)"/>
-      <rect x="10.4" y="7.15" width="3.2" height=".9" rx=".45" stroke="none"/>
+      <rect x="10.2" y="5.6" width="1.2" height="2.4" rx=".6" stroke="none"/><rect x="12.6" y="5.6" width="1.2" height="2.4" rx=".6" stroke="none"/>
       <path d="M5.6 10.6a6.4 6.4 0 0 0 12.8 0" fill="none" stroke-width="1.5" stroke-linecap="round"/>
       <circle cx="5.6" cy="10.6" r="1.25" stroke="none"/><circle cx="18.4" cy="10.6" r="1.25" stroke="none"/>
       <path d="M12 17v3.2" fill="none" stroke-width="1.5" stroke-linecap="round"/>
       <path d="M8.6 21.3h6.8" fill="none" stroke-width="1.7" stroke-linecap="round"/>
-      <circle cx="20.2" cy="3.6" r="2.3" fill="none" stroke-width="1.1"/>
-      <circle cx="20.2" cy="3.6" r=".8" stroke="none"/>
+      <circle cx="20.2" cy="3.8" r="1.9" stroke="none"/>
     </g>
   </symbol>
 
@@ -204,13 +140,12 @@
   <symbol id="rest" viewBox="0 0 24 24">
     <g fill="currentColor" stroke="currentColor">
       <rect x="8" y="1.6" width="8" height="12.6" rx="4" stroke="none" mask="url(#mHead)"/>
-      <path d="M10.5 7.1q1.5 1.3 3 0" fill="none" stroke-width=".8" stroke-linecap="round"/>
+      <path d="M10 6.9q.8.8 1.6 0M12.4 6.9q.8.8 1.6 0" fill="none" stroke-width=".7" stroke-linecap="round"/>
       <path d="M5.6 10.6a6.4 6.4 0 0 0 12.8 0" fill="none" stroke-width="1.5" stroke-linecap="round"/>
       <circle cx="5.6" cy="10.6" r="1.25" stroke="none"/><circle cx="18.4" cy="10.6" r="1.25" stroke="none"/>
       <path d="M12 17v3.2" fill="none" stroke-width="1.5" stroke-linecap="round"/>
       <path d="M8.6 21.3h6.8" fill="none" stroke-width="1.7" stroke-linecap="round"/>
-      <circle cx="19.6" cy="18.6" r="2.3" fill="none" stroke-width="1.1"/>
-      <path d="M18.6 18.8q1 .7 2 0" fill="none" stroke-width=".7" stroke-linecap="round"/>
+      <circle cx="19.8" cy="19.4" r="1.9" stroke="none"/>
       <path d="M17.6 1.4h4.2l-4.2 4.4h4.2" fill="none" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
       <path d="M2.2 2.6h2.4L2.2 5.1h2.4" fill="none" stroke-width=".9" stroke-linecap="round" stroke-linejoin="round"/>
     </g>
@@ -219,20 +154,15 @@
 </svg>
 
 <h2>런처 아이콘</h2>
-<p>A는 한 쌍이 떠 있는 마스코트형, B는 마이크형이야. 큰 그림은 실제 PNG로 굽는 해상도(432px, 108dp 기준)를 줄여서 보여주는 거야.</p>
+<p>보석은 전부 뗐고, 링은 바닥의 부상 장치로 내렸어. 몸 아래쪽 푸른 빛은 이 장치에서 올라오는 빛이야. 위성은 오른쪽 위 점선 궤도를 따라 돌아.</p>
 <div class="row">
-  <figure><svg class="squircle" width="288" height="288" viewBox="72 72 288 288"><use href="#launchA" width="432" height="432"/></svg><figcaption>A · 한 쌍</figcaption></figure>
-  <figure><svg class="squircle" width="288" height="288" viewBox="72 72 288 288"><use href="#launchB" width="432" height="432"/></svg><figcaption>B · 마이크</figcaption></figure>
-</div>
-<div class="row" style="margin-top:28px">
-  <figure><svg class="circle" width="96" height="96" viewBox="72 72 288 288"><use href="#launchA" width="432" height="432"/></svg><figcaption>A · 홈 화면</figcaption></figure>
-  <figure><svg class="circle" width="48" height="48" viewBox="72 72 288 288"><use href="#launchA" width="432" height="432"/></svg><figcaption>A · 작게</figcaption></figure>
-  <figure style="margin-left:24px"><svg class="circle" width="96" height="96" viewBox="72 72 288 288"><use href="#launchB" width="432" height="432"/></svg><figcaption>B · 홈 화면</figcaption></figure>
-  <figure><svg class="circle" width="48" height="48" viewBox="72 72 288 288"><use href="#launchB" width="432" height="432"/></svg><figcaption>B · 작게</figcaption></figure>
+  <figure><svg class="squircle" width="320" height="320" viewBox="72 72 288 288"><use href="#launchA" width="432" height="432"/></svg><figcaption>크게</figcaption></figure>
+  <figure><svg class="circle" width="96" height="96" viewBox="72 72 288 288"><use href="#launchA" width="432" height="432"/></svg><figcaption>홈 화면</figcaption></figure>
+  <figure><svg class="circle" width="48" height="48" viewBox="72 72 288 288"><use href="#launchA" width="432" height="432"/></svg><figcaption>작게</figcaption></figure>
 </div>
 
 <h2>알림 아이콘</h2>
-<p>안드로이드가 단색으로만 칠해서 디테일은 구멍과 선으로만 낼 수 있어. 바이저, 이마 보석, 그릴 홈, 받침대 축, 동반 구체까지 넣었어.</p>
+<p>안드로이드가 단색으로만 칠해서 디테일은 구멍과 선으로만 낼 수 있어. 모니터 속 두 눈, 그릴 홈, 받침대 축, 위성까지 넣었어.</p>
 <div class="row">
   <figure><div class="tile"><svg><use href="#work"/></svg></div><figcaption>일하는 중</figcaption></figure>
   <figure><div class="tile"><svg><use href="#rest"/></svg></div><figcaption>쉬는 중</figcaption></figure>
