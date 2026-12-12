@@ -443,7 +443,7 @@ class WakeService : Service() {
                 val ack = if (pcm != null) "다시 말씀해 주세요." else s.wakeAck
                 if (ack.isNotBlank()) speaker.speakAndWait(ack)
                 bubble.show("${s.assistantName} 듣는 중…")
-                text = hear(input, hit.gate, waitChunks = 62)?.let { stripName(it, s.assistantName) }
+                text = hear(input, hit.gate, waitChunks = 62, speaker)?.let { stripName(it, s.assistantName) }
             }
             c.security = SecurityContext(locked = locked, voiceVerified = verified.await(), rulesEnabled = s.lockRulesEnabled)
             var first = true
@@ -461,7 +461,7 @@ class WakeService : Service() {
                 bubble.show(reply)
                 speaker.speakAndWait(reply)
                 bubble.show("더 말씀하세요…")
-                text = hear(input, hit.gate, waitChunks = 50)?.let { stripName(it, s.assistantName) }
+                text = hear(input, hit.gate, waitChunks = 50, speaker)?.let { stripName(it, s.assistantName) }
             }
         } finally {
             confirmJob.cancel()
@@ -483,7 +483,7 @@ class WakeService : Service() {
         repeat(2) {
             bubble.show("${req.title}? (네/아니요)")
             speaker.speakAndWait("${req.title}. ${req.detail.replace('\n', ' ')}. 실행할까?")
-            val yn = hear(input, gate, waitChunks = 62)?.let(::parseYesNo)
+            val yn = hear(input, gate, waitChunks = 62, speaker)?.let(::parseYesNo)
             if (stillAsking(req) && yn != null) { app.controller.gate.answer(yn); return }
             if (!stillAsking(req)) return
         }
@@ -495,7 +495,7 @@ class WakeService : Service() {
      * 그 녹음을 넘긴다: 인식기가 마이크를 여는 데 걸리는 시간 동안 한 첫마디가 잘리지 않는다
      * ("유튜브 검색해줘"가 "검색해줘"로 들리던 문제). 안 되면 인식기가 직접 듣고, 준비되면 짧게 진동한다.
      */
-    private suspend fun hear(input: SpeechInput, gate: VoiceGate, waitChunks: Int): String? {
+    private suspend fun hear(input: SpeechInput, gate: VoiceGate, waitChunks: Int, speaker: Speaker): String? {
         if (input.canRecognizeOnDevice()) {
             val rec = newAudioRecord()
             if (rec.state == AudioRecord.STATE_INITIALIZED) {
@@ -503,9 +503,11 @@ class WakeService : Service() {
                     runCatching { rec.startRecording() }
                     captureUtterance(rec, gate, waitChunks)
                 } ?: return null
-                return input.recognize(pcm)
-            }
-            rec.release()
+                input.recognize(pcm)?.let { return it }
+                // 말은 했는데 인식기가 넘긴 녹음을 못 알아들은 경우(넘긴 녹음을 무시하는 인식기 등):
+                // 바로 포기하지 말고 인식기가 직접 듣게 다시 묻는다.
+                speaker.speakAndWait("다시 말씀해 주세요.")
+            } else rec.release()
         }
         return input.listenOnce(onReady = {
             getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE))

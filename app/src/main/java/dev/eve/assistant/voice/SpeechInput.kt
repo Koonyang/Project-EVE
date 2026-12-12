@@ -63,6 +63,8 @@ class SpeechInput(private val context: Context) {
      * 한국어 모델이 없으면 내려받기를 요청해 둔다.
      */
     suspend fun canRecognizeOnDevice(): Boolean {
+        // 넘긴 녹음을 연달아 못 알아들으면 이 기기에선 그 방식이 안 되는 것으로 보고 실시간 인식으로 돌린다.
+        if (sourceFailures >= MAX_SOURCE_FAILURES) return false
         if (onDeviceKo == true) return true
         if (Build.VERSION.SDK_INT < 33 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) return false
         val ok = withTimeoutOrNull(2_000) { checkOnDevice() } ?: false
@@ -102,7 +104,12 @@ class SpeechInput(private val context: Context) {
      */
     suspend fun recognize(pcm: ShortArray): String? {
         val onDevice = canRecognizeOnDevice()
-        return recognizeWith(pcm, onDevice)
+        val text = recognizeWith(pcm, onDevice)
+        if (onDevice) {
+            sourceFailures = if (text == null) sourceFailures + 1 else 0
+            if (text == null) Log.w("SpeechInput", "on-device recognition of passed audio failed ($sourceFailures)")
+        }
+        return text
     }
 
     private suspend fun recognizeWith(pcm: ShortArray, onDevice: Boolean): String? = suspendCancellableCoroutine { cont ->
@@ -149,7 +156,10 @@ class SpeechInput(private val context: Context) {
                 if (text.isNullOrBlank()) onFail("잘 못 알아들었어요.") else onText(text)
             }
 
-            override fun onError(error: Int) = onFail(message(error))
+            override fun onError(error: Int) {
+                Log.w("SpeechInput", "recognizer error $error")
+                onFail(message(error))
+            }
             override fun onReadyForSpeech(params: Bundle?) { onReady?.invoke() }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
@@ -193,6 +203,9 @@ class SpeechInput(private val context: Context) {
     private companion object {
         /** 기기 내 한국어 인식 가능 여부(확인되면 프로세스 동안 기억). */
         @Volatile var onDeviceKo: Boolean? = null
+        /** 기기 내 인식기에 넘긴 녹음을 연달아 못 알아들은 횟수. */
+        @Volatile var sourceFailures = 0
+        const val MAX_SOURCE_FAILURES = 2
         val PREFERRED = listOf(
             "com.google.android.googlequicksearchbox",
             "com.google.android.as",
