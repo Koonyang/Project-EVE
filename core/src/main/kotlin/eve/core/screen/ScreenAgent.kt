@@ -12,6 +12,7 @@ const val SCREEN_IMAGE_UNSUPPORTED = "이 모델은 화면 이미지를 못 봐�
 const val SCREEN_NO_SCREENSHOT = "이 화면은 글자가 없어 볼 수 없어요(안드로이드 11 이상 필요/보안 화면)"
 const val SCREEN_UNREADABLE = "화면을 읽을 수 없어요"
 const val SCREEN_STOPPED = "중지했어요"
+const val SCREEN_EMPTY_REPLY = "AI가 아무 답도 하지 않아 멈췄어요"
 
 fun screenMaxSteps(max: Int, last: String) = "${max}단계 안에 못 끝냈어요. 마지막으로 한 일: $last"
 fun screenDeclined(label: String) = "'$label' 안 누르고 멈췄어요"
@@ -79,7 +80,7 @@ class ScreenAgent(
             } catch (e: ImageRejected) {
                 return SCREEN_IMAGE_UNSUPPORTED
             }
-            val call = reply.toolCalls?.firstOrNull() ?: return reply.content?.trim().orEmpty().ifEmpty { "완료했어요" }
+            val call = reply.toolCalls?.firstOrNull() ?: return reply.content?.trim().orEmpty().ifEmpty { SCREEN_EMPTY_REPLY }
             val parsed = ScreenTools.parse(call.function.name, call.function.arguments)
             val action = parsed.getOrNull()
             if (action == null) {

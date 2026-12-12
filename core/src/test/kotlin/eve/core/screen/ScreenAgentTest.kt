@@ -201,3 +201,19 @@ class ScreenAgentReviewTest {
         assertEquals(0, c.calls)
     }
 }
+
+class ScreenAgentEmptyReplyTest {
+    @Test fun emptyReplyIsNotSuccess() = runTest {
+        val client = object : ChatClient {
+            override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>) = ChatMessage("assistant", "  ")
+        }
+        val root = UiNode(null, null, null, "Frame", false, false, false, intArrayOf(0, 0, 1000, 1000),
+            listOf("a", "b", "c").map { UiNode(it, null, null, "Button", true, false, false, intArrayOf(0, 0, 10, 10)) })
+        val device = object : ScreenDevice {
+            override suspend fun capture() = ScreenCapture(root, "앱", 1000, 1000)
+            override suspend fun screenshotJpegBase64(): String? = null
+            override suspend fun perform(action: ScreenAction, item: ScreenItem?) = true
+        }
+        assertEquals(SCREEN_EMPTY_REPLY, ScreenAgent(client, device, confirmRisk = { true }).run("x"))
+    }
+}

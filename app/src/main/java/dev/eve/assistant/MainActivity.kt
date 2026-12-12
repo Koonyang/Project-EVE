@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import dev.eve.assistant.access.EveAccessibilityService
 import dev.eve.assistant.ui.ChatScreen
 import dev.eve.assistant.ui.ConfirmCard
@@ -69,7 +70,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         voice.attach()
         val app = application as EveApp
-        app.controller.stopScreen()
+        app.controller.stopScreen(fromReturn = true)
         if (app.settings.wakeEnabled) dev.eve.assistant.wake.WakeService.start(this)
         app.gate.setUiVisible(true)
         app.updater.requestCheck(manual = false)
@@ -92,6 +93,11 @@ class MainActivity : ComponentActivity() {
         val app = application as EveApp
         val controller = app.controller
         voice = VoiceHelper(this, controller)
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                controller.background.collect { moveTaskToBack(true) }
+            }
+        }
         setContent {
             EveTheme {
                 var screen by rememberSaveable { mutableStateOf(if (app.settings.isConfigured) Screen.Chat else Screen.Settings) }

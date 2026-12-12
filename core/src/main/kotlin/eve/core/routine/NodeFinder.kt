@@ -12,6 +12,8 @@ class UiNode(
     /** left, top, right, bottom */
     val bounds: IntArray,
     val children: List<UiNode> = emptyList(),
+    /** 글자 입력 가능한 칸(EditText가 아니어도). */
+    val editable: Boolean = false,
 )
 
 private val spaces = Regex("\\s+")

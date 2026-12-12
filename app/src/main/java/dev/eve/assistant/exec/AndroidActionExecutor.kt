@@ -49,6 +49,7 @@ import kotlinx.coroutines.withContext
 private const val SCREEN_MAX_STEPS = 15
 private const val LAUNCH_SETTLE_MS = 1500L
 private const val CLOSE_SETTLE_MS = 800L
+private const val RETURN_GRACE_MS = 3000L
 
 class AndroidActionExecutor(
     private val context: Context,
@@ -61,12 +62,21 @@ class AndroidActionExecutor(
     private val onRoutineResult: (String) -> Unit = {},
     /** AI 화면 조작에 쓸 클라이언트. 설정이 안 돼 있으면 null. */
     private val screenClient: () -> ChatClient? = { null },
+    /** 빌레 앱 화면을 뒤로 보내 원래 앱이 보이게 한다(앱 안 대화에서 '지금 화면' 조작할 때). */
+    private val onNeedBackground: () -> Unit = {},
 ) : ActionExecutor {
 
     @Volatile private var screenJob: Job? = null
+    @Volatile private var stopRequested = false
+    @Volatile private var screenStartedAt = 0L
 
-    /** 진행 중인 AI 화면 조작을 멈춘다. */
-    fun stopScreen() {
+    /**
+     * 진행 중인 AI 화면 조작을 멈춘다. 작업이 막 시작되는 중이어도 놓치지 않도록 표시를 남긴다.
+     * fromReturn: 빌레 앱 화면이 다시 보여서 부르는 경우. 시작 직후 대화창이 닫히며 잠깐 보이는 건 무시한다.
+     */
+    fun stopScreen(fromReturn: Boolean = false) {
+        if (fromReturn && System.currentTimeMillis() - screenStartedAt < RETURN_GRACE_MS) return
+        stopRequested = true
         screenJob?.cancel()
     }
 
@@ -182,7 +192,12 @@ class AndroidActionExecutor(
         val locked = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked ?: true
         if (locked && unlockerProvider()?.unlock() != true) return NEED_UNLOCK
         val pkg = a.app?.let { name -> matchApp(name, launcherApps())?.packageName ?: return "앱이 설치되어 있지 않아요" }
-        withContext(Dispatchers.Main) { onLaunched() }
+        stopRequested = false
+        screenStartedAt = System.currentTimeMillis()
+        withContext(Dispatchers.Main) {
+            onLaunched()
+            if (pkg == null) onNeedBackground()
+        }
         if (pkg != null) {
             val ok = withContext(Dispatchers.Main) { EveAccessibilityService.launchFresh(context, pkg) }
             if (!ok) return "앱이 설치되어 있지 않아요"
@@ -203,12 +218,16 @@ class AndroidActionExecutor(
             val job = async {
                 ScreenAgent(
                     client, device,
-                    confirmRisk = { overlay.confirm(it) },
+                    confirmRisk = { label ->
+                        withContext(Dispatchers.Main) { onRoutineResult("'$label' 누를까요?") } // 읽기 설정이 켜져 있으면 음성으로도
+                        overlay.confirm(label)
+                    },
                     onProgress = { step, line -> overlay.setProgress(step, SCREEN_MAX_STEPS, line) },
                     maxSteps = SCREEN_MAX_STEPS,
                 ).run(a.goal)
             }
             screenJob = job
+            if (stopRequested) job.cancel()
             try {
                 job.await()
             } catch (e: CancellationException) {

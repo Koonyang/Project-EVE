@@ -31,6 +31,7 @@ fun snapshotOf(rootInfo: AccessibilityNodeInfo): Snapshot {
             isPassword = info.isPassword,
             bounds = intArrayOf(r.left, r.top, r.right, r.bottom),
             children = kids,
+            editable = info.isEditable,
         )
         map[node] = info
         return node

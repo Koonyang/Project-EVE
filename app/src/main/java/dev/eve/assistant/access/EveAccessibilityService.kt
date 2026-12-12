@@ -190,7 +190,9 @@ class EveAccessibilityService : AccessibilityService() {
     private suspend fun screenshotR(): String? {
         val shot = suspendCancellableCoroutine<AccessibilityService.ScreenshotResult?> { cont ->
             takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
-                override fun onSuccess(result: AccessibilityService.ScreenshotResult) { if (cont.isActive) cont.resume(result) }
+                override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
+                    if (cont.isActive) cont.resume(result) else result.hardwareBuffer.close() // 취소됐으면 버퍼 바로 반납
+                }
                 override fun onFailure(errorCode: Int) { if (cont.isActive) cont.resume(null) }
             })
         } ?: return null
@@ -200,6 +202,7 @@ class EveAccessibilityService : AccessibilityService() {
                 val hw = Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace) ?: return@withContext null
                 val soft = hw.copy(Bitmap.Config.ARGB_8888, false)
                 hw.recycle()
+                if (soft == null) return@withContext null
                 val scale = 1024f / maxOf(soft.width, soft.height)
                 val small = if (scale < 1f) {
                     Bitmap.createScaledBitmap(soft, (soft.width * scale).toInt(), (soft.height * scale).toInt(), true)

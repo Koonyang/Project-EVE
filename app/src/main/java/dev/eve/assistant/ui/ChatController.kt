@@ -48,6 +48,9 @@ class ChatController(
     private val _launched = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     /** 다른 앱 화면을 띄웠을 때 발생. 어시스턴트 세션은 이걸 받고 닫힌다. */
     val launched: SharedFlow<Unit> = _launched.asSharedFlow()
+    private val _background = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** 빌레 앱 화면을 뒤로 보내야 할 때 발생(앱 안 대화에서 지금 화면을 조작할 때). */
+    val background: SharedFlow<Unit> = _background.asSharedFlow()
 
     /** 응답이 나오면 호출 (음성 출력용). */
     var onReply: ((String) -> Unit)? = null
@@ -72,13 +75,14 @@ class ChatController(
         onLaunched = { _launched.tryEmit(Unit) },
         routines = { routines.routines.value },
         onRoutineResult = { routineSpeaker.speak(it) },
+        onNeedBackground = { _background.tryEmit(Unit) },
         screenClient = {
             if (settings.isConfigured) OpenAiChatClient(settings.baseUrl, settings.apiKey, settings.model) else null
         },
     )
 
     /** 진행 중인 AI 화면 조작을 멈춘다(대화창을 다시 열었을 때). */
-    fun stopScreen() = executor.stopScreen()
+    fun stopScreen(fromReturn: Boolean = false) = executor.stopScreen(fromReturn)
     /** 루틴 재생 결과용. 대화창은 이미 닫혀 onReply가 없으므로 앱 수준에서 읽는다(설정의 읽기 옵션 따름). */
     private val routineSpeaker by lazy { Speaker(appContext, settings) }
     private var job: Job? = null

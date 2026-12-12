@@ -55,10 +55,11 @@ fun describeScreen(root: UiNode, appLabel: String, width: Int, height: Int): Scr
         if (!n.visible()) return
         when {
             n.clickable -> {
-                val input = n.className?.contains("EditText") == true
+                val input = n.editable || n.className?.contains("EditText") == true
                 val label = if (n.isPassword) PASSWORD_LABEL else mergedLabel(n)
                 add(n, label, if (input) ItemKind.INPUT else ItemKind.BUTTON)
             }
+            n.editable -> add(n, if (n.isPassword) PASSWORD_LABEL else n.ownText().joinToString(" "), ItemKind.INPUT)
             n.scrollable -> add(n, "스크롤 영역", ItemKind.SCROLL)
             !underClickable && n.ownText().isNotEmpty() ->
                 add(n, if (n.isPassword) PASSWORD_LABEL else n.ownText().joinToString(" "), ItemKind.TEXT)

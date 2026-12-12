@@ -87,3 +87,20 @@ class ScreenViewReviewTest {
         assertTrue(item.fullLabel.endsWith("바로 구매"))
     }
 }
+
+class ScreenViewEditableTest {
+    private fun root(vararg c: UiNode) = UiNode(null, null, null, "Frame", false, false, false, intArrayOf(0, 0, 1000, 1000), c.toList())
+
+    @Test fun editableNonEditTextIsInput() {
+        val field = UiNode("검색어", null, null, "android.view.View", false, false, false, intArrayOf(0, 0, 10, 10), editable = true)
+        val item = describeScreen(root(field), "앱", 1000, 1000).items.single()
+        assertEquals(ItemKind.INPUT, item.kind)
+    }
+
+    @Test fun editableInsideClickableStillListed() {
+        val field = UiNode(null, null, null, "android.view.View", false, false, false, intArrayOf(0, 0, 10, 10), editable = true)
+        val box = UiNode("검색", null, null, "Layout", true, false, false, intArrayOf(0, 0, 20, 20), listOf(field))
+        val kinds = describeScreen(root(box), "앱", 1000, 1000).items.map { it.kind }
+        assertEquals(listOf(ItemKind.BUTTON, ItemKind.INPUT), kinds)
+    }
+}
