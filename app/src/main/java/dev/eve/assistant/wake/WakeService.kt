@@ -38,6 +38,7 @@ import dev.eve.assistant.EveApp
 import dev.eve.assistant.MainActivity
 import dev.eve.assistant.voice.Enrollment
 import dev.eve.assistant.voice.ModelStore
+import dev.eve.assistant.voice.OfflineAsr
 import dev.eve.assistant.voice.SAMPLE_RATE
 import dev.eve.assistant.voice.Speaker
 import dev.eve.assistant.voice.SpeakerEngine
@@ -434,10 +435,12 @@ class WakeService : Service() {
         try {
             bubble.show("${s.assistantName} 듣는 중…")
             val verified = async(Dispatchers.Default) { verifyVoice(hit.clip) }
+            // 인식 모델은 처음 불러올 때 시간이 걸리니 녹음하는 동안 미리 올려 둔다.
+            launch { OfflineAsr.warmUp(this@WakeService) }
             // 이름에 이어 바로 말한 경우: 그 녹음을 인식기에 넘긴다. 호출어가 잡히기까지 시간차 동안 말한
             // 앞부분은 hit.clip에 있으니 이어 붙인다(앞에 붙은 이름은 stripName이 뗀다).
             val pcm = withContext(Dispatchers.IO) { captureUtterance(rec, hit.gate, waitChunks = 10) }
-            var text = pcm?.let { input.recognize(hit.clip + it) }?.let { stripName(it, s.assistantName) }
+            var text = pcm?.let { recognizePcm(input, hit.clip + it) }?.let { stripName(it, s.assistantName) }
             if (text == null || text.length < 2) {
                 // 이름만 불렀거나 넘긴 녹음을 못 알아들은 경우: 대답하고 다시 듣는다.
                 val ack = if (pcm != null) "다시 말씀해 주세요." else s.wakeAck
@@ -496,16 +499,17 @@ class WakeService : Service() {
      * ("유튜브 검색해줘"가 "검색해줘"로 들리던 문제). 안 되면 인식기가 직접 듣고, 준비되면 짧게 진동한다.
      */
     private suspend fun hear(input: SpeechInput, gate: VoiceGate, waitChunks: Int, speaker: Speaker): String? {
-        if (input.canRecognizeOnDevice()) {
+        // 받아 둔 기기 내 인식기(SenseVoice)가 있거나 시스템 기기 내 인식기가 녹음을 받을 수 있으면
+        // 우리 마이크로 바로 녹음해서 그 녹음을 인식한다.
+        if (OfflineAsr.isInstalled(this) || input.canRecognizeOnDevice()) {
             val rec = newAudioRecord()
             if (rec.state == AudioRecord.STATE_INITIALIZED) {
                 val pcm = withContext(Dispatchers.IO) {
                     runCatching { rec.startRecording() }
                     captureUtterance(rec, gate, waitChunks)
                 } ?: return null
-                input.recognize(pcm)?.let { return it }
-                // 말은 했는데 인식기가 넘긴 녹음을 못 알아들은 경우(넘긴 녹음을 무시하는 인식기 등):
-                // 바로 포기하지 말고 인식기가 직접 듣게 다시 묻는다.
+                recognizePcm(input, pcm)?.let { return it }
+                // 말은 했는데 못 알아들은 경우: 바로 포기하지 말고 인식기가 직접 듣게 다시 묻는다.
                 speaker.speakAndWait("다시 말씀해 주세요.")
             } else rec.release()
         }
@@ -513,6 +517,10 @@ class WakeService : Service() {
             getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE))
         })
     }
+
+    /** 이미 녹음한 말을 인식: 받아 둔 기기 내 인식기가 있으면 그걸로, 없으면 시스템 인식기에 넘긴다. */
+    private suspend fun recognizePcm(input: SpeechInput, pcm: ShortArray): String? =
+        if (OfflineAsr.isInstalled(this)) OfflineAsr.recognize(this, pcm) else input.recognize(pcm)
 
     private fun stillAsking(req: ConfirmRequest) = app.controller.gate.pending.value == req
 

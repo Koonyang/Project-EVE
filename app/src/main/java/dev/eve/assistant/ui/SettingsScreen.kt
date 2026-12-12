@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import dev.eve.assistant.wake.currentSsid
 import dev.eve.assistant.wake.WakeService
 import dev.eve.assistant.voice.Enrollment
+import dev.eve.assistant.voice.OfflineAsr
 import dev.eve.assistant.voice.OfflineVoice
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -52,6 +53,9 @@ fun BasicSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modif
     var offlineInstalled by remember { mutableStateOf(OfflineVoice.isInstalled(ctx)) }
     var offlineProgress by remember { mutableStateOf<Int?>(null) }
     var offlineMsg by remember { mutableStateOf<String?>(null) }
+    var asrInstalled by remember { mutableStateOf(OfflineAsr.isInstalled(ctx)) }
+    var asrProgress by remember { mutableStateOf<Int?>(null) }
+    var asrMsg by remember { mutableStateOf<String?>(null) }
 
     SectionColumn(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -87,6 +91,31 @@ fun BasicSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modif
             }, modifier = Modifier.fillMaxWidth()) { Text("오프라인 음성 받기 (약 130MB, 와이파이 권장)") }
         }
         offlineMsg?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Text(
+            "화면 없이 이름을 불러 말할 때, 받아 둔 기기 내 음성 인식으로 알아들어요. 없으면 구글 음성 인식을 써요.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        when {
+            asrProgress != null -> Text("음성 인식 모델 받는 중… ${asrProgress}%")
+            asrInstalled -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("기기 내 음성 인식: 설치됨", Modifier.weight(1f))
+                OutlinedButton(onClick = {
+                    OfflineAsr.delete(ctx)
+                    asrInstalled = false
+                }) { Text("삭제") }
+            }
+            else -> OutlinedButton(onClick = {
+                asrProgress = 0
+                asrMsg = null
+                scope.launch {
+                    asrMsg = runCatching { OfflineAsr.install(ctx) { asrProgress = it } }
+                        .exceptionOrNull()?.let { "실패: ${it.message}" }
+                    asrProgress = null
+                    asrInstalled = OfflineAsr.isInstalled(ctx)
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text("기기 내 음성 인식 받기 (약 165MB, 와이파이 권장)") }
+        }
+        asrMsg?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("AI 화면 조작")
