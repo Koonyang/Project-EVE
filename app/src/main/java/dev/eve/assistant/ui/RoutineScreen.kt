@@ -148,10 +148,11 @@ private fun RoutineEditor(repo: RoutineRepository, draft: Routine, enabled: Bool
     if (draft.steps.isEmpty()) Text("녹화를 시작하면 앱이 처음 화면부터 열려요. 가고 싶은 화면까지 눌러 가다가 위쪽의 '■ 완료'를 누르세요.")
     draft.steps.forEachIndexed { i, step ->
         if (editing == i) {
-            var text by remember(i) { mutableStateOf(step.label()) }
+            val point = step.level == eve.core.routine.MatchLevel.POINT
+            var text by remember(i) { mutableStateOf(if (point) step.text.orEmpty() else step.label()) }
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(8.dp)) {
-                    OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("버튼 글자") }, singleLine = true)
+                    OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text(if (point) "이름(AI 참고용, 누르는 건 위치로)" else "버튼 글자") }, singleLine = true)
                     Row {
                         TextButton({
                             val t = text.trim().ifEmpty { null }

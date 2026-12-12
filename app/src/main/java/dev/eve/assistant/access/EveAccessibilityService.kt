@@ -26,12 +26,13 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
 import dev.eve.assistant.MainActivity
+import eve.core.routine.MatchLevel
 import eve.core.routine.RoutineStep
 import eve.core.routine.UiNode
 import eve.core.routine.clickTarget
-import eve.core.routine.stepFor
+import eve.core.routine.stepAt
 
-/** 루틴 녹화·재생 전용. 녹화 중이 아닐 때는 이벤트를 바로 버린다. */
+/** 루틴 녹화·재생, AI 화면 조작용. 녹화는 이벤트가 아니라 투명 막(TouchRecorder)으로 받는다. */
 class EveAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile var instance: EveAccessibilityService? = null
@@ -54,6 +55,7 @@ class EveAccessibilityService : AccessibilityService() {
     private val steps = mutableListOf<RoutineStep>()
     private var onFinish: ((List<RoutineStep>?) -> Unit)? = null
     private var overlay: RecordOverlay? = null
+    private var touch: TouchRecorder? = null
 
     override fun onServiceConnected() {
         instance = this
@@ -67,35 +69,29 @@ class EveAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        val pkg = recordPkg ?: return
-        if (event.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED || event.packageName?.toString() != pkg) return
-        val src = event.source ?: return
-        if (src.isPassword) {
+    override fun onAccessibilityEvent(event: AccessibilityEvent) = Unit
+
+    /**
+     * 녹화: 투명 막이 받은 손가락 위치로 단계를 만든다(클릭 신호를 안 보내는 앱도 잡힘).
+     * 터치를 앱에 넘기기 전에 불리므로 누르기 직전 화면 기준이다. 키보드 위 터치는 녹화하지 않는다.
+     */
+    private fun recordTap(x: Int, y: Int) {
+        if (recordPkg == null) return
+        val r = Rect()
+        val onKeyboard = windows.any { w ->
+            w.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD && r.also { w.getBoundsInScreen(it) }.contains(x, y)
+        }
+        if (onKeyboard) return
+        val (w, h) = screenSize()
+        val fg = foregroundSnapshot()
+        val step = if (fg == null) RoutineStep(level = MatchLevel.POINT, x = (x * 1000L / w).toInt(), y = (y * 1000L / h).toInt())
+        else stepAt(fg.first.root, x, y, w, h)?.copy(pkg = fg.second.takeIf { it != recordPkg })
+        if (step == null) {
             Toast.makeText(this, "비밀번호 칸은 녹화 안 해요", Toast.LENGTH_SHORT).show()
             return
         }
-        val rootInfo = src.window?.root ?: rootInActiveWindow
-        val snap = rootInfo?.let(::snapshotOf)
-        val node = snap?.nodeFor(src)
-        val step = (if (snap != null && node != null) stepFor(snap.root, node)
-        else snapshotOf(src).let { stepFor(it.root, it.root) })
-            ?: stepFromEvent(event, src)
-        if (step == null) return
         steps += step
         overlay?.setCount(steps.size)
-    }
-
-    /**
-     * 클릭 직후 화면이 바뀌면 source의 자식이 이미 사라져 글자를 못 얻는다(뒤로가기처럼 자기 자신에 글자가 있는 건 괜찮음).
-     * 이벤트가 클릭 시점에 담아 온 글자로 단계를 만든다.
-     */
-    private fun stepFromEvent(event: AccessibilityEvent, src: AccessibilityNodeInfo): RoutineStep? {
-        val text = event.text.firstNotNullOfOrNull { eve.core.routine.normText(it?.toString()) }
-        val desc = eve.core.routine.normText(event.contentDescription?.toString())
-        if (text == null && desc == null) return null
-        val level = if (text != null) eve.core.routine.MatchLevel.TEXT else eve.core.routine.MatchLevel.DESC
-        return RoutineStep(text, desc.takeIf { text == null }, src.viewIdResourceName, src.className?.toString(), level, 0)
     }
 
     /** 앱을 처음 화면부터 열고 녹화 시작. 완료면 단계 목록, 취소면 null. */
@@ -105,6 +101,7 @@ class EveAccessibilityService : AccessibilityService() {
         steps.clear()
         this.onFinish = onFinish
         recordPkg = packageName
+        touch = TouchRecorder(this, ::recordTap).also { it.show() }
         overlay = RecordOverlay(this, onDone = { finishRecording(save = true) }, onCancel = { finishRecording(save = false) })
             .also { it.show() }
         return true
@@ -113,6 +110,8 @@ class EveAccessibilityService : AccessibilityService() {
     private fun finishRecording(save: Boolean) {
         if (recordPkg == null) return
         recordPkg = null
+        touch?.hide()
+        touch = null
         overlay?.hide()
         overlay = null
         val cb = onFinish

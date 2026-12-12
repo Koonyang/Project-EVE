@@ -1,6 +1,7 @@
 package dev.eve.assistant.access
 
 import android.content.Context
+import eve.core.routine.MatchLevel
 import eve.core.routine.Routine
 import eve.core.routine.StepResolution
 import eve.core.routine.UiNode
@@ -12,7 +13,10 @@ import kotlinx.coroutines.withContext
 
 sealed interface PlayResult {
     data object Ok : PlayResult
-    data class Failed(val step: Int, val label: String) : PlayResult
+    /** step은 1부터. index는 0부터 센 막힌 단계(AI가 여기서 이어받음). */
+    data class Failed(val step: Int, val label: String) : PlayResult {
+        val index get() = step - 1
+    }
     data object ServiceOff : PlayResult
     data object AppMissing : PlayResult
 }
@@ -20,6 +24,7 @@ sealed interface PlayResult {
 /**
  * 녹화한 단계를 재생. 단계마다 정확히 일치하는 버튼을 최대 8초(0.5초 간격) 기다리고, 없으면 최대 5번 스크롤.
  * 그래도 없을 때만 느슨한 일치(낮은 단계)를 한 번 시도한다. 누른 뒤엔 화면이 바뀔 때까지 기다린다.
+ * 좌표(POINT) 단계는 화면이 멈추길 기다렸다가 녹화한 위치를 실제 터치로 누른다.
  */
 class RoutinePlayer(private val context: Context) {
     private companion object {
@@ -29,6 +34,7 @@ class RoutinePlayer(private val context: Context) {
         const val LAUNCH_SETTLE_MS = 1500L
         const val CHANGE_POLLS = 6
         const val CLICK_RETRIES = 3
+        const val STABLE_MIN_MS = 1000L
     }
 
     suspend fun play(r: Routine): PlayResult {
@@ -39,42 +45,72 @@ class RoutinePlayer(private val context: Context) {
         var i = 0
         var retries = 0
         while (i < r.steps.size) {
-            val (res, snap) = withContext(Dispatchers.Default) { await(svc, r, i) }
+            val step = r.steps[i]
+            if (step.level == MatchLevel.POINT) {
+                // 화면 정보가 없는 버튼: 화면이 멈출 때까지 기다렸다가 녹화한 위치를 실제 터치
+                val before = waitStable(svc)
+                if (!withContext(Dispatchers.Main) { svc.tapAt(step.x ?: 500, step.y ?: 500) }) {
+                    return PlayResult.Failed(i + 1, step.label())
+                }
+                i++
+                if (i < r.steps.size) waitForChange(svc, before)
+                continue
+            }
+            val (res, found) = withContext(Dispatchers.Default) { await(svc, r, i) }
             val (node, next) = when (res) {
                 is StepResolution.Found -> res.node to res.index + 1
                 is StepResolution.Skipped -> res.node to res.nextIndex + 1
-                StepResolution.Missing -> return PlayResult.Failed(i + 1, r.steps[i].label())
+                StepResolution.Missing -> return PlayResult.Failed(i + 1, step.label())
             }
-            val before = screenSignature(snap!!.root)
+            val snap = found!!
+            val before = foregroundSig(svc)
             if (!svc.click(snap, node)) {
-                if (++retries > CLICK_RETRIES) return PlayResult.Failed(i + 1, r.steps[i].label())
+                if (++retries > CLICK_RETRIES) return PlayResult.Failed(i + 1, step.label())
                 delay(POLL_MS)
                 continue
             }
             retries = 0
             i = next
-            if (i < r.steps.size && !waitForChange(svc, r.packageName, before)) {
+            if (i < r.steps.size && !waitForChange(svc, before)) {
                 // 접근성 클릭이 true를 줬는데 화면이 안 바뀜(앱이 ACTION_CLICK을 무시) → 실제 터치로 재시도
-                if (svc.tap(snap, node)) waitForChange(svc, r.packageName, before)
+                if (svc.tap(snap, node)) waitForChange(svc, before)
             }
         }
         return PlayResult.Ok
     }
 
 
-    private suspend fun waitForChange(svc: EveAccessibilityService, pkg: String, before: Int): Boolean {
+    /** 앞에 떠 있는 앱 화면(다른 앱으로 넘어가도 따라감). */
+    private suspend fun foregroundSig(svc: EveAccessibilityService): Int? =
+        withContext(Dispatchers.Default) { svc.foregroundSnapshot()?.first?.root?.let(::screenSignature) }
+
+    private suspend fun waitForChange(svc: EveAccessibilityService, before: Int?): Boolean {
         repeat(CHANGE_POLLS) {
             delay(POLL_MS)
-            val now = withContext(Dispatchers.Default) { svc.currentSnapshot(pkg) } ?: return@repeat
-            if (screenSignature(now.root) != before) return true
+            val now = foregroundSig(svc) ?: return@repeat
+            if (now != before) return true
         }
         return false
     }
 
+    /** 최소 STABLE_MIN_MS 기다린 뒤, 화면 정보가 두 번 연속 같아질 때까지(최대 CHANGE_POLLS번). 그때 값을 돌려준다. */
+    private suspend fun waitStable(svc: EveAccessibilityService): Int? {
+        delay(STABLE_MIN_MS)
+        var last = foregroundSig(svc)
+        repeat(CHANGE_POLLS) {
+            delay(POLL_MS)
+            val now = foregroundSig(svc)
+            if (now == last) return now
+            last = now
+        }
+        return last
+    }
+
     private suspend fun await(svc: EveAccessibilityService, r: Routine, i: Int): Pair<StepResolution, Snapshot?> {
+        val pkg = r.steps[i].pkg ?: r.packageName
         var last: Snapshot? = null
         repeat(WAIT_POLLS) {
-            svc.currentSnapshot(r.packageName)?.let { snap ->
+            svc.currentSnapshot(pkg)?.let { snap ->
                 last = snap
                 val res = resolveStep(snap.root, r.steps, i)
                 if (res != StepResolution.Missing) return res to snap
@@ -85,12 +121,12 @@ class RoutinePlayer(private val context: Context) {
             val snap = last ?: return@repeat
             if (!svc.scrollForward(snap)) return@repeat
             delay(POLL_MS)
-            val now = svc.currentSnapshot(r.packageName) ?: return@repeat
+            val now = svc.currentSnapshot(pkg) ?: return@repeat
             last = now
             val res = resolveStep(now.root, r.steps, i)
             if (res != StepResolution.Missing) return res to now
         }
-        val snap = svc.currentSnapshot(r.packageName) ?: last ?: return StepResolution.Missing to null
+        val snap = svc.currentSnapshot(pkg) ?: last ?: return StepResolution.Missing to null
         val res = resolveStep(snap.root, r.steps, i, fallback = true)
         return res to snap.takeIf { res != StepResolution.Missing }
     }

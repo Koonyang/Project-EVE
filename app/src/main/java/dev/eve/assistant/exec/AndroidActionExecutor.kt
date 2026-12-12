@@ -21,6 +21,7 @@ import eve.core.matchApp
 import eve.core.searchUrl
 import eve.core.NEED_UNLOCK
 import eve.core.routine.Routine
+import eve.core.routine.fallbackGoal
 import dev.eve.assistant.access.PlayResult
 import dev.eve.assistant.access.RoutinePlayer
 import dev.eve.assistant.access.AndroidScreenDevice
@@ -175,7 +176,8 @@ class AndroidActionExecutor(
         withContext(Dispatchers.Main) { onLaunched() }
         val out = when (val res = RoutinePlayer(context).play(r)) {
             PlayResult.Ok -> "${r.name} 화면 열었어요"
-            is PlayResult.Failed -> "${res.step}단계 '${res.label}'을 못 찾았어요. 다시 녹화해 주세요".also { notifyFailure(it) }
+            is PlayResult.Failed -> aiTakeover(r, res)
+                ?: "${res.step}단계 '${res.label}'을 못 찾았어요. 다시 녹화해 주세요".also { notifyFailure(it) }
             PlayResult.ServiceOff -> "접근성 권한이 꺼져 있어요. 빌레 앱 루틴 탭에서 켜 주세요"
             PlayResult.AppMissing -> "앱이 설치되어 있지 않아요"
         }
@@ -184,6 +186,18 @@ class AndroidActionExecutor(
             onRoutineResult(out)
         }
         return out
+    }
+
+    /** 재생이 막힌 단계부터 AI 화면 조작이 이어받는다. AI 설정이 없으면 null. */
+    private suspend fun aiTakeover(r: Routine, res: PlayResult.Failed): String? {
+        val svc = EveAccessibilityService.instance ?: return null
+        val client = screenClient() ?: return null
+        withContext(Dispatchers.Main) {
+            Toast.makeText(context, "${res.step}단계 '${res.label}'이 안 보여서 AI가 이어서 할게요", Toast.LENGTH_SHORT).show()
+        }
+        stopRequested = false
+        screenStartedAt = System.currentTimeMillis()
+        return "AI 이어받기: " + runScreenAgent(svc, client, fallbackGoal(r, res.index))
     }
 
     private suspend fun operateScreen(a: Action.OperateScreen): String {
@@ -205,8 +219,18 @@ class AndroidActionExecutor(
         } else {
             delay(CLOSE_SETTLE_MS) // 대화창이 닫히고 원래 화면이 보이도록
         }
+        val out = runScreenAgent(svc, client, a.goal)
+        withContext(Dispatchers.Main) {
+            Toast.makeText(context, out, Toast.LENGTH_LONG).show()
+            onRoutineResult(out)
+        }
+        return out
+    }
+
+    /** 오버레이를 띄우고 AI 화면 조작을 돌린다. 앞에 보이는 화면에서 시작. 결과 문장을 돌려준다. */
+    private suspend fun runScreenAgent(svc: EveAccessibilityService, client: ChatClient, goal: String): String {
         val pm = context.packageManager
-        val out = supervisorScope {
+        return supervisorScope {
             lateinit var overlay: ScreenOverlay
             overlay = withContext(Dispatchers.Main) {
                 // 중지는 바로 보이게: 오버레이를 먼저 내리고 작업 취소(진행 중 요청은 취소로 끊김)
@@ -224,7 +248,7 @@ class AndroidActionExecutor(
                     },
                     onProgress = { step, line -> overlay.setProgress(step, SCREEN_MAX_STEPS, line) },
                     maxSteps = SCREEN_MAX_STEPS,
-                ).run(a.goal)
+                ).run(goal)
             }
             screenJob = job
             if (stopRequested) job.cancel()
@@ -242,11 +266,6 @@ class AndroidActionExecutor(
                 withContext(NonCancellable + Dispatchers.Main) { overlay.hide() }
             }
         }
-        withContext(Dispatchers.Main) {
-            Toast.makeText(context, out, Toast.LENGTH_LONG).show()
-            onRoutineResult(out)
-        }
-        return out
     }
 
     private fun notifyFailure(text: String) {

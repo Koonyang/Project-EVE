@@ -33,6 +33,7 @@ private fun matches(n: UiNode, level: MatchLevel, text: String?, desc: String?, 
     MatchLevel.TEXT -> text != null && normText(n.text) == text
     MatchLevel.DESC -> desc != null && normText(n.contentDesc) == desc
     MatchLevel.ID -> id != null && n.viewId == id
+    MatchLevel.POINT -> false
 }
 
 private fun hasIdentity(n: UiNode) = normText(n.text) != null || normText(n.contentDesc) != null || n.viewId != null
@@ -96,4 +97,25 @@ fun resolveStep(root: UiNode, steps: List<RoutineStep>, index: Int, fallback: Bo
     findNode(root, steps[index], fallback)?.let { return StepResolution.Found(index, it) }
     val next = steps.getOrNull(index + 1) ?: return StepResolution.Missing
     return findNode(root, next, fallback)?.let { StepResolution.Skipped(index + 1, it) } ?: StepResolution.Missing
+}
+
+private fun UiNode.contains(x: Int, y: Int) = x >= bounds[0] && x < bounds[2] && y >= bounds[1] && y < bounds[3]
+private fun UiNode.area() = (bounds[2] - bounds[0]).toLong() * (bounds[3] - bounds[1])
+
+/**
+ * 녹화: 손가락이 닿은 화면 좌표(x, y)로 단계를 만든다. w, h는 화면 크기.
+ * 그 자리의 가장 작은 버튼(화면 1/4 이하) → 그 자리 글자 → 둘 다 없으면 좌표(POINT) 단계.
+ * 비밀번호 칸이면 null. 모든 단계에 누른 위치(0~1000 비율)를 같이 저장한다.
+ */
+fun stepAt(root: UiNode, x: Int, y: Int, w: Int, h: Int): RoutineStep? {
+    val nx = (x * 1000L / w.coerceAtLeast(1)).toInt().coerceIn(0, 1000)
+    val ny = (y * 1000L / h.coerceAtLeast(1)).toInt().coerceIn(0, 1000)
+    val under = root.flatten().filter { it.contains(x, y) }
+    if (under.any { it.isPassword }) return null
+    val maxArea = w.toLong() * h / 4
+    val button = under.filter { it.clickable && it.area() <= maxArea }.minByOrNull { it.area() }
+    val labeled = under.filter { it.area() <= maxArea && (normText(it.text) != null || normText(it.contentDesc) != null) }
+        .minByOrNull { it.area() }
+    val step = button?.let { stepFor(root, it) } ?: labeled?.let { stepFor(root, it) }
+    return (step ?: RoutineStep(level = MatchLevel.POINT)).copy(x = nx, y = ny)
 }
