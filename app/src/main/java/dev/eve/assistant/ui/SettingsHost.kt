@@ -1,16 +1,19 @@
 package dev.eve.assistant.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -18,7 +21,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.eve.assistant.EveApp
 
-private val TABS = listOf("설정", "시작하기", "목소리", "업데이트")
+/** 설정 메뉴. 인덱스가 settingsTab 값. -1 = 메뉴 목록. */
+const val SETTINGS_MENU = -1
+const val SETTINGS_ONBOARDING = 4
+private data class MenuItem(val title: String, val desc: String)
+private val MENU = listOf(
+    MenuItem("기본 설정", "답변 읽기, 목소리, 오프라인 음성, AI 화면 조작"),
+    MenuItem("프리셋", "AI 서비스, 서버 주소, 모델, API 키"),
+    MenuItem("호출", "비서 이름, 듣는 상황, 집 와이파이, 호출 감도"),
+    MenuItem("보안", "목소리 등록·인증, 말투 암호, 잠금 규칙"),
+    MenuItem("시작", "처음 쓰는 방법과 권한"),
+    MenuItem("업데이트", "새 버전 확인"),
+)
 
 /** 상단 ← 제목 줄. */
 @Composable
@@ -29,34 +43,41 @@ fun SubTopBar(title: String, onBack: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val inMenu = tab !in MENU.indices
+    val toMenu = { onTab(SETTINGS_MENU) }
+    BackHandler(enabled = !inMenu, onBack = toMenu)
     Column(modifier) {
-        SubTopBar("설정", onBack)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            TABS.forEachIndexed { i, label ->
-                SegmentedButton(
-                    selected = tab == i,
-                    onClick = { onTab(i) },
-                    shape = SegmentedButtonDefaults.itemShape(i, TABS.size),
-                    colors = SegmentedButtonDefaults.colors(
-                        activeContainerColor = EveColors.AccentSoft,
-                        activeContentColor = EveColors.Text,
-                        activeBorderColor = EveColors.Line,
-                        inactiveContainerColor = EveColors.Bg,
-                        inactiveContentColor = EveColors.SubText,
-                        inactiveBorderColor = EveColors.Line,
-                    ),
-                    icon = {},
-                ) { Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1) }
+        if (inMenu) {
+            SubTopBar("설정", onBack)
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                MENU.forEachIndexed { i, m ->
+                    Surface(
+                        color = EveColors.Card,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().clickable { onTab(i) },
+                    ) {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                            Text(m.title, style = MaterialTheme.typography.titleSmall)
+                            Text(m.desc, style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
+                        }
+                    }
+                }
             }
+            return@Column
         }
+        SubTopBar(MENU[tab].title, toMenu)
         val content = Modifier.weight(1f).padding(16.dp)
         when (tab) {
-            0 -> SettingsScreen(app.settings, onSaved = onBack, modifier = content)
-            1 -> OnboardingScreen(content)
-            2 -> EnrollScreen(app.settings, content)
+            0 -> BasicSettings(app.settings, onSaved = toMenu, modifier = content)
+            1 -> PresetSettings(app.settings, onSaved = toMenu, modifier = content)
+            2 -> WakeSettings(app.settings, onSaved = toMenu, modifier = content)
+            3 -> SecuritySettings(app.settings, onSaved = toMenu, modifier = content)
+            SETTINGS_ONBOARDING -> OnboardingScreen(content)
             else -> UpdateScreen(app, content)
         }
     }

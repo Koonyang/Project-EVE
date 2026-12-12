@@ -79,7 +79,7 @@ class SecureSettings(context: Context) {
             .apply()
 
     var wakeThreshold: Float
-        get() = prefs.getFloat("wake_threshold", 0.70f)
+        get() = prefs.getFloat("wake_threshold", 0.92f).coerceIn(0.90f, 0.95f)
         set(v) = prefs.edit().putFloat("wake_threshold", v).apply()
 
     /** 이름으로 불렸을 때 짧게 대답하는 말. 비우면 진동만. */

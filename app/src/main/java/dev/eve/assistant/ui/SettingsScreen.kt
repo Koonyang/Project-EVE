@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -35,51 +36,35 @@ import dev.eve.assistant.voice.OfflineVoice
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalLayoutApi::class)
+/** 실제 호출 임계값 범위. 0.9 아래는 너무 민감, 0.95 위는 거의 반응 안 함. */
+private const val WAKE_MIN = 0.90f
+private const val WAKE_MAX = 0.95f
+/** 화면에 보이는 눈금: 0.90→0.05, 0.95→0.95. */
+private const val WAKE_UI_MIN = 0.05f
+private const val WAKE_UI_MAX = 0.95f
+private fun wakeToUi(v: Float) =
+    WAKE_UI_MIN + (v.coerceIn(WAKE_MIN, WAKE_MAX) - WAKE_MIN) / (WAKE_MAX - WAKE_MIN) * (WAKE_UI_MAX - WAKE_UI_MIN)
+private fun uiToWake(u: Float) =
+    WAKE_MIN + (u - WAKE_UI_MIN) / (WAKE_UI_MAX - WAKE_UI_MIN) * (WAKE_MAX - WAKE_MIN)
+
 @Composable
-fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modifier = Modifier) {
-    var baseUrl by remember { mutableStateOf(settings.baseUrl) }
-    var model by remember { mutableStateOf(settings.model) }
-    var apiKey by remember { mutableStateOf(settings.apiKey) }
+private fun SectionColumn(modifier: Modifier, content: @Composable () -> Unit) {
+    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
+}
+
+/** 기본 설정: 읽기·음성·화면 조작. */
+@Composable
+fun BasicSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modifier = Modifier) {
     var tts by remember { mutableStateOf(settings.ttsEnabled) }
     var voiceMale by remember { mutableStateOf(settings.voiceMale) }
-    var name by remember { mutableStateOf(settings.assistantName) }
-    var home by remember { mutableStateOf(settings.homeSsid) }
-    var wakeTh by remember { mutableStateOf(settings.wakeThreshold) }
-    var speakerTh by remember { mutableStateOf(settings.speakerThreshold) }
-    var wakeAck by remember { mutableStateOf(settings.wakeAck) }
-    var endings by remember { mutableStateOf(settings.styleEndings.joinToString(", ")) }
-    var lockRules by remember { mutableStateOf(settings.lockRulesEnabled) }
     var screenAgent by remember { mutableStateOf(settings.screenAgentEnabled) }
-    var wake by remember { mutableStateOf(settings.wakeEnabled) }
-    var rules by remember { mutableStateOf(settings.listenRules) }
-    var homeMsg by remember { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var offlineInstalled by remember { mutableStateOf(OfflineVoice.isInstalled(ctx)) }
     var offlineProgress by remember { mutableStateOf<Int?>(null) }
     var offlineMsg by remember { mutableStateOf<String?>(null) }
 
-    Column(
-        modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text("AI 서비스 프리셋")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PRESETS.forEach { p ->
-                OutlinedButton(onClick = {
-                    baseUrl = p.baseUrl
-                    model = p.defaultModel
-                }) { Text(p.name) }
-            }
-        }
-        OutlinedTextField(baseUrl, { baseUrl = it }, Modifier.fillMaxWidth(),
-            label = { Text("서버 주소 (Base URL)") }, singleLine = true)
-        OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(),
-            label = { Text("모델 이름") }, singleLine = true)
-        OutlinedTextField(apiKey, { apiKey = it }, Modifier.fillMaxWidth(),
-            label = { Text("API 키") }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation())
+    SectionColumn(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("답변 소리내어 읽기", Modifier.weight(1f))
             Switch(tts, { tts = it })
@@ -121,14 +106,69 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
             }
             Switch(screenAgent, { screenAgent = it })
         }
-        Text("이름 호출·잠금 보안", style = MaterialTheme.typography.titleMedium)
+        EveButton(onClick = {
+            settings.ttsEnabled = tts
+            settings.voiceMale = voiceMale
+            settings.screenAgentEnabled = screenAgent
+            onSaved()
+        }, modifier = Modifier.fillMaxWidth()) { Text("저장") }
+    }
+}
+
+/** 비서 프리셋: AI 서비스 연결. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PresetSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modifier = Modifier) {
+    var baseUrl by remember { mutableStateOf(settings.baseUrl) }
+    var model by remember { mutableStateOf(settings.model) }
+    var apiKey by remember { mutableStateOf(settings.apiKey) }
+
+    SectionColumn(modifier) {
+        Text("AI 서비스 프리셋")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PRESETS.forEach { p ->
+                OutlinedButton(onClick = {
+                    baseUrl = p.baseUrl
+                    model = p.defaultModel
+                }) { Text(p.name) }
+            }
+        }
+        OutlinedTextField(baseUrl, { baseUrl = it }, Modifier.fillMaxWidth(),
+            label = { Text("서버 주소 (Base URL)") }, singleLine = true)
+        OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(),
+            label = { Text("모델 이름") }, singleLine = true)
+        OutlinedTextField(apiKey, { apiKey = it }, Modifier.fillMaxWidth(),
+            label = { Text("API 키") }, singleLine = true,
+            visualTransformation = PasswordVisualTransformation())
+        EveButton(onClick = {
+            settings.baseUrl = baseUrl
+            settings.model = model
+            settings.apiKey = apiKey
+            onSaved()
+        }, modifier = Modifier.fillMaxWidth()) { Text("저장") }
+    }
+}
+
+/** 호출: 이름·듣는 상황·감도. */
+@Composable
+fun WakeSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modifier = Modifier) {
+    var name by remember { mutableStateOf(settings.assistantName) }
+    var home by remember { mutableStateOf(settings.homeSsid) }
+    var wakeUi by remember { mutableStateOf(wakeToUi(settings.wakeThreshold)) }
+    var wakeAck by remember { mutableStateOf(settings.wakeAck) }
+    var wake by remember { mutableStateOf(settings.wakeEnabled) }
+    var rules by remember { mutableStateOf(settings.listenRules) }
+    var homeMsg by remember { mutableStateOf<String?>(null) }
+    val ctx = LocalContext.current
+
+    SectionColumn(modifier) {
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(),
             label = { Text("비서 이름") }, singleLine = true)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("이름 호출", Modifier.weight(1f))
             Switch(wake, { wake = it })
         }
-        if (wake && !Enrollment.isComplete(ctx)) Text("먼저 '목소리' 탭에서 목소리를 등록해 주세요.", color = MaterialTheme.colorScheme.error)
+        if (wake && !Enrollment.isComplete(ctx)) Text("먼저 '보안' 메뉴에서 목소리를 등록해 주세요.", color = MaterialTheme.colorScheme.error)
         if (wake) ListenRulesEditor(rules) { rules = it }
         Text("집 와이파이: ${home ?: "등록 안 됨"}")
         OutlinedButton(onClick = {
@@ -139,10 +179,31 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
         homeMsg?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         OutlinedTextField(wakeAck, { wakeAck = it }, Modifier.fillMaxWidth(),
             label = { Text("불렀을 때 대답 (비우면 진동만)") }, singleLine = true)
-        Text("호출 감도 (낮을수록 잘 반응, 오작동 증가): ${"%.2f".format(wakeTh)}")
+        Text("호출 감도 (낮을수록 잘 반응, 오작동 증가): ${"%.2f".format(wakeUi)}")
         Text("숨소리·잡음은 따로 걸러요. 잘 안 들으면 낮추고, 다른 말에 반응하면 높이세요.",
             style = MaterialTheme.typography.bodySmall)
-        Slider(wakeTh, { wakeTh = it }, valueRange = 0.5f..0.98f)
+        Slider(wakeUi, { wakeUi = it }, valueRange = WAKE_UI_MIN..WAKE_UI_MAX)
+        EveButton(onClick = {
+            settings.assistantName = name
+            settings.homeSsid = home
+            settings.wakeThreshold = uiToWake(wakeUi)
+            settings.wakeAck = wakeAck
+            settings.listenRules = rules
+            settings.wakeEnabled = wake
+            if (wake) WakeService.start(ctx) else WakeService.stop(ctx)
+            onSaved()
+        }, modifier = Modifier.fillMaxWidth()) { Text("저장") }
+    }
+}
+
+/** 보안: 인증 기준·말투 암호·잠금 규칙 + 목소리 등록. */
+@Composable
+fun SecuritySettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modifier = Modifier) {
+    var speakerTh by remember { mutableStateOf(settings.speakerThreshold) }
+    var endings by remember { mutableStateOf(settings.styleEndings.joinToString(", ")) }
+    var lockRules by remember { mutableStateOf(settings.lockRulesEnabled) }
+
+    SectionColumn(modifier) {
         Text("목소리 인증 기준 (높을수록 엄격): ${"%.2f".format(speakerTh)}")
         Slider(speakerTh, { speakerTh = it }, valueRange = 0.2f..0.8f)
         OutlinedTextField(endings, { endings = it }, Modifier.fillMaxWidth(),
@@ -152,24 +213,12 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
             Switch(lockRules, { lockRules = it })
         }
         EveButton(onClick = {
-            settings.assistantName = name
-            settings.homeSsid = home
-            settings.wakeThreshold = wakeTh
             settings.speakerThreshold = speakerTh
-            settings.wakeAck = wakeAck
             settings.styleEndings = endings.split(',')
             settings.lockRulesEnabled = lockRules
-            settings.listenRules = rules
-            settings.wakeEnabled = wake
-            if (wake) WakeService.start(ctx) else WakeService.stop(ctx)
-            settings.baseUrl = baseUrl
-            settings.model = model
-            settings.apiKey = apiKey
-            settings.ttsEnabled = tts
-            settings.voiceMale = voiceMale
-            settings.screenAgentEnabled = screenAgent
             onSaved()
         }, modifier = Modifier.fillMaxWidth()) { Text("저장") }
+        EnrollScreen(settings, Modifier.padding(top = 12.dp))
     }
 }
 

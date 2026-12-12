@@ -58,6 +58,8 @@ import dev.eve.assistant.ui.EveTheme
 import dev.eve.assistant.ui.RoutineDraft
 import dev.eve.assistant.ui.RoutineEditorScreen
 import dev.eve.assistant.ui.SettingsHost
+import dev.eve.assistant.ui.SETTINGS_MENU
+import dev.eve.assistant.ui.SETTINGS_ONBOARDING
 import dev.eve.assistant.ui.SubTopBar
 import dev.eve.assistant.ui.UpdateBanner
 import dev.eve.assistant.ui.startNewRoutine
@@ -106,7 +108,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             EveTheme {
                 var screen by rememberSaveable { mutableStateOf(if (app.settings.isConfigured) Screen.Chat else Screen.Settings) }
-                var settingsTab by rememberSaveable { mutableIntStateOf(if (app.settings.isConfigured) 0 else 1) }
+                var settingsTab by rememberSaveable { mutableIntStateOf(if (app.settings.isConfigured) SETTINGS_MENU else SETTINGS_ONBOARDING) }
                 val drawer = rememberDrawerState(DrawerValue.Closed)
                 val scope = rememberCoroutineScope()
                 BackHandler(enabled = screen != Screen.Chat) { screen = Screen.Chat }
@@ -138,7 +140,7 @@ class MainActivity : ComponentActivity() {
                                             modifier = Modifier.weight(1f),
                                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                         )
-                                        IconButton(onClick = { screen = Screen.Settings }) { Icon(EveIcons.Settings, "설정") }
+                                        IconButton(onClick = { settingsTab = SETTINGS_MENU; screen = Screen.Settings }) { Icon(EveIcons.Settings, "설정") }
                                     }
                                     UpdateBanner(app)
                                     Column(Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
