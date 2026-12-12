@@ -19,12 +19,16 @@ fun newAudioRecord(): AudioRecord {
         MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE,
         AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, SAMPLE_RATE),
     )
-    // 폰 스피커에서 나오는 소리를 지운다(지원하는 기기만). 녹음기를 닫으면 함께 풀린다.
-    if (AcousticEchoCanceler.isAvailable()) {
-        runCatching { AcousticEchoCanceler.create(rec.audioSessionId)?.enabled = true }
-    }
     return rec
 }
+
+/**
+ * 폰 스피커 소리를 지우는 에코 캔슬러(지원 기기만). 호출어 대기 중에만 켠다:
+ * 명령을 받을 땐 음질이 뭉개져 인식이 떨어지므로 [AcousticEchoCanceler.release]로 끈다.
+ */
+fun attachEchoCanceler(rec: AudioRecord): AcousticEchoCanceler? =
+    if (!AcousticEchoCanceler.isAvailable()) null
+    else runCatching { AcousticEchoCanceler.create(rec.audioSessionId)?.apply { enabled = true } }.getOrNull()
 
 /** 고정 길이 녹음 (권한 확인은 호출 측). */
 suspend fun recordSeconds(seconds: Double): ShortArray = withContext(Dispatchers.IO) {

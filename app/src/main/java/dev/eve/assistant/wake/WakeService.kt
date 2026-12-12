@@ -44,6 +44,7 @@ import dev.eve.assistant.voice.SpeakerEngine
 import dev.eve.assistant.voice.SpeechInput
 import dev.eve.assistant.voice.speakAndWait
 import dev.eve.assistant.voice.WakeEngine
+import dev.eve.assistant.voice.attachEchoCanceler
 import dev.eve.assistant.voice.newAudioRecord
 import dev.eve.assistant.voice.toUnitFloats
 import eve.core.DeviceState
@@ -299,6 +300,7 @@ class WakeService : Service() {
         val ring = ShortArray(SAMPLE_RATE * 2)
         var ringPos = 0
         val rec = newAudioRecord()
+        val aec = attachEchoCanceler(rec)
         val gate = VoiceGate()
         var keep = false
         try {
@@ -319,6 +321,7 @@ class WakeService : Service() {
                 }
             }
         } finally {
+            runCatching { aec?.release() }
             if (!keep) {
                 runCatching { rec.stop() }
                 rec.release()
@@ -356,7 +359,8 @@ class WakeService : Service() {
                 // 호출어 끝자락만 들린 경우는 무시: 말소리가 0.3초 이상이어야 말한 걸로 본다.
                 val speaking = loudCount >= 4
                 if (!speaking && total >= waitChunks) return null
-                if (speaking && quiet >= 9) break
+                // 말 사이 쉼에 끊기지 않게 1초 조용해야 끝으로 본다.
+                if (speaking && quiet >= 12) break
                 if (total >= 125) break
             }
         } finally {
@@ -433,7 +437,10 @@ class WakeService : Service() {
         try {
             bubble.show("${s.assistantName} 듣는 중…")
             val verified = async(Dispatchers.Default) { verifyVoice(hit.clip) }
+            // 호출어가 잡히기까지 시간차 동안 이미 말한 앞부분은 hit.clip에 있다: 이어 붙여 앞 글자가 잘리지 않게.
+            // (앞에 붙은 이름은 stripName이 뗀다)
             var pcm = withContext(Dispatchers.IO) { captureUtterance(rec, hit.gate, waitChunks = 10) }
+                ?.let { hit.clip + it }
             if (pcm == null) {
                 if (s.wakeAck.isNotBlank()) speaker.speakAndWait(s.wakeAck)
                 pcm = recordUtterance(hit.gate, waitChunks = 63)
@@ -490,7 +497,7 @@ class WakeService : Service() {
 
     /** 인식 결과 앞에 붙은 호출어("빌레야, …")는 뗀다. */
     private fun stripName(text: String, name: String): String =
-        text.trim().replace(Regex("^" + Regex.escape(name) + "(야|아|님)?[\\s,.!?~]*"), "").trim()
+        text.trim().replace(Regex("^" + Regex.escape(name) + "(야|아|님|씨)?[\\s,.!?~]*"), "").trim()
 
     /** 안드로이드 12 이하용: 전체 화면 알림으로 핸즈프리 화면을 띄운다. */
     private fun showHandsFree() {

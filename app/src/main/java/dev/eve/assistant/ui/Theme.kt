@@ -1,6 +1,8 @@
 package dev.eve.assistant.ui
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.Typography
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -107,5 +109,8 @@ private val type = Typography(
 /** 다크 전용 고정 색. */
 @Composable
 fun EveTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = scheme, typography = type, content = content)
+    // 투명 Surface 위에선 기본 글자색이 검정이 돼 안 보인다: 앱 전체 기본 글자색을 흰색으로.
+    MaterialTheme(colorScheme = scheme, typography = type) {
+        CompositionLocalProvider(LocalContentColor provides EveColors.Text, content = content)
+    }
 }

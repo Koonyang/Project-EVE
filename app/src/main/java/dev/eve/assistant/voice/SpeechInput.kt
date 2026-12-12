@@ -62,8 +62,10 @@ class SpeechInput(private val context: Context) {
         thread(isDaemon = true, name = "eve-pcm-pipe") {
             runCatching {
                 ParcelFileDescriptor.AutoCloseOutputStream(write).use { out ->
-                    val buf = ByteBuffer.allocate(pcm.size * 2).order(ByteOrder.LITTLE_ENDIAN)
-                    buf.asShortBuffer().put(pcm)
+                    // 앞뒤로 조용한 0.4초를 붙여야 인식기가 첫·끝 음절을 버리지 않는다.
+                    val pad = SAMPLE_RATE * 2 / 5
+                    val buf = ByteBuffer.allocate((pcm.size + pad * 2) * 2).order(ByteOrder.LITTLE_ENDIAN)
+                    buf.asShortBuffer().put(ShortArray(pad)).put(pcm).put(ShortArray(pad))
                     out.write(buf.array())
                 }
             }

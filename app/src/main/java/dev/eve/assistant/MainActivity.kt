@@ -126,7 +126,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                 ) {
-                    Surface(Modifier.fillMaxSize().background(EveBgBrush), color = Color.Transparent) {
+                    Surface(Modifier.fillMaxSize().background(EveBgBrush), color = Color.Transparent, contentColor = EveColors.Text) {
                         Column(Modifier.safeDrawingPadding()) {
                             when (screen) {
                                 Screen.Chat -> {
