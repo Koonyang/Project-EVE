@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.eve.assistant.data.SecureSettings
+import eve.core.ListenRules
 import eve.core.PRESETS
 import androidx.compose.material3.Slider
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +51,7 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
     var lockRules by remember { mutableStateOf(settings.lockRulesEnabled) }
     var screenAgent by remember { mutableStateOf(settings.screenAgentEnabled) }
     var wake by remember { mutableStateOf(settings.wakeEnabled) }
+    var rules by remember { mutableStateOf(settings.listenRules) }
     var homeMsg by remember { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -122,10 +124,11 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(),
             label = { Text("비서 이름") }, singleLine = true)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("이름 호출 (집 밖 + 화면 꺼짐일 때)", Modifier.weight(1f))
+            Text("이름 호출", Modifier.weight(1f))
             Switch(wake, { wake = it })
         }
         if (wake && !Enrollment.isComplete(ctx)) Text("먼저 '목소리' 탭에서 목소리를 등록해 주세요.", color = MaterialTheme.colorScheme.error)
+        if (wake) ListenRulesEditor(rules) { rules = it }
         Text("집 와이파이: ${home ?: "등록 안 됨"}")
         OutlinedButton(onClick = {
             val ssid = currentSsid(ctx)
@@ -150,6 +153,7 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
             settings.speakerThreshold = speakerTh
             settings.styleEndings = endings.split(',')
             settings.lockRulesEnabled = lockRules
+            settings.listenRules = rules
             settings.wakeEnabled = wake
             if (wake) WakeService.start(ctx) else WakeService.stop(ctx)
             settings.baseUrl = baseUrl
@@ -160,5 +164,53 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
             settings.screenAgentEnabled = screenAgent
             onSaved()
         }, modifier = Modifier.fillMaxWidth()) { Text("저장") }
+    }
+}
+
+/** 마이크를 켜고 이름을 듣는 상황 고르기. 하나라도 맞으면 듣는다. */
+@Composable
+private fun ListenRulesEditor(rules: ListenRules, onChange: (ListenRules) -> Unit) {
+    Text("이럴 때 들어요 (하나라도 맞으면)", style = MaterialTheme.typography.titleSmall)
+    RuleSwitch("집 밖 + 화면 꺼짐", "집 와이파이가 아닐 때, 화면이 꺼져 있으면 들어요.", rules.away) {
+        onChange(rules.copy(away = it))
+    }
+    HoursRule(
+        "오래 화면 꺼둔 뒤 (기상)",
+        "화면이 N시간 이상 꺼져 있으면 집이어도 듣고, 켠 뒤 30분까지 계속 들어요.",
+        rules.sleepHours, default = 6,
+    ) { onChange(rules.copy(sleepHours = it)) }
+    HoursRule(
+        "폰을 오래 쓰는 중",
+        "N시간 이상 계속 켜 두고 쓰면(5분 이내로 끈 건 이어서 셈) 화면이 켜져 있어도 들어요.",
+        rules.heavyUseHours, default = 2,
+    ) { onChange(rules.copy(heavyUseHours = it)) }
+    RuleSwitch("떨어뜨렸을 때", "떨어지는 움직임과 충격이 감지되면 10분간 들어요. 폰 찾을 때 이름 부르기.", rules.drop) {
+        onChange(rules.copy(drop = it))
+    }
+    RuleSwitch("충전 중", "충전기에 꽂혀 있으면 집이든 화면이 켜졌든 들어요. 배터리 걱정 없음.", rules.charging) {
+        onChange(rules.copy(charging = it))
+    }
+    RuleSwitch("이어폰 연결 중", "유선·블루투스 이어폰이 연결되면 들어요. 걷거나 운전할 때 편해요.", rules.headset) {
+        onChange(rules.copy(headset = it))
+    }
+    Text("앱 화면을 보고 있을 땐 채팅 음성입력과 겹치지 않게 쉬어요.", style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun RuleSwitch(title: String, desc: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title)
+            Text(desc, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked, onChange)
+    }
+}
+
+@Composable
+private fun HoursRule(title: String, desc: String, hours: Int, default: Int, onChange: (Int) -> Unit) {
+    RuleSwitch(if (hours > 0) "$title: ${hours}시간" else title, desc, hours > 0) { onChange(if (it) default else 0) }
+    if (hours > 0) {
+        Slider(hours.toFloat(), { onChange(it.toInt().coerceIn(1, 12)) }, valueRange = 1f..12f, steps = 10)
     }
 }

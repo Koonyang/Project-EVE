@@ -6,6 +6,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import eve.core.DEFAULT_NAME
 import eve.core.DEFAULT_STYLE_ENDINGS
+import eve.core.ListenRules
 import eve.core.PRESETS
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -57,6 +58,25 @@ class SecureSettings(context: Context) {
     var homeSsid: String?
         get() = prefs.getString("home_ssid", null)
         set(v) = prefs.edit().putString("home_ssid", v).apply()
+
+    /** 이름 호출을 듣는 상황들. 집 밖(기존 동작)만 기본으로 켜져 있다. */
+    var listenRules: ListenRules
+        get() = ListenRules(
+            away = prefs.getBoolean("listen_away", true),
+            sleepHours = prefs.getInt("listen_sleep_h", 0),
+            heavyUseHours = prefs.getInt("listen_use_h", 0),
+            drop = prefs.getBoolean("listen_drop", false),
+            charging = prefs.getBoolean("listen_charging", false),
+            headset = prefs.getBoolean("listen_headset", false),
+        )
+        set(v) = prefs.edit()
+            .putBoolean("listen_away", v.away)
+            .putInt("listen_sleep_h", v.sleepHours)
+            .putInt("listen_use_h", v.heavyUseHours)
+            .putBoolean("listen_drop", v.drop)
+            .putBoolean("listen_charging", v.charging)
+            .putBoolean("listen_headset", v.headset)
+            .apply()
 
     var wakeThreshold: Float
         get() = prefs.getFloat("wake_threshold", 0.70f)

@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
         voice.attach()
         val app = application as EveApp
         app.controller.stopScreen(fromReturn = true)
+        dev.eve.assistant.wake.WakeService.setAppInFront(this, true)
         if (app.settings.wakeEnabled) dev.eve.assistant.wake.WakeService.start(this)
         app.gate.setUiVisible(true)
         app.updater.requestCheck(manual = false)
@@ -79,6 +80,7 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         voice.detach()
         (application as EveApp).gate.setUiVisible(false)
+        dev.eve.assistant.wake.WakeService.setAppInFront(this, false)
         super.onPause()
     }
 

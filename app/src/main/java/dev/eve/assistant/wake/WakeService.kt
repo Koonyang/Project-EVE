@@ -1,6 +1,7 @@
 package dev.eve.assistant.wake
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -13,12 +14,21 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.BatteryManager
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.util.Log
@@ -31,8 +41,13 @@ import dev.eve.assistant.voice.SpeakerEngine
 import dev.eve.assistant.voice.WakeEngine
 import dev.eve.assistant.voice.newAudioRecord
 import dev.eve.assistant.voice.toUnitFloats
+import eve.core.DeviceState
+import eve.core.DropDetector
+import eve.core.ListenReason
+import eve.core.ScreenTimeline
 import eve.core.SecurityContext
-import eve.core.shouldListen
+import eve.core.listenReasons
+import eve.core.nextListenCheck
 import eve.core.voice.SpeakerVerifier
 import eve.core.voice.WakeMatcher
 import kotlinx.coroutines.CoroutineScope
@@ -46,7 +61,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 이름 호출 대기 서비스. 조건(화면 꺼짐 + 집 와이파이 아님)일 때만 녹음해 호출어를 찾는다.
+ * 이름 호출 대기 서비스. 사용자가 고른 상황(집 밖, 기상 직후, 오래 사용, 낙하, 충전, 이어폰) 중
+ * 하나라도 맞을 때만 녹음해 호출어를 찾는다.
  * 호출되면 녹음을 멈추고 목소리 인증 후 잠금화면 위 핸즈프리 화면을 띄운다.
  */
 class WakeService : Service() {
@@ -55,13 +71,43 @@ class WakeService : Service() {
     private var screenOn = true
     private var paused = false
     private var micError = false
+    private var charging = false
+    private var headset = false
+    private var lastDropAt: Long? = null
+    private lateinit var timeline: ScreenTimeline
+    private val dropDetector = DropDetector()
+    private var dropSensorOn = false
     private val app get() = application as EveApp
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             screenOn = intent.action == Intent.ACTION_SCREEN_ON
+            timeline.update(screenOn, SystemClock.elapsedRealtime())
             reevaluate()
         }
+    }
+
+    private val powerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            charging = intent.action == Intent.ACTION_POWER_CONNECTED
+            reevaluate()
+        }
+    }
+
+    private val audioCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = refreshHeadset()
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = refreshHeadset()
+    }
+
+    private val dropListener = object : SensorEventListener {
+        override fun onSensorChanged(e: SensorEvent) {
+            if (dropDetector.feed(e.values[0], e.values[1], e.values[2], e.timestamp / 1_000_000)) {
+                Log.i(TAG, "drop detected")
+                lastDropAt = SystemClock.elapsedRealtime()
+                reevaluate()
+            }
+        }
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
     }
 
     private val netCallback = object : ConnectivityManager.NetworkCallback() {
@@ -84,47 +130,115 @@ class WakeService : Service() {
             return
         }
         screenOn = getSystemService(PowerManager::class.java).isInteractive
+        timeline = ScreenTimeline(screenOn, SystemClock.elapsedRealtime())
         registerReceiver(screenReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
         })
+        charging = getSystemService(BatteryManager::class.java).isCharging
+        registerReceiver(powerReceiver, IntentFilter().apply {
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+        })
+        getSystemService(AudioManager::class.java).registerAudioDeviceCallback(audioCallback, null)
+        refreshHeadset(evaluate = false)
         getSystemService(ConnectivityManager::class.java).registerNetworkCallback(
             NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), netCallback,
         )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_RESUME || !app.controller.handsFreeActive) paused = false
+        if (intent?.action == ACTION_RESUME || !app.controller.handsFreeActive) {
+            if (intent?.action != ACTION_TICK) paused = false
+        }
         reevaluate()
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(screenReceiver) }
+        runCatching { unregisterReceiver(powerReceiver) }
+        runCatching { getSystemService(AudioManager::class.java).unregisterAudioDeviceCallback(audioCallback) }
+        setDropSensor(false)
+        runCatching { getSystemService(AlarmManager::class.java).cancel(tickIntent()) }
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(netCallback) }
         scope.cancel()
         super.onDestroy()
     }
 
     private fun reevaluate() {
+        if (!::timeline.isInitialized) return
         val s = app.settings
+        val rules = s.listenRules
         val home = s.homeSsid
         val ssid = currentSsid(this)
+        val state = DeviceState(
+            now = SystemClock.elapsedRealtime(),
+            screenOn = screenOn,
+            ssid = ssid,
+            wifiConnected = wifiConnected(),
+            charging = charging,
+            headset = headset,
+            lastDropAt = lastDropAt,
+        )
+        setDropSensor(s.wakeEnabled && rules.drop)
+        scheduleTick(if (s.wakeEnabled) nextListenCheck(rules, state, timeline) else null)
+        val reasons: Set<ListenReason> = if (s.wakeEnabled) listenReasons(rules, home, state, timeline) else emptySet()
         val ready = Enrollment.isComplete(this) &&
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        val listen = ready && !paused && shouldListen(s.wakeEnabled, screenOn, ssid, home, wifiConnected())
+        // 앱 화면을 보고 있을 땐 채팅 음성입력과 마이크가 겹치지 않게 쉰다.
+        val listen = ready && !paused && !appInFront && reasons.isNotEmpty()
         if (listen && listenJob == null) startListening()
         if (!listen) stopListening()
         val text = when {
             !ready -> "목소리 등록이 필요해요"
             paused -> "대화 중"
             micError && listen -> "마이크를 쓸 수 없어 잠시 후 다시 시도"
-            listen -> "\"${s.assistantName}\" 듣는 중"
-            home != null && (ssid == home || (ssid == null && wifiConnected())) -> "집이라 쉬는 중"
+            listen -> "\"${s.assistantName}\" 듣는 중 · ${reasons.joinToString { it.label }}"
+            appInFront -> "앱 사용 중이라 쉬는 중"
+            rules.away && home != null && (ssid == home || (ssid == null && wifiConnected())) -> "집이라 쉬는 중"
             screenOn -> "화면이 켜져 있어 쉬는 중"
             else -> "대기 중"
         }
         getSystemService(NotificationManager::class.java).notify(NOTIF_ID, statusNotification(text))
+    }
+
+    private fun refreshHeadset(evaluate: Boolean = true) {
+        val types = setOf(
+            AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLE_HEADSET,
+        )
+        headset = getSystemService(AudioManager::class.java)
+            .getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in types }
+        if (evaluate) reevaluate()
+    }
+
+    /** 낙하 감지가 켜져 있을 때만 가속도 센서를 쓴다(배터리). */
+    private fun setDropSensor(on: Boolean) {
+        if (on == dropSensorOn) return
+        val sm = getSystemService(SensorManager::class.java) ?: return
+        if (on) {
+            // 화면이 꺼져도 깨워서 받는 센서가 있으면 그걸 쓴다.
+            val sensor = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER, true)
+                ?: sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
+            dropSensorOn = sm.registerListener(dropListener, sensor, SensorManager.SENSOR_DELAY_GAME)
+        } else {
+            sm.unregisterListener(dropListener)
+            dropSensorOn = false
+        }
+    }
+
+    private fun tickIntent(): PendingIntent = PendingIntent.getService(
+        this, 2, Intent(this, WakeService::class.java).setAction(ACTION_TICK),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    /** "N시간 지남" 같은 시간 조건이 바뀌는 때에 다시 판단하도록 깨운다(절전 중에도). */
+    private fun scheduleTick(at: Long?) {
+        val am = getSystemService(AlarmManager::class.java) ?: return
+        if (at == null) { am.cancel(tickIntent()); return }
+        am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at + 1_000, tickIntent())
     }
 
     private fun startListening() {
@@ -258,6 +372,16 @@ class WakeService : Service() {
         private const val NOTIF_ID = 10
         const val ALERT_ID = 11
         private const val ACTION_RESUME = "dev.eve.assistant.RESUME_WAKE"
+        private const val ACTION_TICK = "dev.eve.assistant.WAKE_TICK"
+
+        @Volatile private var appInFront = false
+
+        /** 앱 메인 화면이 보이는지 알려 준다. 서비스가 떠 있으면 바로 다시 판단. */
+        fun setAppInFront(context: Context, visible: Boolean) {
+            appInFront = visible
+            if (!(context.applicationContext as EveApp).settings.wakeEnabled) return
+            runCatching { context.startService(Intent(context, WakeService::class.java).setAction(ACTION_TICK)) }
+        }
 
         /** 앱이 화면에 있을 때 호출(안드로이드 14+ 마이크 서비스 시작 제약). */
         fun start(context: Context) {
