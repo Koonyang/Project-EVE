@@ -171,7 +171,7 @@ private fun Composer(
                         enabled = !busy,
                         colors = IconButtonDefaults.iconButtonColors(
                             containerColor = if (listening) EveColors.Accent else Color.Transparent,
-                            contentColor = EveColors.Text,
+                            contentColor = if (listening) EveColors.Bg else EveColors.Text,
                             disabledContentColor = EveColors.SubText,
                         ),
                     ) { Icon(if (listening) EveIcons.Stop else EveIcons.Mic, contentDescription = if (listening) "듣기 중지" else "말하기") }
@@ -183,8 +183,8 @@ private fun Composer(
                     modifier = Modifier.padding(start = 4.dp).size(40.dp),
                     colors = IconButtonDefaults.iconButtonColors(
                         containerColor = EveColors.Accent,
-                        contentColor = EveColors.Text,
-                        disabledContainerColor = EveColors.Bg,
+                        contentColor = EveColors.Bg,
+                        disabledContainerColor = EveColors.UserBubble,
                         disabledContentColor = EveColors.SubText,
                     ),
                 ) { Icon(EveIcons.ArrowUp, contentDescription = "보내기", modifier = Modifier.size(20.dp)) }

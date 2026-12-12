@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,9 +38,8 @@ fun ConfirmCard(gate: ConfirmGate, modifier: Modifier = Modifier) {
             Text(r.detail, color = EveColors.SubText, style = MaterialTheme.typography.bodyMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End)) {
                 TextButton(onClick = { gate.answer(false) }) { Text("취소", color = EveColors.SubText) }
-                Button(
+                EveButton(
                     onClick = { gate.answer(true) },
-                    colors = ButtonDefaults.buttonColors(containerColor = EveColors.Accent, contentColor = EveColors.Text),
                     shape = RoundedCornerShape(14.dp),
                 ) { Text("실행") }
             }

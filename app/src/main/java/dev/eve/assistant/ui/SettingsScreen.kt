@@ -146,7 +146,7 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
             Text("잠금 상태 보안 규칙 사용", Modifier.weight(1f))
             Switch(lockRules, { lockRules = it })
         }
-        Button(onClick = {
+        EveButton(onClick = {
             settings.assistantName = name
             settings.homeSsid = home
             settings.wakeThreshold = wakeTh

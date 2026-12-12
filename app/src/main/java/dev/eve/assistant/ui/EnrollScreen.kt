@@ -64,11 +64,11 @@ fun EnrollScreen(settings: SecureSettings, modifier: Modifier = Modifier) {
         message?.let { Text(it, color = EveColors.Text) }
 
         val recordingDone = wakeClips.size >= WAKE_TIMES && sentenceClips.size >= SENTENCES.size
-        Button(
+        EveButton(
             enabled = !busy && !recordingDone,
             modifier = Modifier.fillMaxWidth(),
             onClick = {
-                if (!hasMic()) { message = "마이크 권한이 필요해요. '시작하기'에서 허용해 주세요."; return@Button }
+                if (!hasMic()) { message = "마이크 권한이 필요해요. '시작하기'에서 허용해 주세요."; return@EveButton }
                 busy = true
                 message = "녹음 중…"
                 scope.launch {
@@ -80,7 +80,7 @@ fun EnrollScreen(settings: SecureSettings, modifier: Modifier = Modifier) {
             },
         ) { Text("녹음") }
 
-        Button(
+        EveButton(
             enabled = !busy && recordingDone,
             modifier = Modifier.fillMaxWidth(),
             onClick = {
@@ -115,7 +115,7 @@ fun EnrollScreen(settings: SecureSettings, modifier: Modifier = Modifier) {
             },
         ) { Text("저장") }
 
-        Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+        EveButton(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
             wakeClips.clear(); sentenceClips.clear(); message = null
         }) { Text("처음부터 다시") }
     }

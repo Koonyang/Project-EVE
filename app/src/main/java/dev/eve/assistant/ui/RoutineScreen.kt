@@ -84,7 +84,7 @@ fun RoutineEditorScreen(repo: RoutineRepository, onDone: () -> Unit, modifier: M
                     Text("루틴을 쓰려면 접근성 권한이 필요해요.", style = MaterialTheme.typography.titleSmall)
                     Text("접근성 메뉴에서 빌레가 회색으로 막혀 있으면, 먼저 앱 정보 → ⋮ → '제한된 설정 허용'을 눌러 주세요.",
                         color = EveColors.SubText, style = MaterialTheme.typography.bodyMedium)
-                    Button({ openAccessibility(ctx) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("접근성 설정 열기") }
+                    EveButton({ openAccessibility(ctx) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("접근성 설정 열기") }
                 }
             }
         }
@@ -185,7 +185,7 @@ private fun RoutineEditor(repo: RoutineRepository, draft: Routine, enabled: Bool
             } ?: false
             if (!ok) Toast.makeText(ctx, "녹화를 시작할 수 없어요. 접근성 권한과 앱을 확인해 주세요", Toast.LENGTH_LONG).show()
         }) { Text(if (draft.steps.isEmpty()) "녹화 시작" else "다시 녹화") }
-        Button(onClick = {
+        EveButton(onClick = {
             val r = current()
             when {
                 r.name.isEmpty() -> Toast.makeText(ctx, "이름을 입력해 주세요", Toast.LENGTH_SHORT).show()

@@ -11,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -34,7 +33,6 @@ import kotlinx.coroutines.launch
 private val ButtonShape = RoundedCornerShape(14.dp)
 
 @Composable
-private fun accentButtonColors() = ButtonDefaults.buttonColors(containerColor = EveColors.Accent, contentColor = EveColors.Text)
 
 @Composable
 fun UpdateScreen(app: EveApp, modifier: Modifier = Modifier) {
@@ -72,10 +70,10 @@ fun UpdateScreen(app: EveApp, modifier: Modifier = Modifier) {
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { app.updater.requestCheck(manual = true) }, shape = ButtonShape, colors = accentButtonColors(),
+            EveButton(onClick = { app.updater.requestCheck(manual = true) }, shape = ButtonShape,
                 enabled = state !is UpdateUi.Checking && state !is UpdateUi.Downloading) { Text("지금 확인") }
             if (state is UpdateUi.Available) {
-                Button(onClick = { app.updater.requestInstall() }, shape = ButtonShape, colors = accentButtonColors()) { Text("설치") }
+                EveButton(onClick = { app.updater.requestInstall() }, shape = ButtonShape) { Text("설치") }
             }
         }
         Text(

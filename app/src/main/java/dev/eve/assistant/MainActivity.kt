@@ -50,6 +50,9 @@ import dev.eve.assistant.access.EveAccessibilityService
 import dev.eve.assistant.ui.ChatScreen
 import dev.eve.assistant.ui.ConfirmCard
 import dev.eve.assistant.ui.EveColors
+import dev.eve.assistant.ui.EveBgBrush
+import androidx.compose.ui.graphics.Color
+import androidx.activity.SystemBarStyle
 import dev.eve.assistant.ui.EveIcons
 import dev.eve.assistant.ui.EveTheme
 import dev.eve.assistant.ui.RoutineDraft
@@ -91,7 +94,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         val app = application as EveApp
         val controller = app.controller
         voice = VoiceHelper(this, controller)
@@ -113,7 +116,7 @@ class MainActivity : ComponentActivity() {
                     drawerState = drawer,
                     gesturesEnabled = screen == Screen.Chat,
                     drawerContent = {
-                        ModalDrawerSheet(drawerContainerColor = EveColors.Bg, drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)) {
+                        ModalDrawerSheet(drawerContainerColor = EveColors.Card, drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)) {
                             Drawer(
                                 app = app,
                                 onNewChat = { controller.reset(); scope.launch { drawer.close() } },
@@ -123,7 +126,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                 ) {
-                    Surface(Modifier.fillMaxSize(), color = EveColors.Bg) {
+                    Surface(Modifier.fillMaxSize().background(EveBgBrush), color = Color.Transparent) {
                         Column(Modifier.safeDrawingPadding()) {
                             when (screen) {
                                 Screen.Chat -> {

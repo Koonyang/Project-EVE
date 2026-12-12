@@ -82,8 +82,9 @@ class RoutinePlayer(private val context: Context) {
             }
             retries = 0
             i = next
-            if (i < r.steps.size && !waitForChange(svc, before)) {
-                // 접근성 클릭이 true를 줬는데 화면이 안 바뀜(앱이 ACTION_CLICK을 무시) → 실제 터치로 재시도
+            // 마지막 단계도 확인한다: 접근성 클릭이 true를 줬는데 화면이 안 바뀜(웹 버튼 등이 ACTION_CLICK을 무시)
+            // → 실제 터치로 재시도. 예전엔 마지막 단계는 확인을 건너뛰어 '찾기만 하고 안 누른' 채 끝났다.
+            if (!waitForChange(svc, before)) {
                 if (svc.tap(snap, node)) waitForChange(svc, before)
             }
         }
