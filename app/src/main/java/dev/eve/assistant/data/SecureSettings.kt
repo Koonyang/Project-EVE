@@ -79,8 +79,9 @@ class SecureSettings(context: Context) {
             .apply()
 
     var wakeThreshold: Float
-        get() = prefs.getFloat("wake_threshold", 0.92f).coerceIn(0.90f, 0.95f)
-        set(v) = prefs.edit().putFloat("wake_threshold", v).apply()
+        // 0.90~0.95 강제 시절 저장값을 버리고 이전 기본값(0.70)으로 돌아가도록 키를 바꿈.
+        get() = prefs.getFloat("wake_threshold_v1", 0.70f)
+        set(v) = prefs.edit().putFloat("wake_threshold_v1", v).apply()
 
     /** 이름으로 불렸을 때 짧게 대답하는 말. 비우면 진동만. */
     var wakeAck: String

@@ -36,17 +36,6 @@ import dev.eve.assistant.voice.OfflineVoice
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 
-/** 실제 호출 임계값 범위. 0.9 아래는 너무 민감, 0.95 위는 거의 반응 안 함. */
-private const val WAKE_MIN = 0.90f
-private const val WAKE_MAX = 0.95f
-/** 화면에 보이는 눈금: 0.90→0.05, 0.95→0.95. */
-private const val WAKE_UI_MIN = 0.05f
-private const val WAKE_UI_MAX = 0.95f
-private fun wakeToUi(v: Float) =
-    WAKE_UI_MIN + (v.coerceIn(WAKE_MIN, WAKE_MAX) - WAKE_MIN) / (WAKE_MAX - WAKE_MIN) * (WAKE_UI_MAX - WAKE_UI_MIN)
-private fun uiToWake(u: Float) =
-    WAKE_MIN + (u - WAKE_UI_MIN) / (WAKE_UI_MAX - WAKE_UI_MIN) * (WAKE_MAX - WAKE_MIN)
-
 @Composable
 private fun SectionColumn(modifier: Modifier, content: @Composable () -> Unit) {
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
@@ -154,7 +143,7 @@ fun PresetSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
 fun WakeSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modifier = Modifier) {
     var name by remember { mutableStateOf(settings.assistantName) }
     var home by remember { mutableStateOf(settings.homeSsid) }
-    var wakeUi by remember { mutableStateOf(wakeToUi(settings.wakeThreshold)) }
+    var wakeTh by remember { mutableStateOf(settings.wakeThreshold) }
     var wakeAck by remember { mutableStateOf(settings.wakeAck) }
     var wake by remember { mutableStateOf(settings.wakeEnabled) }
     var rules by remember { mutableStateOf(settings.listenRules) }
@@ -179,14 +168,14 @@ fun WakeSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modifi
         homeMsg?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         OutlinedTextField(wakeAck, { wakeAck = it }, Modifier.fillMaxWidth(),
             label = { Text("불렀을 때 대답 (비우면 진동만)") }, singleLine = true)
-        Text("호출 감도 (낮을수록 잘 반응, 오작동 증가): ${"%.2f".format(wakeUi)}")
+        Text("호출 감도 (낮을수록 잘 반응, 오작동 증가): ${"%.2f".format(wakeTh)}")
         Text("숨소리·잡음은 따로 걸러요. 잘 안 들으면 낮추고, 다른 말에 반응하면 높이세요.",
             style = MaterialTheme.typography.bodySmall)
-        Slider(wakeUi, { wakeUi = it }, valueRange = WAKE_UI_MIN..WAKE_UI_MAX)
+        Slider(wakeTh, { wakeTh = it }, valueRange = 0.5f..0.98f)
         EveButton(onClick = {
             settings.assistantName = name
             settings.homeSsid = home
-            settings.wakeThreshold = uiToWake(wakeUi)
+            settings.wakeThreshold = wakeTh
             settings.wakeAck = wakeAck
             settings.listenRules = rules
             settings.wakeEnabled = wake
