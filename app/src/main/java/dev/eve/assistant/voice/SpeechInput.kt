@@ -6,11 +6,18 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.media.AudioFormat
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
 import android.speech.RecognitionListener
 import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.concurrent.thread
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * 음성→텍스트. EVE가 기본 어시스턴트면 시스템 기본 인식기가 EVE의 빈 스텁이 되므로,
@@ -18,6 +25,7 @@ import android.speech.SpeechRecognizer
  */
 class SpeechInput(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
+    private var source: ParcelFileDescriptor? = null
 
     fun listen(onText: (String) -> Unit, onFail: (String) -> Unit) {
         stop()
@@ -30,7 +38,50 @@ class SpeechInput(private val context: Context) {
             return
         }
         recognizer = r
-        r.setRecognitionListener(object : RecognitionListener {
+        r.setRecognitionListener(listener(onText, onFail))
+        r.startListening(baseIntent())
+    }
+
+    /**
+     * 이미 녹음한 16kHz 모노 PCM을 인식한다(안드로이드 13+, 마이크를 다시 열지 않음).
+     * 메인 스레드에서 부를 것. 못 알아들으면 null.
+     */
+    suspend fun recognize(pcm: ShortArray): String? = suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation { stop() }
+        val done = { t: String? -> if (cont.isActive) cont.resume(t) }
+        if (Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            done(null); return@suspendCancellableCoroutine
+        }
+        stop()
+        val r = create() ?: run { done(null); return@suspendCancellableCoroutine }
+        recognizer = r
+        r.setRecognitionListener(listener({ done(it) }, { done(null) }))
+        val (read, write) = ParcelFileDescriptor.createPipe()
+        source = read
+        thread(isDaemon = true, name = "eve-pcm-pipe") {
+            runCatching {
+                ParcelFileDescriptor.AutoCloseOutputStream(write).use { out ->
+                    val buf = ByteBuffer.allocate(pcm.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+                    buf.asShortBuffer().put(pcm)
+                    out.write(buf.array())
+                }
+            }
+        }
+        r.startListening(
+            baseIntent()
+                .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, read)
+                .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+                .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+                .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, SAMPLE_RATE)
+        )
+    }
+
+    private fun baseIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
+
+    private fun listener(onText: (String) -> Unit, onFail: (String) -> Unit) = object : RecognitionListener {
             override fun onResults(results: Bundle?) {
                 val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                 if (text.isNullOrBlank()) onFail("잘 못 알아들었어요.") else onText(text)
@@ -44,17 +95,13 @@ class SpeechInput(private val context: Context) {
             override fun onEndOfSpeech() {}
             override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
-        })
-        r.startListening(
-            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
-        )
     }
 
     fun stop() {
         recognizer?.destroy()
         recognizer = null
+        runCatching { source?.close() }
+        source = null
     }
 
     private fun create(): SpeechRecognizer? {

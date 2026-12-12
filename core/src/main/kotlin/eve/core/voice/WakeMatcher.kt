@@ -28,13 +28,14 @@ class WakeMatcher(
     private var streak = 0
     private var cooldown = 0
 
-    fun feed(embedding: FloatArray): Boolean {
+    /** [allowed]가 false면(말소리가 아님) 비슷해도 세지 않는다. */
+    fun feed(embedding: FloatArray, allowed: Boolean = true): Boolean {
         if (cooldown > 0) {
             cooldown--
             return false
         }
         val best = templates.maxOfOrNull { cosine(it, embedding) } ?: return false
-        streak = if (best >= threshold) streak + 1 else 0
+        streak = if (best >= threshold && allowed) streak + 1 else 0
         if (streak >= consecutive) {
             streak = 0
             cooldown = cooldownFrames

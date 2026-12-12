@@ -79,3 +79,41 @@ class SpeakerVerifierTest {
     @Test fun verifierAcceptsSame() = assertTrue(SpeakerVerifier(floatArrayOf(1f, 0f)).verify(floatArrayOf(2f, 0.1f)))
     @Test fun verifierRejectsOrthogonal() = assertFalse(SpeakerVerifier(floatArrayOf(1f, 0f)).verify(floatArrayOf(0f, 1f)))
 }
+
+class VoiceGateTest {
+    private fun tone(amp: Double, hz: Double = 150.0) =
+        ShortArray(1280) { (amp * sin(2 * PI * hz * it / 16000.0)).toInt().toShort() }
+
+    private fun noise(amp: Int, seed: Int): ShortArray {
+        val r = java.util.Random(seed.toLong())
+        return ShortArray(1280) { (r.nextGaussian() * amp).toInt().toShort() }
+    }
+
+    @Test fun breathLikeNoiseStaysClosed() {
+        val g = VoiceGate()
+        repeat(20) { g.feed(noise(30, it)) }
+        repeat(10) { g.feed(noise(2000, 100 + it)) } // 크게 숨 쉬는 소리(비주기)
+        assertFalse(g.open)
+    }
+
+    @Test fun voicedSpeechOpens() {
+        val g = VoiceGate()
+        repeat(20) { g.feed(noise(30, it)) }
+        repeat(3) { g.feed(tone(3000.0)) }
+        assertTrue(g.open)
+    }
+
+    @Test fun quietToneBelowFloorStaysClosed() {
+        val g = VoiceGate()
+        repeat(20) { g.feed(noise(30, it)) }
+        repeat(5) { g.feed(tone(50.0)) }
+        assertFalse(g.open)
+    }
+
+    @Test fun matcherIgnoresWhenNotAllowed() {
+        val t = floatArrayOf(1f, 0f, 0f)
+        val m = WakeMatcher(listOf(t))
+        repeat(5) { assertFalse(m.feed(t, allowed = false)) }
+        assertFalse(m.feed(t)); assertTrue(m.feed(t))
+    }
+}

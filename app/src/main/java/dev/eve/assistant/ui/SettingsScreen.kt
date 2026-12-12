@@ -47,6 +47,7 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
     var home by remember { mutableStateOf(settings.homeSsid) }
     var wakeTh by remember { mutableStateOf(settings.wakeThreshold) }
     var speakerTh by remember { mutableStateOf(settings.speakerThreshold) }
+    var wakeAck by remember { mutableStateOf(settings.wakeAck) }
     var endings by remember { mutableStateOf(settings.styleEndings.joinToString(", ")) }
     var lockRules by remember { mutableStateOf(settings.lockRulesEnabled) }
     var screenAgent by remember { mutableStateOf(settings.screenAgentEnabled) }
@@ -136,8 +137,12 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
             else { home = ssid; homeMsg = null }
         }, modifier = Modifier.fillMaxWidth()) { Text("지금 연결된 와이파이를 집으로 등록") }
         homeMsg?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        OutlinedTextField(wakeAck, { wakeAck = it }, Modifier.fillMaxWidth(),
+            label = { Text("불렀을 때 대답 (비우면 진동만)") }, singleLine = true)
         Text("호출 감도 (낮을수록 잘 반응, 오작동 증가): ${"%.2f".format(wakeTh)}")
-        Slider(wakeTh, { wakeTh = it }, valueRange = 0.5f..0.95f)
+        Text("숨소리·잡음은 따로 걸러요. 잘 안 들으면 낮추고, 다른 말에 반응하면 높이세요.",
+            style = MaterialTheme.typography.bodySmall)
+        Slider(wakeTh, { wakeTh = it }, valueRange = 0.5f..0.98f)
         Text("목소리 인증 기준 (높을수록 엄격): ${"%.2f".format(speakerTh)}")
         Slider(speakerTh, { speakerTh = it }, valueRange = 0.2f..0.8f)
         OutlinedTextField(endings, { endings = it }, Modifier.fillMaxWidth(),
@@ -151,6 +156,7 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
             settings.homeSsid = home
             settings.wakeThreshold = wakeTh
             settings.speakerThreshold = speakerTh
+            settings.wakeAck = wakeAck
             settings.styleEndings = endings.split(',')
             settings.lockRulesEnabled = lockRules
             settings.listenRules = rules

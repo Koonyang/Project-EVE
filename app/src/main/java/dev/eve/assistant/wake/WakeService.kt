@@ -21,6 +21,8 @@ import android.hardware.SensorManager
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.AudioRecord
+import android.os.Build
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -37,7 +39,10 @@ import dev.eve.assistant.MainActivity
 import dev.eve.assistant.voice.Enrollment
 import dev.eve.assistant.voice.ModelStore
 import dev.eve.assistant.voice.SAMPLE_RATE
+import dev.eve.assistant.voice.Speaker
 import dev.eve.assistant.voice.SpeakerEngine
+import dev.eve.assistant.voice.SpeechInput
+import dev.eve.assistant.voice.speakAndWait
 import dev.eve.assistant.voice.WakeEngine
 import dev.eve.assistant.voice.newAudioRecord
 import dev.eve.assistant.voice.toUnitFloats
@@ -47,17 +52,23 @@ import eve.core.ListenReason
 import eve.core.ScreenTimeline
 import eve.core.SecurityContext
 import eve.core.listenReasons
+import eve.core.parseYesNo
+import eve.core.ConfirmRequest
 import eve.core.nextListenCheck
 import eve.core.voice.SpeakerVerifier
+import eve.core.voice.VoiceGate
 import eve.core.voice.WakeMatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
@@ -68,6 +79,9 @@ import kotlinx.coroutines.withContext
 class WakeService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var listenJob: Job? = null
+    /** 화면 없이 진행 중인 호출 대화(마이크 사용 중이라 대기 재개 금지). */
+    private var session: Job? = null
+    private var lastStatus: String? = null
     private var screenOn = true
     private var paused = false
     private var micError = false
@@ -156,6 +170,7 @@ class WakeService : Service() {
     }
 
     override fun onDestroy() {
+        session?.cancel()
         runCatching { unregisterReceiver(screenReceiver) }
         runCatching { unregisterReceiver(powerReceiver) }
         runCatching { getSystemService(AudioManager::class.java).unregisterAudioDeviceCallback(audioCallback) }
@@ -187,7 +202,7 @@ class WakeService : Service() {
         val ready = Enrollment.isComplete(this) &&
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         // 앱 화면을 보고 있을 땐 채팅 음성입력과 마이크가 겹치지 않게 쉰다.
-        val listen = ready && !paused && !appInFront && reasons.isNotEmpty()
+        val listen = ready && !paused && !appInFront && session == null && reasons.isNotEmpty()
         if (listen && listenJob == null) startListening()
         if (!listen) stopListening()
         val text = when {
@@ -200,7 +215,10 @@ class WakeService : Service() {
             screenOn -> "화면이 켜져 있어 쉬는 중"
             else -> "대기 중"
         }
-        getSystemService(NotificationManager::class.java).notify(NOTIF_ID, statusNotification(text))
+        if (text != lastStatus) {
+            lastStatus = text
+            getSystemService(NotificationManager::class.java).notify(NOTIF_ID, statusNotification(text))
+        }
     }
 
     private fun refreshHeadset(evaluate: Boolean = true) {
@@ -246,11 +264,11 @@ class WakeService : Service() {
         if (templates.isEmpty()) return
         val threshold = app.settings.wakeThreshold
         listenJob = scope.launch {
-            val clip = withContext(Dispatchers.IO) { listenForWake(templates, threshold) }
+            val hit = withContext(Dispatchers.IO) { listenForWake(templates, threshold) }
             listenJob = null
-            if (clip != null) {
+            if (hit != null) {
                 micError = false
-                onWake(clip)
+                onWake(hit)
             } else {
                 // 취소가 아니라 녹음 실패(다른 앱이 마이크 사용 등): 잠시 후 재시도
                 micError = true
@@ -266,29 +284,35 @@ class WakeService : Service() {
         listenJob = null
     }
 
-    /** 호출어가 들리면 최근 1.5초 오디오를, 취소되면 null을 돌려준다. */
-    private suspend fun listenForWake(templates: List<FloatArray>, threshold: Float): ShortArray? {
+    /** 호출 순간 최근 1.5초 오디오. 이어 말하기를 받을 수 있으면 녹음기를 닫지 않고 넘긴다. */
+    private class Hit(val clip: ShortArray, val rec: AudioRecord?, val gate: VoiceGate)
+
+    /** 호출어가 들리면 [Hit]을, 녹음 실패면 null을 돌려준다. 숨소리 등 말소리가 아닌 소리는 [VoiceGate]가 거른다. */
+    private suspend fun listenForWake(templates: List<FloatArray>, threshold: Float): Hit? {
         val ring = ShortArray(SAMPLE_RATE * 2)
         var ringPos = 0
         val rec = newAudioRecord()
-        WakeEngine(this, WakeMatcher(templates, threshold)).use { engine ->
-            try {
+        val gate = VoiceGate()
+        var keep = false
+        try {
+            WakeEngine(this, WakeMatcher(templates, threshold)).use { engine ->
                 rec.startRecording()
                 val chunk = ShortArray(WakeEngine.CHUNK)
                 while (kotlin.coroutines.coroutineContext.isActive) {
-                    var n = 0
-                    while (n < chunk.size) {
-                        val r = rec.read(chunk, n, chunk.size - n)
-                        if (r <= 0) return null
-                        n += r
-                    }
+                    if (!readChunk(rec, chunk)) return null
                     for (v in chunk) { ring[ringPos] = v; ringPos = (ringPos + 1) % ring.size }
-                    if (engine.process(chunk)) {
+                    val voiced = gate.feed(chunk)
+                    if (engine.process(chunk, voiced)) {
                         val len = SAMPLE_RATE * 3 / 2
-                        return ShortArray(len) { ring[(ringPos - len + it + ring.size) % ring.size] }
+                        val clip = ShortArray(len) { ring[(ringPos - len + it + ring.size) % ring.size] }
+                        // 녹음 넘겨받기(EXTRA_AUDIO_SOURCE)는 안드로이드 13부터.
+                        keep = Build.VERSION.SDK_INT >= 33
+                        return Hit(clip, if (keep) rec else null, gate)
                     }
                 }
-            } finally {
+            }
+        } finally {
+            if (!keep) {
                 runCatching { rec.stop() }
                 rec.release()
             }
@@ -296,31 +320,172 @@ class WakeService : Service() {
         return null
     }
 
-    private suspend fun onWake(clip: ShortArray) {
-        paused = true
-        reevaluate()
-        val s = app.settings
-        val voiceOk = withContext(Dispatchers.Default) {
-            val enrolled = Enrollment.loadSpeaker(this@WakeService) ?: return@withContext false
-            runCatching {
-                SpeakerEngine(ModelStore.speakerModel(this@WakeService)).use { eng ->
-                    eng.embed(clip.toUnitFloats())?.let { SpeakerVerifier(enrolled, s.speakerThreshold).verify(it) } ?: false
-                }
-            }.getOrDefault(false)
+    private fun readChunk(rec: AudioRecord, chunk: ShortArray): Boolean {
+        var n = 0
+        while (n < chunk.size) {
+            val r = rec.read(chunk, n, chunk.size - n)
+            if (r <= 0) return false
+            n += r
         }
-        app.controller.security = SecurityContext(
-            locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked,
-            voiceVerified = voiceOk,
-            rulesEnabled = s.lockRulesEnabled,
-        )
+        return true
+    }
+
+    /**
+     * 말 한마디를 받는다. [waitChunks](80ms 단위) 안에 말이 시작되지 않으면 null,
+     * 말이 끝나면(0.7초 조용) 녹음을 돌려준다. [rec]은 다 쓰면 닫는다.
+     */
+    private suspend fun captureUtterance(rec: AudioRecord, gate: VoiceGate, waitChunks: Int): ShortArray? {
+        val out = ArrayList<ShortArray>()
+        val chunk = ShortArray(WakeEngine.CHUNK)
+        var total = 0
+        var loudCount = 0
+        var quiet = 0
+        try {
+            while (kotlin.coroutines.coroutineContext.isActive) {
+                if (!readChunk(rec, chunk)) break
+                total++
+                out += chunk.copyOf()
+                if (gate.isLoud(chunk)) { loudCount++; quiet = 0 } else quiet++
+                // 호출어 끝자락만 들린 경우는 무시: 말소리가 0.3초 이상이어야 말한 걸로 본다.
+                val speaking = loudCount >= 4
+                if (!speaking && total >= waitChunks) return null
+                if (speaking && quiet >= 9) break
+                if (total >= 125) break
+            }
+        } finally {
+            runCatching { rec.stop() }
+            rec.release()
+        }
+        if (loudCount < 4) return null
+        val pcm = ShortArray(out.sumOf { it.size })
+        var p = 0
+        for (c in out) { c.copyInto(pcm, p); p += c.size }
+        return pcm
+    }
+
+    private suspend fun recordUtterance(gate: VoiceGate, waitChunks: Int): ShortArray? = withContext(Dispatchers.IO) {
+        val rec = runCatching { newAudioRecord().also { it.startRecording() } }.getOrNull() ?: return@withContext null
+        captureUtterance(rec, gate, waitChunks)
+    }
+
+    private fun verifyVoice(clip: ShortArray): Boolean {
+        val enrolled = Enrollment.loadSpeaker(this) ?: return false
+        return runCatching {
+            SpeakerEngine(ModelStore.speakerModel(this)).use { eng ->
+                eng.embed(clip.toUnitFloats())?.let { SpeakerVerifier(enrolled, app.settings.speakerThreshold).verify(it) } ?: false
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun onWake(hit: Hit) {
+        paused = true
+        val s = app.settings
+        val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        // 목소리 인증이 끝나기 전엔 인증 안 된 상태.
+        app.controller.security = SecurityContext(locked = locked, voiceVerified = false, rulesEnabled = s.lockRulesEnabled)
         getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE))
-        val pi = PendingIntent.getActivity(
-            this, 1, Intent(this, HandsFreeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+        val rec = hit.rec
+        if (rec == null) {
+            // 안드로이드 12 이하: 녹음을 인식기에 넘길 수 없어 예전처럼 핸즈프리 화면으로.
+            scope.launch {
+                val ok = withContext(Dispatchers.Default) { verifyVoice(hit.clip) }
+                app.controller.security = SecurityContext(locked = locked, voiceVerified = ok, rulesEnabled = s.lockRulesEnabled)
+                showHandsFree()
+            }
+            reevaluate()
+            return
+        }
+        session = scope.launch { runSession(hit, rec, locked) }
+        reevaluate()
+    }
+
+    /**
+     * 화면을 띄우지 않고 목소리로만 대화한다. "빌레, 불 켜줘"처럼 이어 말하면 바로 실행하고,
+     * 이름만 부르면 "네"(설정한 대답) 하고 듣는다. 대답 뒤 4초 안에 더 말하면 이어서 대화.
+     */
+    private suspend fun runSession(hit: Hit, rec: AudioRecord, locked: Boolean) = coroutineScope {
+        val s = app.settings
+        val c = app.controller
+        val speaker = Speaker(this@WakeService, s)
+        val input = SpeechInput(this@WakeService)
+        val bubble = WakeBubble { session?.cancel() }
+        val savedReply = c.onReply
+        c.onReply = null
+        c.handsFreeActive = true
+        app.gate.setUiVisible(true)
+        // 문자·전화 같은 확인은 목소리로 묻고 답을 듣는다.
+        val confirmJob = launch {
+            c.gate.pending.collect { req -> if (req != null) confirmByVoice(req, speaker, input, hit.gate, bubble) }
+        }
+        try {
+            bubble.show("${s.assistantName} 듣는 중…")
+            val verified = async(Dispatchers.Default) { verifyVoice(hit.clip) }
+            var pcm = withContext(Dispatchers.IO) { captureUtterance(rec, hit.gate, waitChunks = 10) }
+            if (pcm == null) {
+                if (s.wakeAck.isNotBlank()) speaker.speakAndWait(s.wakeAck)
+                pcm = recordUtterance(hit.gate, waitChunks = 63)
+            }
+            c.security = SecurityContext(locked = locked, voiceVerified = verified.await(), rulesEnabled = s.lockRulesEnabled)
+            var first = true
+            for (turn in 0 until MAX_TURNS) {
+                val audio = pcm ?: break
+                bubble.show("알아듣는 중…")
+                val text = input.recognize(audio)?.let { stripName(it, s.assistantName) }
+                if (text == null || text.length < 2) {
+                    if (first) speaker.speakAndWait("잘 못 알아들었어요.")
+                    break
+                }
+                first = false
+                bubble.show("“$text”")
+                val before = c.messages.value.size
+                c.send(text)
+                c.busy.first { !it }
+                val reply = c.messages.value.drop(before).lastOrNull { !it.fromUser }?.text ?: break
+                bubble.show(reply)
+                speaker.speakAndWait(reply)
+                bubble.show("더 말씀하세요…")
+                pcm = recordUtterance(hit.gate, waitChunks = 50)
+            }
+        } finally {
+            confirmJob.cancel()
+            bubble.hide()
+            input.stop()
+            speaker.shutdown()
+            if (c.busy.value) c.cancelCurrent()
+            app.gate.setUiVisible(false)
+            if (c.onReply == null) c.onReply = savedReply
+            c.handsFreeActive = false
+            c.security = SecurityContext()
+            session = null
+            paused = false
+            reevaluate()
+        }
+    }
+
+    private suspend fun confirmByVoice(req: ConfirmRequest, speaker: Speaker, input: SpeechInput, gate: VoiceGate, bubble: WakeBubble) {
+        repeat(2) {
+            bubble.show("${req.title}? (네/아니요)")
+            speaker.speakAndWait("${req.title}. ${req.detail.replace('\n', ' ')}. 실행할까?")
+            val yn = recordUtterance(gate, waitChunks = 63)?.let { input.recognize(it) }?.let(::parseYesNo)
+            if (stillAsking(req) && yn != null) { app.controller.gate.answer(yn); return }
+            if (!stillAsking(req)) return
+        }
+        app.controller.gate.answer(false)
+    }
+
+    private fun stillAsking(req: ConfirmRequest) = app.controller.gate.pending.value == req
+
+    /** 인식 결과 앞에 붙은 호출어("빌레야, …")는 뗀다. */
+    private fun stripName(text: String, name: String): String =
+        text.trim().replace(Regex("^" + Regex.escape(name) + "(야|아|님)?[\\s,.!?~]*"), "").trim()
+
+    /** 안드로이드 12 이하용: 전체 화면 알림으로 핸즈프리 화면을 띄운다. */
+    private fun showHandsFree() {
+        val intent = Intent(this, HandsFreeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val pi = PendingIntent.getActivity(this, 1, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val alert = Notification.Builder(this, CH_ALERT)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle(s.assistantName)
+            .setContentTitle(app.settings.assistantName)
             .setContentText("듣고 있어요")
             .setCategory(Notification.CATEGORY_CALL)
             .setFullScreenIntent(pi, true)
@@ -328,10 +493,10 @@ class WakeService : Service() {
             .setAutoCancel(true)
             .build()
         getSystemService(NotificationManager::class.java).notify(ALERT_ID, alert)
-        // 핸즈프리 화면이 끝내 안 뜨면(전체 화면 알림 거부 등) 상태를 되돌리고 대기 재개
+        // 핸즈프리 화면이 끝내 안 뜨면 상태를 되돌리고 대기 재개
         scope.launch {
             delay(10_000)
-            if (paused && !app.controller.handsFreeActive) {
+            if (paused && session == null && !app.controller.handsFreeActive) {
                 paused = false
                 app.controller.security = SecurityContext()
                 getSystemService(NotificationManager::class.java).cancel(ALERT_ID)
@@ -360,17 +525,20 @@ class WakeService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         // 예전 LOW 채널은 지운다(중요도 변경은 기존 채널에 반영되지 않으므로 새 ID 사용).
         runCatching { nm.deleteNotificationChannel("wake_status") }
-        // MIN: 포그라운드 서비스는 유지하되 상태바 아이콘을 숨긴다.
-        nm.createNotificationChannel(NotificationChannel(CH_STATUS, "이름 호출 대기", NotificationManager.IMPORTANCE_MIN))
+        runCatching { nm.deleteNotificationChannel("wake_status_min") }
+        // NONE: 포그라운드 서비스는 유지하되 알림창에도 안 보이게 숨긴다.
+        // 다시 보려면 설정 → 알림 → 빌레 → '이름 호출 대기'를 켜면 된다.
+        nm.createNotificationChannel(NotificationChannel(CH_STATUS, "이름 호출 대기", NotificationManager.IMPORTANCE_NONE))
         nm.createNotificationChannel(NotificationChannel(CH_ALERT, "호출됨", NotificationManager.IMPORTANCE_HIGH))
     }
 
     companion object {
         private const val TAG = "WakeService"
-        private const val CH_STATUS = "wake_status_min"
+        const val CH_STATUS = "wake_status_hidden"
         private const val CH_ALERT = "wake_alert"
         private const val NOTIF_ID = 10
         const val ALERT_ID = 11
+        private const val MAX_TURNS = 5
         private const val ACTION_RESUME = "dev.eve.assistant.RESUME_WAKE"
         private const val ACTION_TICK = "dev.eve.assistant.WAKE_TICK"
 

@@ -23,8 +23,8 @@ class WakeEngine(context: Context, private val matcher: WakeMatcher?) : AutoClos
     private val prev = ShortArray(CONTEXT)
     private val melFrames = ArrayDeque<FloatArray>()
 
-    /** 1280샘플 청크를 처리하고, 호출어가 감지되면 true. */
-    fun process(chunk: ShortArray): Boolean {
+    /** 1280샘플 청크를 처리하고, 호출어가 감지되면 true. [allowed]=false면(말소리 아님) 감지하지 않는다. */
+    fun process(chunk: ShortArray, allowed: Boolean = true): Boolean {
         val input = FloatArray(CONTEXT + chunk.size)
         for (i in 0 until CONTEXT) input[i] = prev[i].toFloat()
         for (i in chunk.indices) input[CONTEXT + i] = chunk[i].toFloat()
@@ -34,7 +34,7 @@ class WakeEngine(context: Context, private val matcher: WakeMatcher?) : AutoClos
             if (melFrames.size > WINDOW) melFrames.removeFirst()
         }
         if (melFrames.size < WINDOW || matcher == null) return false
-        return matcher.feed(embed(melFrames.toList()))
+        return matcher.feed(embed(melFrames.toList()), allowed)
     }
 
     fun reset() {

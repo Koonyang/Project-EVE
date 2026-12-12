@@ -253,3 +253,9 @@ class Speaker(context: Context, private val settings: SecureSettings) : TextToSp
         const val TAG = "EveSpeaker"
     }
 }
+
+/** 다 읽을 때까지 기다린다(설정에서 읽기를 꺼도 말함). 취소되면 멈춘다. */
+suspend fun Speaker.speakAndWait(text: String) = kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
+    cont.invokeOnCancellation { stop() }
+    speak(text, force = true) { if (cont.isActive) cont.resumeWith(Result.success(Unit)) }
+}
