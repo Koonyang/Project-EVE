@@ -28,6 +28,11 @@ class SecureSettings(context: Context) {
         get() = prefs.getBoolean("tts", true)
         set(v) = prefs.edit().putBoolean("tts", v).apply()
 
+    /** 읽어주는 목소리: false=여성(기본), true=남성. */
+    var voiceMale: Boolean
+        get() = prefs.getBoolean("voice_male", false)
+        set(v) = prefs.edit().putBoolean("voice_male", v).apply()
+
     var apiKey: String
         get() = prefs.getString("api_key", null)?.let { decrypt(it) }.orEmpty()
         set(v) = prefs.edit().putString("api_key", encrypt(v.trim())).apply()

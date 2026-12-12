@@ -17,6 +17,8 @@ android {
         // CI 실행 번호로 버전 증가 (업데이트 설치 시 다운그레이드 방지)
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "0.2.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
+        // 폰(ARM)만. sherpa-onnx x86 라이브러리가 onnxruntime과 이름이 겹치고 APK도 커진다.
+        ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
     }
 
     // 고정 서명 키: 빌드마다 서명이 같아야 기존 앱 위에 업데이트로 설치된다.
@@ -49,7 +51,21 @@ android {
     }
 }
 
+// 오프라인 음성(Supertonic)용 sherpa-onnx. onnxruntime을 정적 링크한 판이라 기존 onnxruntime과 충돌하지 않는다.
+// 40MB라 저장소에 넣지 않고 빌드할 때 GitHub 릴리스에서 받아 둔다.
+val sherpaVersion = "2.0.4"
+val sherpaAar = file("libs/sherpa-onnx-static-link-onnxruntime-$sherpaVersion.aar")
+if (!sherpaAar.exists()) {
+    sherpaAar.parentFile.mkdirs()
+    val tmp = File(sherpaAar.path + ".part")
+    uri("https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaVersion/${sherpaAar.name}")
+        .toURL().openStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+    tmp.renameTo(sherpaAar)
+}
+
 dependencies {
+    implementation(files(sherpaAar))
+    implementation("org.apache.commons:commons-compress:1.27.1")
     implementation(project(":core"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))

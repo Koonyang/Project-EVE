@@ -30,6 +30,9 @@ import androidx.compose.ui.platform.LocalContext
 import dev.eve.assistant.wake.currentSsid
 import dev.eve.assistant.wake.WakeService
 import dev.eve.assistant.voice.Enrollment
+import dev.eve.assistant.voice.OfflineVoice
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -38,6 +41,7 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
     var model by remember { mutableStateOf(settings.model) }
     var apiKey by remember { mutableStateOf(settings.apiKey) }
     var tts by remember { mutableStateOf(settings.ttsEnabled) }
+    var voiceMale by remember { mutableStateOf(settings.voiceMale) }
     var name by remember { mutableStateOf(settings.assistantName) }
     var home by remember { mutableStateOf(settings.homeSsid) }
     var wakeTh by remember { mutableStateOf(settings.wakeThreshold) }
@@ -48,6 +52,10 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
     var wake by remember { mutableStateOf(settings.wakeEnabled) }
     var homeMsg by remember { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var offlineInstalled by remember { mutableStateOf(OfflineVoice.isInstalled(ctx)) }
+    var offlineProgress by remember { mutableStateOf<Int?>(null) }
+    var offlineMsg by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier.verticalScroll(rememberScrollState()),
@@ -73,6 +81,35 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
             Text("답변 소리내어 읽기", Modifier.weight(1f))
             Switch(tts, { tts = it })
         }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("목소리: ${if (voiceMale) "남성" else "여성"}", Modifier.weight(1f))
+            Switch(voiceMale, { voiceMale = it })
+        }
+        Text(
+            "인터넷이 될 땐 MS 뉴럴 음성, 안 될 땐 받아 둔 기기 내 AI 음성으로 읽어요. 둘 다 안 되면 폰 기본 음성.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        when {
+            offlineProgress != null -> Text("오프라인 음성 받는 중… ${offlineProgress}%")
+            offlineInstalled -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("오프라인 음성: 설치됨", Modifier.weight(1f))
+                OutlinedButton(onClick = {
+                    OfflineVoice.delete(ctx)
+                    offlineInstalled = false
+                }) { Text("삭제") }
+            }
+            else -> OutlinedButton(onClick = {
+                offlineProgress = 0
+                offlineMsg = null
+                scope.launch {
+                    offlineMsg = runCatching { OfflineVoice.install(ctx) { offlineProgress = it } }
+                        .exceptionOrNull()?.let { "실패: ${it.message}" }
+                    offlineProgress = null
+                    offlineInstalled = OfflineVoice.isInstalled(ctx)
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text("오프라인 음성 받기 (약 130MB, 와이파이 권장)") }
+        }
+        offlineMsg?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("AI 화면 조작")
@@ -119,6 +156,7 @@ fun SettingsScreen(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
             settings.model = model
             settings.apiKey = apiKey
             settings.ttsEnabled = tts
+            settings.voiceMale = voiceMale
             settings.screenAgentEnabled = screenAgent
             onSaved()
         }, modifier = Modifier.fillMaxWidth()) { Text("저장") }

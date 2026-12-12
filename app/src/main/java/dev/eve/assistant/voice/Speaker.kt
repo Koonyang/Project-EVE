@@ -1,68 +1,255 @@
 package dev.eve.assistant.voice
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.media.MediaPlayer
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
+import android.util.Log
 import dev.eve.assistant.data.SecureSettings
+import eve.core.OpenAiChatClient
+import eve.core.voice.EdgeTts
+import eve.core.voice.cleanForSpeech
+import eve.core.voice.splitForSpeech
+import java.io.File
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 
+/**
+ * 빌레 목소리. 순서:
+ * - 온라인: Edge 뉴럴 음성(무료) → 실패하면 폰 기본 TTS(가장 좋은 한국어 음성)
+ * - 오프라인: Supertonic(기기 안 AI 음성, 받아 둔 경우) → 없으면 폰 기본 TTS
+ */
 class Speaker(context: Context, private val settings: SecureSettings) : TextToSpeech.OnInitListener {
-    private var ready = false
-    private var pending: Triple<String, Boolean, (() -> Unit)?>? = null
+    private val app = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
-    private val callbacks = ConcurrentHashMap<String, () -> Unit>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var job: Job? = null
     private val ids = AtomicInteger()
-    private val tts = TextToSpeech(context.applicationContext, this)
+    private val ttsReady = CompletableDeferred<Boolean>()
+    private val tts = TextToSpeech(app, this)
+    @Volatile private var player: MediaPlayer? = null
+    @Volatile private var track: AudioTrack? = null
 
     override fun onInit(status: Int) {
-        if (status != TextToSpeech.SUCCESS) {
-            pending?.third?.let { main.post(it) }
-            pending = null
-            return
-        }
-        tts.language = Locale.KOREAN
-        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) = finish(utteranceId)
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) = finish(utteranceId)
-            override fun onStop(utteranceId: String?, interrupted: Boolean) {
-                utteranceId?.let { callbacks.remove(it) }
-            }
-        })
-        ready = true
-        pending?.let { (t, f, cb) -> speak(t, force = f, onDone = cb) }
-        pending = null
+        if (status == TextToSpeech.SUCCESS) tts.language = Locale.KOREAN
+        ttsReady.complete(status == TextToSpeech.SUCCESS)
     }
 
-    private fun finish(id: String?) {
-        id?.let { callbacks.remove(it) }?.let { main.post(it) }
-    }
-
-    /** force: 설정에서 읽기를 꺼도 말함(핸즈프리). onDone: 말이 끝나면 메인 스레드에서 호출. */
+    /** force: 설정에서 읽기를 꺼도 말함(핸즈프리). onDone: 말이 끝나면 메인 스레드에서 호출(중간에 멈추면 안 부름). */
     fun speak(text: String, force: Boolean = false, onDone: (() -> Unit)? = null) {
         if (!force && !settings.ttsEnabled) {
             onDone?.let { main.post(it) }
             return
         }
-        if (!ready) {
-            pending = Triple(text, force, onDone)
+        stop()
+        val clean = cleanForSpeech(text)
+        if (clean.isBlank()) {
+            onDone?.let { main.post(it) }
             return
         }
-        val id = "eve-${ids.incrementAndGet()}"
-        onDone?.let { callbacks[id] = it }
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
+        job = scope.launch {
+            val spoken = try {
+                speakNeural(clean)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "뉴럴 음성 실패, 기본 TTS로", e)
+                false
+            }
+            if (!spoken) speakSystem(clean)
+            onDone?.invoke()
+        }
     }
 
     fun stop() {
-        pending = null
-        callbacks.clear()
-        if (ready) tts.stop()
+        job?.cancel()
+        job = null
+        runCatching { player?.stop() }
+        runCatching { track?.let { it.pause(); it.flush() } }
+        if (ttsReady.isCompleted) tts.stop()
     }
 
-    fun shutdown() = tts.shutdown()
+    fun shutdown() {
+        stop()
+        scope.cancel()
+        tts.shutdown()
+    }
+
+    private fun isOnline(): Boolean {
+        val cm = app.getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    /** 뉴럴 음성으로 말했으면 true. false면 기본 TTS로 넘긴다. */
+    private suspend fun speakNeural(text: String): Boolean {
+        if (isOnline()) return speakEdge(text)
+        if (OfflineVoice.isInstalled(app)) {
+            speakOffline(text)
+            return true
+        }
+        return false
+    }
+
+    // ---------- Edge(온라인) ----------
+
+    private suspend fun speakEdge(text: String): Boolean = coroutineScope {
+        val voice = if (settings.voiceMale) "ko-KR-InJoonNeural" else "ko-KR-SunHiNeural"
+        val parts = splitForSpeech(text)
+        fun fetch(i: Int) = async(Dispatchers.IO) {
+            runCatching { EdgeTts.synthesize(OpenAiChatClient.DEFAULT_HTTP, parts[i], voice, timeoutMs = 10_000) }
+        }
+        var next = fetch(0)
+        for (i in parts.indices) {
+            val mp3 = next.await().getOrElse { e ->
+                Log.w(TAG, "Edge TTS 실패", e)
+                if (i == 0) return@coroutineScope false
+                speakSystem(parts.drop(i).joinToString(" ")) // 중간에 끊기면 나머지는 기본 TTS로
+                return@coroutineScope true
+            }
+            if (i + 1 < parts.size) next = fetch(i + 1) // 말하는 동안 다음 조각 미리 받기
+            playMp3(mp3)
+        }
+        true
+    }
+
+    private suspend fun playMp3(bytes: ByteArray) {
+        val file = File(app.cacheDir, "tts-${ids.incrementAndGet()}.mp3")
+        withContext(Dispatchers.IO) { file.writeBytes(bytes) }
+        try {
+            suspendCancellableCoroutine { cont ->
+                val mp = MediaPlayer()
+                player = mp
+                fun done() {
+                    if (player === mp) player = null
+                    runCatching { mp.release() }
+                    if (cont.isActive) cont.resume(Unit)
+                }
+                try {
+                    mp.setAudioAttributes(speechAttributes())
+                    mp.setDataSource(file.absolutePath)
+                    mp.setOnCompletionListener { done() }
+                    mp.setOnErrorListener { _, _, _ -> done(); true }
+                    mp.prepare()
+                    mp.start()
+                } catch (e: Exception) {
+                    Log.w(TAG, "mp3 재생 실패", e)
+                    done()
+                }
+                cont.invokeOnCancellation {
+                    main.post {
+                        if (player === mp) player = null
+                        runCatching { mp.stop() }
+                        runCatching { mp.release() }
+                    }
+                }
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    // ---------- Supertonic(오프라인) ----------
+
+    private suspend fun speakOffline(text: String) = withContext(Dispatchers.Default) {
+        val me = coroutineContext.job
+        val rate = OfflineVoice.sampleRate(app)
+        val minBuf = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT)
+        val t = AudioTrack.Builder()
+            .setAudioAttributes(speechAttributes())
+            .setAudioFormat(
+                AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                    .setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
+            )
+            .setBufferSizeInBytes(maxOf(minBuf, rate * 4 / 2)) // 0.5초
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
+        track = t
+        var frames = 0L
+        try {
+            t.play()
+            for (part in splitForSpeech(text, maxLen = 120)) {
+                if (!me.isActive) break
+                OfflineVoice.generate(app, part, settings.voiceMale) { samples ->
+                    if (!me.isActive) return@generate false
+                    t.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
+                    frames += samples.size
+                    me.isActive
+                }
+            }
+            // 버퍼에 남은 소리가 다 나올 때까지 기다림
+            while (isActive && t.playbackHeadPosition < frames) delay(40)
+        } finally {
+            track = null
+            runCatching { t.stop() }
+            t.release()
+        }
+    }
+
+    // ---------- 폰 기본 TTS ----------
+
+    private suspend fun speakSystem(text: String) {
+        if (!ttsReady.await()) return
+        bestKoreanVoice()?.let { if (tts.voice != it) tts.voice = it }
+        suspendCancellableCoroutine { cont ->
+            val id = "eve-${ids.incrementAndGet()}"
+            tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {}
+                override fun onDone(utteranceId: String?) {
+                    if (utteranceId == id && cont.isActive) cont.resume(Unit)
+                }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    if (utteranceId == id && cont.isActive) cont.resume(Unit)
+                }
+            })
+            if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS && cont.isActive) {
+                cont.resume(Unit)
+            }
+            cont.invokeOnCancellation { tts.stop() }
+        }
+    }
+
+    /** 설치된 한국어 음성 중 품질이 가장 높은 것. 오프라인이면 인터넷 필요한 음성은 뺀다. */
+    private fun bestKoreanVoice(): Voice? {
+        val online = isOnline()
+        return runCatching { tts.voices }.getOrNull().orEmpty()
+            .filter { it.locale.language == "ko" }
+            .filter { TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features }
+            .filter { online || !it.isNetworkConnectionRequired }
+            .maxWithOrNull(compareBy<Voice>({ it.quality }, { !it.isNetworkConnectionRequired }))
+    }
+
+    private fun speechAttributes() = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ASSISTANT)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+
+    private companion object {
+        const val TAG = "EveSpeaker"
+    }
 }
