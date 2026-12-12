@@ -36,6 +36,7 @@ import android.os.Vibrator
 import android.util.Log
 import dev.eve.assistant.EveApp
 import dev.eve.assistant.MainActivity
+import dev.eve.assistant.R
 import dev.eve.assistant.voice.Enrollment
 import dev.eve.assistant.voice.ModelStore
 import dev.eve.assistant.voice.OfflineAsr
@@ -221,7 +222,8 @@ class WakeService : Service() {
         }
         if (text != lastStatus) {
             lastStatus = text
-            getSystemService(NotificationManager::class.java).notify(NOTIF_ID, statusNotification(text))
+            getSystemService(NotificationManager::class.java)
+                .notify(NOTIF_ID, statusNotification(text, working = listen || paused))
         }
     }
 
@@ -531,7 +533,8 @@ class WakeService : Service() {
         val intent = Intent(this, HandsFreeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val pi = PendingIntent.getActivity(this, 1, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val alert = Notification.Builder(this, CH_ALERT)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(R.drawable.ic_stat_working)
+            .setColor(ACCENT)
             .setContentTitle(app.settings.assistantName)
             .setContentText("듣고 있어요")
             .setCategory(Notification.CATEGORY_CALL)
@@ -557,9 +560,11 @@ class WakeService : Service() {
         return cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
     }
 
-    private fun statusNotification(text: String): Notification =
+    /** 상태 알림. 듣는 중·대화 중이면 깨어 있는 빌레, 그 밖엔 자는 빌레 아이콘. */
+    private fun statusNotification(text: String, working: Boolean = true): Notification =
         Notification.Builder(this, CH_STATUS)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(if (working) R.drawable.ic_stat_working else R.drawable.ic_stat_resting)
+            .setColor(ACCENT)
             .setContentTitle("${app.settings.assistantName} 이름 호출")
             .setContentText(text)
             .setOngoing(true)
@@ -584,6 +589,8 @@ class WakeService : Service() {
         const val CH_STATUS = "wake_status_hidden"
         private const val CH_ALERT = "wake_alert"
         private const val NOTIF_ID = 10
+        /** 빌레 금색(부상 장치 테). 알림 아이콘 배지 색. */
+        private const val ACCENT = 0xFFC9A24A.toInt()
         const val ALERT_ID = 11
         private const val MAX_TURNS = 5
         private const val ACTION_RESUME = "dev.eve.assistant.RESUME_WAKE"

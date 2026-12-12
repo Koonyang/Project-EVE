@@ -124,8 +124,14 @@
   <symbol id="spark" viewBox="-6 -6 12 12" overflow="visible"><path d="M0-6Q.6-.6 6 0Q.6.6 0 6Q-.6.6-6 0Q-.6-.6 0-6Z" fill="#F3D88E"/></symbol>
 
   <!-- ===== 런처 (432 = 108dp × 4) ===== -->
-  <symbol id="launchA" viewBox="0 0 432 432">
+  <symbol id="launchBg" viewBox="0 0 432 432">
     <rect width="432" height="432" fill="url(#bg)"/>
+  </symbol>
+  <symbol id="launchA" viewBox="0 0 432 432">
+    <use href="#launchBg" width="432" height="432"/>
+    <use href="#launchFg" width="432" height="432"/>
+  </symbol>
+  <symbol id="launchFg" viewBox="0 0 432 432">
     <ellipse cx="236" cy="190" rx="118" ry="64" transform="rotate(-32 236 190)" fill="none" stroke="#C9A24A" stroke-width=".9" stroke-dasharray="2 7" opacity=".35"/>
     <use href="#hover" x="-90" y="-90" width="180" height="180" transform="translate(206 300)"/>
     <use href="#whiteOrb" x="-110" y="-110" width="220" height="220" transform="translate(206 196)"/>
