@@ -11,9 +11,9 @@ import kotlin.math.sqrt
 class VoiceGate(
     private val snr: Float = 3f,
     private val minRms: Float = 250f,
-    private val minPeriodicity: Float = 0.45f,
+    private val minPeriodicity: Float = 0.5f,
     private val window: Int = 14,
-    private val minVoiced: Int = 2,
+    private val minVoiced: Int = 3,
     private val sampleRate: Int = 16_000,
 ) {
     private var floor = -1f

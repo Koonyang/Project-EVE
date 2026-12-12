@@ -269,9 +269,11 @@ class WakeService : Service() {
             listenJob = null
             if (hit != null) {
                 micError = false
-                // 폰에서 영상·음악이 나오는 중이면 그 소리에 반응했을 수 있다: 내 목소리일 때만 받는다.
-                if (playbackActive() && !withContext(Dispatchers.Default) { verifyVoice(hit.clip) }) {
-                    Log.i(TAG, "wake ignored: playback sound, not owner's voice")
+                // 이불 소리·영상 소리 등에 반응하지 않게: 목소리를 등록했으면 항상 내 목소리일 때만 받는다.
+                // 등록 안 했으면 영상·음악이 나오는 중일 때만 거른다(그땐 확인할 방법이 없어 무조건 거름).
+                val mustVerify = Enrollment.loadSpeaker(this@WakeService) != null || playbackActive()
+                if (mustVerify && !withContext(Dispatchers.Default) { verifyVoice(hit.clip) }) {
+                    Log.i(TAG, "wake ignored: not owner's voice")
                     hit.rec?.let { runCatching { it.stop() }; it.release() }
                     reevaluate()
                     return@launch
