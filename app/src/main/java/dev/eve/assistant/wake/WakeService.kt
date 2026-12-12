@@ -268,6 +268,13 @@ class WakeService : Service() {
             listenJob = null
             if (hit != null) {
                 micError = false
+                // 폰에서 영상·음악이 나오는 중이면 그 소리에 반응했을 수 있다: 내 목소리일 때만 받는다.
+                if (playbackActive() && !withContext(Dispatchers.Default) { verifyVoice(hit.clip) }) {
+                    Log.i(TAG, "wake ignored: playback sound, not owner's voice")
+                    hit.rec?.let { runCatching { it.stop() }; it.release() }
+                    reevaluate()
+                    return@launch
+                }
                 onWake(hit)
             } else {
                 // 취소가 아니라 녹음 실패(다른 앱이 마이크 사용 등): 잠시 후 재시도
@@ -366,6 +373,12 @@ class WakeService : Service() {
     private suspend fun recordUtterance(gate: VoiceGate, waitChunks: Int): ShortArray? = withContext(Dispatchers.IO) {
         val rec = runCatching { newAudioRecord().also { it.startRecording() } }.getOrNull() ?: return@withContext null
         captureUtterance(rec, gate, waitChunks)
+    }
+
+    /** 폰 스피커/이어폰으로 소리가 나오는 중인지(다른 앱 포함). */
+    private fun playbackActive(): Boolean {
+        val am = getSystemService(AudioManager::class.java) ?: return false
+        return am.isMusicActive || runCatching { am.activePlaybackConfigurations.isNotEmpty() }.getOrDefault(false)
     }
 
     private fun verifyVoice(clip: ShortArray): Boolean {

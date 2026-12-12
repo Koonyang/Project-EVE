@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -14,10 +15,15 @@ const val SAMPLE_RATE = 16000
 @SuppressLint("MissingPermission")
 fun newAudioRecord(): AudioRecord {
     val min = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-    return AudioRecord(
+    val rec = AudioRecord(
         MediaRecorder.AudioSource.VOICE_RECOGNITION, SAMPLE_RATE,
         AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, SAMPLE_RATE),
     )
+    // 폰 스피커에서 나오는 소리를 지운다(지원하는 기기만). 녹음기를 닫으면 함께 풀린다.
+    if (AcousticEchoCanceler.isAvailable()) {
+        runCatching { AcousticEchoCanceler.create(rec.audioSessionId)?.enabled = true }
+    }
+    return rec
 }
 
 /** 고정 길이 녹음 (권한 확인은 호출 측). */
