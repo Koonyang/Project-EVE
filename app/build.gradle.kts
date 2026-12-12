@@ -48,6 +48,7 @@ android {
 
     packaging {
         resources.excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/{AL2.0,LGPL2.1}")
+        jniLibs.excludes += setOf("lib/x86/**", "lib/x86_64/**")
     }
 }
 
