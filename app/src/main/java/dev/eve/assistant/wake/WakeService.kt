@@ -435,7 +435,7 @@ class WakeService : Service() {
         try {
             bubble.show("${s.assistantName} 듣는 중…")
             val verified = async(Dispatchers.Default) { verifyVoice(hit.clip) }
-            // 인식 모델은 처음 불러올 때 시간이 걸리니 녹음하는 동안 미리 올려 둔다.
+            // 인식 모델은 호출될 때만 올린다. 불러오는 데 시간이 걸리니 녹음하는 동안 미리.
             launch { OfflineAsr.warmUp(this@WakeService) }
             // 이름에 이어 바로 말한 경우: 그 녹음을 인식기에 넘긴다. 호출어가 잡히기까지 시간차 동안 말한
             // 앞부분은 hit.clip에 있으니 이어 붙인다(앞에 붙은 이름은 stripName이 뗀다).
@@ -476,6 +476,8 @@ class WakeService : Service() {
             if (c.onReply == null) c.onReply = savedReply
             c.handsFreeActive = false
             c.security = SecurityContext()
+            // 인식 모델(약 240MB)은 대화가 끝나면 내린다. 로딩 중일 수 있어 메인 스레드 밖에서.
+            scope.launch(Dispatchers.Default) { OfflineAsr.release() }
             session = null
             paused = false
             reevaluate()

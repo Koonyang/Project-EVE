@@ -18,7 +18,7 @@ import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 /**
  * 기기 내 음성 인식: SenseVoice(한국어 포함, int8). 앱이 직접 녹음한 걸 그대로 인식하므로
  * 구글 인식기처럼 넘긴 녹음을 무시하거나 마이크를 늦게 열어 첫마디를 자르는 일이 없다.
- * 모델(다운로드 약 165MB, 설치 후 약 240MB)은 설정에서 받는다.
+ * 모델(다운로드 약 165MB, 설치 후 약 240MB)은 설정에서 받는다. 메모리엔 호출된 대화 동안만 올린다.
  * 2025-09-09 판은 한국어에 중국어가 섞여 나와 2024-07-17 판을 쓴다.
  */
 object OfflineAsr {
@@ -105,7 +105,8 @@ object OfflineAsr {
 
     /** 16kHz 모노 PCM을 글자로. 못 알아들으면 null. 무거우니 메인 스레드 밖에서 돌린다. */
     suspend fun recognize(context: Context, pcm: ShortArray): String? = withContext(Dispatchers.Default) {
-        runCatching {
+        // 인식 도중 release()로 모델이 내려가지 않게 같은 잠금 안에서 돈다.
+        runCatching { synchronized(this@OfflineAsr) {
             val r = engine(context)
             val stream = r.createStream()
             try {
@@ -115,11 +116,12 @@ object OfflineAsr {
             } finally {
                 stream.release()
             }
-        }.onFailure { Log.w("OfflineAsr", "recognize failed", it) }
+        } }.onFailure { Log.w("OfflineAsr", "recognize failed", it) }
             .getOrNull()
             ?.takeIf { t -> t.any { it.isLetterOrDigit() } }
     }
 
+    /** 모델을 메모리에서 내린다. 인식·로딩 중이면 끝날 때까지 기다리니 메인 스레드에서 부르지 말 것. */
     @Synchronized
     fun release() {
         recognizer?.release()
