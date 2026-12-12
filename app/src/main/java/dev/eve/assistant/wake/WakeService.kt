@@ -65,6 +65,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -333,42 +335,26 @@ class WakeService : Service() {
         return null
     }
 
-    private fun readChunk(rec: AudioRecord, chunk: ShortArray): Boolean {
-        var n = 0
-        while (n < chunk.size) {
-            val r = rec.read(chunk, n, chunk.size - n)
-            if (r <= 0) return false
-            n += r
-        }
-        return true
-    }
-
     /**
      * 말 한마디를 받는다. [waitChunks](80ms 단위) 안에 말이 시작되지 않으면 null,
-     * 말이 끝나면(0.7초 조용) 녹음을 돌려준다. [rec]은 다 쓰면 닫는다.
+     * 말이 끝나면(1초 조용) 녹음을 돌려준다.
      */
-    private suspend fun captureUtterance(rec: AudioRecord, gate: VoiceGate, waitChunks: Int): ShortArray? {
+    private suspend fun captureUtterance(mic: LiveMic, gate: VoiceGate, waitChunks: Int): ShortArray? {
         val out = ArrayList<ShortArray>()
-        val chunk = ShortArray(WakeEngine.CHUNK)
         var total = 0
         var loudCount = 0
         var quiet = 0
-        try {
-            while (kotlin.coroutines.coroutineContext.isActive) {
-                if (!readChunk(rec, chunk)) break
-                total++
-                out += chunk.copyOf()
-                if (gate.isLoud(chunk)) { loudCount++; quiet = 0 } else quiet++
-                // 호출어 끝자락만 들린 경우는 무시: 말소리가 0.3초 이상이어야 말한 걸로 본다.
-                val speaking = loudCount >= 4
-                if (!speaking && total >= waitChunks) return null
-                // 말 사이 쉼에 끊기지 않게 1초 조용해야 끝으로 본다.
-                if (speaking && quiet >= 12) break
-                if (total >= 190) break
-            }
-        } finally {
-            runCatching { rec.stop() }
-            rec.release()
+        while (kotlin.coroutines.coroutineContext.isActive) {
+            val chunk = mic.read() ?: break
+            total++
+            out += chunk
+            if (gate.isLoud(chunk)) { loudCount++; quiet = 0 } else quiet++
+            // 호출어 끝자락만 들린 경우는 무시: 말소리가 0.3초 이상이어야 말한 걸로 본다.
+            val speaking = loudCount >= 4
+            if (!speaking && total >= waitChunks) return null
+            // 말 사이 쉼에 끊기지 않게 1초 조용해야 끝으로 본다.
+            if (speaking && quiet >= 12) break
+            if (total >= 190) break
         }
         if (loudCount < 4) return null
         val pcm = ShortArray(out.sumOf { it.size })
@@ -424,13 +410,17 @@ class WakeService : Service() {
         val speaker = Speaker(this@WakeService, s)
         val input = SpeechInput(this@WakeService)
         val bubble = WakeBubble { session?.cancel() }
+        // 호출 때 연 마이크를 대화 내내 열어 둔다. "네" 뒤에 마이크를 새로 여는 동안 한 첫마디가 잘리지 않게.
+        val mic = LiveMic(rec)
+        // 녹음을 넘겨 인식할 수 있는지 미리 알아 둔다(시스템 인식기 확인은 최대 2초라 "네" 뒤에 하면 늦다).
+        val pcmCapable = async { OfflineAsr.isInstalled(this@WakeService) || input.canRecognizeOnDevice() }
         val savedReply = c.onReply
         c.onReply = null
         c.handsFreeActive = true
         app.gate.setUiVisible(true)
         // 문자·전화 같은 확인은 목소리로 묻고 답을 듣는다.
         val confirmJob = launch {
-            c.gate.pending.collect { req -> if (req != null) confirmByVoice(req, speaker, input, bubble, hit.gate) }
+            c.gate.pending.collect { req -> if (req != null) confirmByVoice(req, speaker, input, bubble, hit.gate, mic, pcmCapable.await()) }
         }
         try {
             bubble.show("${s.assistantName} 듣는 중…")
@@ -439,14 +429,14 @@ class WakeService : Service() {
             launch { OfflineAsr.warmUp(this@WakeService) }
             // 이름에 이어 바로 말한 경우: 그 녹음을 인식기에 넘긴다. 호출어가 잡히기까지 시간차 동안 말한
             // 앞부분은 hit.clip에 있으니 이어 붙인다(앞에 붙은 이름은 stripName이 뗀다).
-            val pcm = withContext(Dispatchers.IO) { captureUtterance(rec, hit.gate, waitChunks = 10) }
+            val pcm = captureUtterance(mic, hit.gate, waitChunks = 10)
             var text = pcm?.let { recognizePcm(input, hit.clip + it) }?.let { stripName(it, s.assistantName) }
             if (text == null || text.length < 2) {
                 // 이름만 불렀거나 넘긴 녹음을 못 알아들은 경우: 대답하고 다시 듣는다.
                 val ack = if (pcm != null) "다시 말씀해 주세요." else s.wakeAck
                 if (ack.isNotBlank()) speaker.speakAndWait(ack)
                 bubble.show("${s.assistantName} 듣는 중…")
-                text = hear(input, hit.gate, waitChunks = 62, speaker)?.let { stripName(it, s.assistantName) }
+                text = hear(input, hit.gate, waitChunks = 62, speaker, mic, pcmCapable.await())?.let { stripName(it, s.assistantName) }
             }
             c.security = SecurityContext(locked = locked, voiceVerified = verified.await(), rulesEnabled = s.lockRulesEnabled)
             var first = true
@@ -464,10 +454,12 @@ class WakeService : Service() {
                 bubble.show(reply)
                 speaker.speakAndWait(reply)
                 bubble.show("더 말씀하세요…")
-                text = hear(input, hit.gate, waitChunks = 50, speaker)?.let { stripName(it, s.assistantName) }
+                text = hear(input, hit.gate, waitChunks = 50, speaker, mic, pcmCapable.await())?.let { stripName(it, s.assistantName) }
             }
         } finally {
             confirmJob.cancel()
+            pcmCapable.cancel()
+            mic.close()
             bubble.hide()
             input.stop()
             speaker.shutdown()
@@ -484,11 +476,14 @@ class WakeService : Service() {
         }
     }
 
-    private suspend fun confirmByVoice(req: ConfirmRequest, speaker: Speaker, input: SpeechInput, bubble: WakeBubble, gate: VoiceGate) {
+    private suspend fun confirmByVoice(
+        req: ConfirmRequest, speaker: Speaker, input: SpeechInput, bubble: WakeBubble, gate: VoiceGate,
+        mic: LiveMic, pcmCapable: Boolean,
+    ) {
         repeat(2) {
             bubble.show("${req.title}? (네/아니요)")
             speaker.speakAndWait("${req.title}. ${req.detail.replace('\n', ' ')}. 실행할까?")
-            val yn = hear(input, gate, waitChunks = 62, speaker)?.let(::parseYesNo)
+            val yn = hear(input, gate, waitChunks = 62, speaker, mic, pcmCapable)?.let(::parseYesNo)
             if (stillAsking(req) && yn != null) { app.controller.gate.answer(yn); return }
             if (!stillAsking(req)) return
         }
@@ -496,25 +491,26 @@ class WakeService : Service() {
     }
 
     /**
-     * 대답("네")·답변 뒤 다음 한 마디를 듣는다. 기기 내 인식기가 되면 우리 마이크를 즉시 열어 녹음하고
-     * 그 녹음을 넘긴다: 인식기가 마이크를 여는 데 걸리는 시간 동안 한 첫마디가 잘리지 않는다
-     * ("유튜브 검색해줘"가 "검색해줘"로 들리던 문제). 안 되면 인식기가 직접 듣고, 준비되면 짧게 진동한다.
+     * 대답("네")·답변 뒤 다음 한 마디를 듣는다. 녹음을 넘겨 인식할 수 있으면 열어 둔 마이크로 말이 끝나자마자
+     * 받는다(마이크를 새로 열지 않아 첫마디가 안 잘린다). 안 되면 인식기가 직접 듣고, 준비되면 짧게 진동한다.
      */
-    private suspend fun hear(input: SpeechInput, gate: VoiceGate, waitChunks: Int, speaker: Speaker): String? {
-        // 받아 둔 기기 내 인식기(SenseVoice)가 있거나 시스템 기기 내 인식기가 녹음을 받을 수 있으면
-        // 우리 마이크로 바로 녹음해서 그 녹음을 인식한다.
-        if (OfflineAsr.isInstalled(this) || input.canRecognizeOnDevice()) {
-            val rec = newAudioRecord()
-            if (rec.state == AudioRecord.STATE_INITIALIZED) {
-                val pcm = withContext(Dispatchers.IO) {
-                    runCatching { rec.startRecording() }
-                    captureUtterance(rec, gate, waitChunks)
-                } ?: return null
+    private suspend fun hear(
+        input: SpeechInput, gate: VoiceGate, waitChunks: Int, speaker: Speaker, mic: LiveMic, pcmCapable: Boolean,
+    ): String? {
+        if (pcmCapable && !mic.closed) {
+            repeat(2) { attempt ->
+                // 말하는 동안 들어온 소리(우리 목소리)는 버리고, 스피커 끝자락 80ms도 건너뛴다.
+                mic.drain()
+                mic.read() ?: return null
+                val pcm = captureUtterance(mic, gate, waitChunks) ?: return null
                 recognizePcm(input, pcm)?.let { return it }
-                // 말은 했는데 못 알아들은 경우: 바로 포기하지 말고 인식기가 직접 듣게 다시 묻는다.
-                speaker.speakAndWait("다시 말씀해 주세요.")
-            } else rec.release()
+                // 말은 했는데 못 알아들은 경우: 한 번 더 묻는다.
+                if (attempt == 0) speaker.speakAndWait("다시 말씀해 주세요.")
+            }
+            return null
         }
+        // 인식기가 직접 마이크를 열어야 하니 우리 마이크는 닫는다.
+        mic.close()
         return input.listenOnce(onReady = {
             getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE))
         })
@@ -618,5 +614,51 @@ class WakeService : Service() {
                 context.startService(Intent(context, WakeService::class.java).setAction(ACTION_RESUME))
             }.onFailure { Log.w(TAG, "resume failed", it) }
         }
+    }
+}
+
+private fun readChunk(rec: AudioRecord, chunk: ShortArray): Boolean {
+    var n = 0
+    while (n < chunk.size) {
+        val r = rec.read(chunk, n, chunk.size - n)
+        if (r <= 0) return false
+        n += r
+    }
+    return true
+}
+
+/**
+ * 대화 동안 열어 두는 마이크. 별도 스레드가 80ms씩 계속 읽어 쌓아 두고(최근 약 20초) [read]로 꺼내 쓴다.
+ * [close]하면 읽기를 멈추고 녹음기를 닫는다.
+ */
+private class LiveMic(private val rec: AudioRecord) {
+    private val ch = Channel<ShortArray>(256, BufferOverflow.DROP_OLDEST)
+    @Volatile var closed = false
+        private set
+
+    init {
+        Thread({
+            try {
+                val c = ShortArray(WakeEngine.CHUNK)
+                while (!closed && readChunk(rec, c)) ch.trySend(c.copyOf())
+            } finally {
+                ch.close()
+                runCatching { rec.stop() }
+                rec.release()
+            }
+        }, "eve-live-mic").apply { isDaemon = true }.start()
+    }
+
+    /** 다음 80ms. 마이크가 닫혔으면 null. */
+    suspend fun read(): ShortArray? = ch.receiveCatching().getOrNull()
+
+    /** 쌓여 있던 소리를 버린다. */
+    fun drain() { while (ch.tryReceive().isSuccess) Unit }
+
+    fun close() {
+        if (closed) return
+        closed = true
+        // 읽기 대기에서 빠져나오게 멈춘다. 해제는 읽는 스레드가 한다.
+        runCatching { rec.stop() }
     }
 }
