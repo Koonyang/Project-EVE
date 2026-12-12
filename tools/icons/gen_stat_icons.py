@@ -103,14 +103,11 @@ EARS = ear_path(EAR_L) + ear_path(EAR_R)
 EYES_OPEN = rrect(9.2, 8.1, 1.4, 4.4, 0.7) + rrect(13, 8.1, 1.4, 4.4, 0.7)
 RING = "M4.8,21.2A6.2,1.5 0 1,1 17.2,21.2A6.2,1.5 0 1,1 4.8,21.2Z"
 
-# 자는 빌레: 부상 장치는 꺼져 납작한 받침만 남고, 몸과 위성은 바닥에 내려앉고, 귀는 아래로 눕는다.
+# 자는 빌레: 부상 장치는 꺼져 납작한 받침만 남고, 몸과 위성은 바닥에 내려앉는다.
 SLEEP_DY = 3.4
 SLEEP_BODY = shifted(BODY, SLEEP_DY)
-# 귀는 몸 둘레를 따라 바깥 아래로 미끄러뜨려 눕힌다(몸 중심 기준 회전이라 모니터 구멍을 덮지 않는다).
-# 오른쪽 귀는 왼쪽 귀를 좌우 대칭해 같은 각도로 눕힌다.
-EAR_R_MIRROR = [(22 - x, y) for x, y in reversed(EAR_L)]
-SLEEP_EARS = (ear_path(EAR_L, -28, (11, 11), SLEEP_DY)
-              + ear_path(EAR_R_MIRROR, 28, (11, 11), SLEEP_DY))
+# 귀는 세운 그대로 몸과 함께 내려앉는다.
+SLEEP_EARS = ear_path(EAR_L, 0, (11, 11), SLEEP_DY) + ear_path(EAR_R, 0, (11, 11), SLEEP_DY)
 EYES_CLOSED = shifted("M8.9,10.7Q9.8,11.6 10.7,10.7M12.7,10.1Q13.6,11 14.5,10.1", SLEEP_DY)
 PAD_OFF = rrect(4.6, 21.9, 12.8, 1.5, 0.75, tilt=False)
 ZZ = "M16.8,1.2L20.4,1.2L16.8,5L20.4,5"
