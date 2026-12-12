@@ -11,7 +11,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,7 +36,7 @@ fun ConfirmCard(gate: ConfirmGate, modifier: Modifier = Modifier) {
             Text(r.title, style = MaterialTheme.typography.titleSmall)
             Text(r.detail, color = EveColors.SubText, style = MaterialTheme.typography.bodyMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End)) {
-                TextButton(onClick = { gate.answer(false) }) { Text("취소", color = EveColors.SubText) }
+                EveOutlineButton(onClick = { gate.answer(false) }, shape = RoundedCornerShape(14.dp)) { Text("취소") }
                 EveButton(
                     onClick = { gate.answer(true) },
                     shape = RoundedCornerShape(14.dp),

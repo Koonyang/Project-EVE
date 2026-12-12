@@ -67,8 +67,8 @@ fun ChatScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (messages.isEmpty() && !busy) {
                 Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("무엇을 도와줄까요?", style = MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.size(8.dp))
+                    Text("무엇을 도와줄까요?", style = MaterialTheme.typography.displaySmall)
+                    Spacer(Modifier.size(12.dp))
                     Text(
                         "\"내일 7시 알람\", \"유튜브에서 밤수록 검색해 줘\"",
                         color = EveColors.SubText,
@@ -104,11 +104,12 @@ private fun Message(m: UiMessage) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
             Text(
                 m.text,
+                color = EveColors.OnUserBubble,
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier
                     .widthIn(max = 300.dp)
-                    .background(EveColors.UserBubble, RoundedCornerShape(20.dp))
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .background(EveColors.UserBubble, RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp))
+                    .padding(horizontal = 18.dp, vertical = 11.dp),
             )
         }
     } else {
@@ -131,7 +132,7 @@ private fun Thinking() {
                 infiniteRepeatable(tween(600, delayMillis = i * 150), RepeatMode.Reverse),
                 label = "dot$i",
             )
-            Box(Modifier.size(8.dp).alpha(a).background(EveColors.SubText, CircleShape))
+            Box(Modifier.size(7.dp).alpha(a).background(EveColors.Text, CircleShape))
         }
     }
 }
@@ -147,8 +148,9 @@ private fun Composer(
 ) {
     Surface(
         Modifier.fillMaxWidth().padding(top = 8.dp),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(26.dp),
         color = EveColors.Card,
+        border = BorderStroke(1.dp, if (listening) EveColors.Text.copy(alpha = 0.6f) else EveColors.Line),
     ) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)) {
             Box(Modifier.fillMaxWidth().heightIn(min = 24.dp)) {
@@ -184,7 +186,7 @@ private fun Composer(
                     colors = IconButtonDefaults.iconButtonColors(
                         containerColor = EveColors.Accent,
                         contentColor = EveColors.Bg,
-                        disabledContainerColor = EveColors.UserBubble,
+                        disabledContainerColor = EveColors.Muted,
                         disabledContentColor = EveColors.SubText,
                     ),
                 ) { Icon(EveIcons.ArrowUp, contentDescription = "보내기", modifier = Modifier.size(20.dp)) }

@@ -4,7 +4,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.Typography
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.Button
@@ -23,30 +22,35 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * 흑 6 : 백 3 : 회 1. 바탕·버튼은 검정 계열 그라데이션, 글자는 흰색, 선·보조 글자는 회색.
- * 하늘색(Accent)은 보내기·듣는 중처럼 극소수 포인트에만.
+ * 흑 6 : 백 3 : 회 1. 바탕은 순흑, 그 위에 그래파이트 면을 한 겹.
+ * 흰색은 '사용자의 말'과 '누르는 것'에만: 내 말풍선, 주 버튼, 보내기. 그래서 화면에서 흰 덩어리가 곧 행동이다.
+ * 회색은 선과 보조 글자뿐. 유채색 포인트는 쓰지 않는다(오류 빨강만 예외).
  */
 object EveColors {
-    val Bg = Color(0xFF0E0E10)
-    val BgTop = Color(0xFF1B1B1E)
-    val Line = Color(0xFF34343A)
-    val Card = Color(0xFF1C1C20)
-    val UserBubble = Color(0xFF26262B)
+    val Bg = Color(0xFF000000)
+    val BgTop = Color(0xFF161616)
+    val Line = Color(0xFF2A2A2A)
+    val Card = Color(0xFF121212)
+    /** 사용자 말풍선: 흰 면 + 검은 글자. */
+    val UserBubble = Color(0xFFF5F5F2)
+    val OnUserBubble = Color(0xFF000000)
     val AccentSoft = Card
-    val Accent = Color(0xFFA1D1FC)
-    val Text = Color(0xFFF3F3F3)
-    val SubText = Color(0xFF9A9AA0)
-    val Error = Color(0xFFE5675A)
-    val ButtonTop = Color(0xFF3A3A40)
-    val ButtonBottom = Color(0xFF151518)
+    /** 유일한 포인트 = 흰색. 보내기·듣는 중. */
+    val Accent = Color(0xFFFFFFFF)
+    val Text = Color(0xFFF5F5F2)
+    val SubText = Color(0xFF8A8A8A)
+    val Error = Color(0xFFE0675A)
+    val Muted = Color(0xFF1E1E1E)
 }
 
-/** 화면 바탕: 위는 은은한 차콜, 아래로 갈수록 거의 검정. */
-val EveBgBrush = Brush.verticalGradient(listOf(EveColors.BgTop, EveColors.Bg, EveColors.Bg))
+/** 화면 바탕: 순흑 위로 위쪽에서만 아주 옅은 빛이 떨어진다. */
+val EveBgBrush = Brush.verticalGradient(
+    0f to EveColors.BgTop,
+    0.35f to Color(0xFF050505),
+    1f to EveColors.Bg,
+)
 
-private val buttonBrush = Brush.verticalGradient(listOf(EveColors.ButtonTop, EveColors.ButtonBottom))
-
-/** 기본 버튼: 검정 계열 그라데이션 + 얇은 회색 테두리 + 흰 글자. */
+/** 주 버튼: 흰 면 + 검은 글자. 화면의 흰 30%를 담당. */
 @Composable
 fun EveButton(
     onClick: () -> Unit,
@@ -57,11 +61,34 @@ fun EveButton(
 ) {
     Button(
         onClick = onClick,
+        modifier = modifier.alpha(if (enabled) 1f else 0.4f),
+        enabled = enabled,
+        shape = shape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = EveColors.Text,
+            contentColor = EveColors.Bg,
+            disabledContainerColor = EveColors.Text,
+            disabledContentColor = EveColors.Bg,
+        ),
+        content = content,
+    )
+}
+
+/** 보조 버튼: 검은 면 + 얇은 흰 테두리. */
+@Composable
+fun EveOutlineButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape = ButtonDefaults.shape,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Button(
+        onClick = onClick,
         modifier = modifier
-            .alpha(if (enabled) 1f else 0.45f)
+            .alpha(if (enabled) 1f else 0.4f)
             .clip(shape)
-            .background(buttonBrush, shape)
-            .border(1.dp, EveColors.Line, shape),
+            .border(1.dp, EveColors.Text.copy(alpha = 0.55f), shape),
         enabled = enabled,
         shape = shape,
         colors = ButtonDefaults.buttonColors(
@@ -80,30 +107,33 @@ private val scheme = darkColorScheme(
     primaryContainer = EveColors.Card,
     onPrimaryContainer = EveColors.Text,
     secondary = EveColors.SubText,
-    secondaryContainer = EveColors.UserBubble,
+    secondaryContainer = EveColors.Muted,
     onSecondaryContainer = EveColors.Text,
     background = EveColors.Bg,
     onBackground = EveColors.Text,
     surface = EveColors.Bg,
     onSurface = EveColors.Text,
-    surfaceVariant = EveColors.UserBubble,
+    surfaceVariant = EveColors.Muted,
     onSurfaceVariant = EveColors.SubText,
     surfaceContainer = EveColors.Card,
     surfaceContainerLow = EveColors.Bg,
     surfaceContainerHigh = EveColors.Card,
-    surfaceContainerHighest = EveColors.UserBubble,
+    surfaceContainerHighest = EveColors.Muted,
     outline = EveColors.Line,
     outlineVariant = EveColors.Line,
     error = EveColors.Error,
     errorContainer = EveColors.Card,
 )
 
+/** 큰 글자는 가늘고 촘촘하게, 작은 글자는 단단하게: 대비로 고급감을 낸다. */
 private val type = Typography(
-    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
-    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 22.sp),
-    titleLarge = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
-    titleMedium = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+    displaySmall = TextStyle(fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.Light, letterSpacing = (-0.8).sp),
+    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 25.sp, letterSpacing = (-0.1).sp),
+    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 21.sp),
+    titleLarge = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.4).sp),
+    titleMedium = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
     titleSmall = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+    labelLarge = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp),
 )
 
 /** 다크 전용 고정 색. */
