@@ -20,6 +20,8 @@ fun decide(action: Action, ctx: SecurityContext, isFavorite: Boolean): Decision 
     val contactAction = action is Action.SendSms || action is Action.Call
 
     if (!ctx.locked) return if (contactAction) Decision.CONFIRM else Decision.ALLOW
+    // 기억은 본인 목소리일 때만 바꾼다(남이 잠금화면에서 엉뚱한 걸 심지 못하게).
+    if (action is Action.Remember || action is Action.Forget) return if (ctx.voiceVerified) Decision.ALLOW else Decision.REQUIRE_UNLOCK
     if (harmless) return Decision.ALLOW
     if (!ctx.rulesEnabled || !ctx.voiceVerified) return Decision.REQUIRE_UNLOCK
     if (action is Action.FindContact) return Decision.ALLOW

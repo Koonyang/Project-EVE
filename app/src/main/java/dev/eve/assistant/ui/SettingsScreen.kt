@@ -16,6 +16,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -281,5 +282,25 @@ private fun HoursRule(title: String, desc: String, hours: Int, default: Int, onC
     RuleSwitch(if (hours > 0) "$title: ${hours}시간" else title, desc, hours > 0) { onChange(if (it) default else 0) }
     if (hours > 0) {
         Slider(hours.toFloat(), { onChange(it.toInt().coerceIn(1, 12)) }, valueRange = 1f..12f, steps = 10)
+    }
+}
+
+/** 빌레의 장기 기억 목록. 대화 중 "기억해 / 잊어"로도 바뀐다. */
+@Composable
+fun MemorySettings(memory: dev.eve.assistant.data.MemoryStore, modifier: Modifier = Modifier) {
+    val items by memory.items.collectAsState()
+    SectionColumn(modifier) {
+        Text("대화하다 알게 된 내용을 빌레가 기억해요. \"내 이름은 ○○야, 기억해\"처럼 직접 알려줘도 되고, \"그거 잊어\"라고 하면 지워요. 기기 안에만 저장되고, 대화할 때 AI 서버로 함께 보내져요.",
+            style = MaterialTheme.typography.bodySmall)
+        if (items.isEmpty()) Text("아직 기억하는 게 없어요.")
+        items.forEachIndexed { i, fact ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(fact, Modifier.weight(1f))
+                androidx.compose.material3.TextButton(onClick = { memory.removeAt(i) }) { Text("지우기") }
+            }
+        }
+        if (items.isNotEmpty()) {
+            OutlinedButton(onClick = { memory.clear() }, modifier = Modifier.fillMaxWidth()) { Text("모두 지우기") }
+        }
     }
 }

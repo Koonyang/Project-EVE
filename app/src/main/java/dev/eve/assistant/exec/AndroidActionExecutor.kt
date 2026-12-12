@@ -66,6 +66,8 @@ class AndroidActionExecutor(
     private val screenClient: () -> ChatClient? = { null },
     /** 빌레 앱 화면을 뒤로 보내 원래 앱이 보이게 한다(앱 안 대화에서 '지금 화면' 조작할 때). */
     private val onNeedBackground: () -> Unit = {},
+    /** 사용자 장기 기억 저장소. */
+    private val memory: dev.eve.assistant.data.MemoryStore? = null,
 ) : ActionExecutor {
 
     @Volatile private var screenJob: Job? = null
@@ -166,6 +168,12 @@ class AndroidActionExecutor(
         is Action.RunRoutine -> runRoutine(action.name)
 
         is Action.OperateScreen -> operateScreen(action)
+
+        is Action.Remember -> memory?.let { it.add(action.fact); "기억함: ${action.fact}" } ?: "기억 저장소 없음"
+
+        is Action.Forget -> memory?.remove(action.fact)?.let { gone ->
+            if (gone.isEmpty()) "'${action.fact}'에 해당하는 기억이 없음" else "지움: ${gone.joinToString(" / ")}"
+        } ?: "기억 저장소 없음"
         }
     }
 

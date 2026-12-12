@@ -39,6 +39,7 @@ class ChatController(
     val gate: ConfirmGate,
     private val routines: RoutineRepository,
     private val scope: CoroutineScope,
+    val memory: dev.eve.assistant.data.MemoryStore = dev.eve.assistant.data.MemoryStore(context),
 ) {
     private val appContext = context.applicationContext
     private val _messages = MutableStateFlow<List<UiMessage>>(emptyList())
@@ -76,6 +77,7 @@ class ChatController(
         routines = { routines.routines.value },
         onRoutineResult = { routineSpeaker.speak(it) },
         onNeedBackground = { _background.tryEmit(Unit) },
+        memory = memory,
         screenClient = {
             if (settings.isConfigured) OpenAiChatClient(settings.baseUrl, settings.apiKey, settings.model) else null
         },
@@ -107,7 +109,8 @@ class ChatController(
                 val agent = Agent(OpenAiChatClient(settings.baseUrl, settings.apiKey, settings.model), executor,
                     name = settings.assistantName, routines = routineSummary(routines.routines.value),
                     screenAgent = settings.screenAgentEnabled &&
-                        dev.eve.assistant.access.EveAccessibilityService.isEnabled(appContext))
+                        dev.eve.assistant.access.EveAccessibilityService.isEnabled(appContext),
+                    memories = if (canSeeMemories()) memory.items.value else emptyList())
                 val out = agent.run(history, t).ifBlank { "완료했어요." }
                 add(out)
                 onReply?.invoke(out)
@@ -160,6 +163,13 @@ class ChatController(
         gate.answer(false)
         history.clear()
         _messages.value = emptyList()
+    }
+
+    /** 잠금 상태에서 본인 목소리가 아니면 개인 기억을 AI에 넘기지 않는다. */
+    private fun canSeeMemories(): Boolean {
+        val locked = appContext.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked ?: true
+        val s = effectiveSecurity(security, locked, handsFreeActive)
+        return !s.locked || s.voiceVerified
     }
 
     private fun rollback(size: Int) {

@@ -24,6 +24,8 @@ sealed interface Action {
     data class OpenUrl(val url: String) : Action
     data class RunRoutine(val name: String) : Action
     data class OperateScreen(val goal: String, val app: String?) : Action
+    data class Remember(val fact: String) : Action
+    data class Forget(val fact: String) : Action
 }
 
 object ToolCatalog {
@@ -79,6 +81,12 @@ object ToolCatalog {
             "goal" to ("string" to "화면에서 할 일"),
             "app" to ("string" to "시작할 앱 이름(없으면 지금 화면에서 시작)"),
         )),
+        tool("remember", "사용자에 대해 오래 기억할 정보를 저장한다(이름, 관계, 취향, 습관 등)", listOf("fact"), mapOf(
+            "fact" to ("string" to "기억할 내용 한 문장. 예: 사용자 이름은 수현, 엄마는 연락처에 '어머니'로 저장됨"),
+        )),
+        tool("forget", "저장된 기억을 지운다", listOf("fact"), mapOf(
+            "fact" to ("string" to "지울 기억에 들어 있는 낱말이나 문장"),
+        )),
         tool("run_routine", "등록된 루틴을 실행한다. 시스템 프롬프트의 루틴 목록에 있는 이름만", listOf("name"), mapOf(
             "name" to ("string" to "루틴 이름"),
         )),
@@ -115,6 +123,8 @@ object ToolParser {
             })
             "run_routine" -> Action.RunRoutine(o.str("name"))
             "operate_screen" -> Action.OperateScreen(o.str("goal"), o.optStr("app"))
+            "remember" -> Action.Remember(o.str("fact"))
+            "forget" -> Action.Forget(o.str("fact"))
             else -> throw IllegalArgumentException("알 수 없는 도구: $name")
         }
     }

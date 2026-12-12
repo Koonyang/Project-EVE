@@ -32,6 +32,7 @@ private val MENU = listOf(
     MenuItem("보안", "목소리 등록·인증, 말투 암호, 잠금 규칙"),
     MenuItem("시작", "처음 쓰는 방법과 권한"),
     MenuItem("업데이트", "새 버전 확인"),
+    MenuItem("기억", "빌레가 기억하는 나에 대한 것 보기·지우기"),
 )
 
 /** 상단 ← 제목 줄. */
@@ -78,6 +79,7 @@ fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit
             2 -> WakeSettings(app.settings, onSaved = toMenu, modifier = content)
             3 -> SecuritySettings(app.settings, onSaved = toMenu, modifier = content)
             SETTINGS_ONBOARDING -> OnboardingScreen(content)
+            6 -> MemorySettings(app.controller.memory, content)
             else -> UpdateScreen(app, content)
         }
     }
