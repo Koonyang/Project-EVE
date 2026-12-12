@@ -33,8 +33,6 @@ import kotlinx.coroutines.launch
 private val ButtonShape = RoundedCornerShape(14.dp)
 
 @Composable
-
-@Composable
 fun UpdateScreen(app: EveApp, modifier: Modifier = Modifier) {
     val state by app.updater.state.collectAsState()
     var token by remember { mutableStateOf("") }
