@@ -55,34 +55,47 @@
   <linearGradient id="rimV" x1="0" y1="0" x2="0" y2="1"><stop offset=".45" stop-color="#7FD4FF" stop-opacity="0"/><stop offset="1" stop-color="#A8E4FF" stop-opacity=".95"/></linearGradient>
   <radialGradient id="pad" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#2A3442"/><stop offset="1" stop-color="#07090D"/></radialGradient>
 
+  <linearGradient id="capTint" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DCE3EA"/><stop offset="1" stop-color="#EEF1F4" stop-opacity=".2"/></linearGradient>
+  <linearGradient id="earG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".6" stop-color="#E2E0DA"/><stop offset="1" stop-color="#A9A59C"/></linearGradient>
+  <symbol id="ear" viewBox="-20 -40 40 50" x="-20" y="-40" width="40" height="50" overflow="visible">
+    <path d="M-11 6Q-13-22 0-30Q13-22 11 6Z" fill="url(#earG)"/>
+    <path d="M-11 6Q-13-22 0-30Q13-22 11 6" fill="none" stroke="#9FA6AC" stroke-width=".8"/>
+    <path d="M-4-6Q-4-20 0-24Q4-20 4-6Z" fill="#0E1016"/>
+    <path d="M-1.6-8Q-1.6-18 0-20Q1.6-18 1.6-8Z" fill="#7FD4FF" filter="url(#glow)"/>
+    <path d="M-10-2h20" stroke="url(#gold)" stroke-width="2.4"/>
+  </symbol>
   <!-- 흰 구체 (반지름 70, 원점 중심) -->
   <symbol id="whiteOrb" viewBox="-110 -110 220 220" overflow="visible">
+    <clipPath id="orbClip"><circle r="70"/></clipPath>
+    <g transform="rotate(-10)">
+      <g transform="rotate(-46) translate(0 -60)"><use href="#ear"/></g>
+      <g transform="rotate(46) translate(0 -60)"><use href="#ear"/></g>
+    </g>
     <circle r="70" fill="url(#porc)"/>
     <circle r="70" fill="url(#underLight)"/>
     <circle r="69" fill="none" stroke="url(#rimV)" stroke-width="3"/>
-    <g transform="rotate(-10)">
-    <!-- 패널 이음새 -->
-    <path d="M-58-38Q0-62 58-38" fill="none" stroke="#A8A49B" stroke-width="1.3"/>
-    <path d="M-58-36.6Q0-60.6 58-36.6" fill="none" stroke="#fff" stroke-width=".9" opacity=".9"/>
-    <path d="M-66 24Q-52 50-22 63" fill="none" stroke="#9FA9B0" stroke-width="1.2"/>
-    <path d="M66 24Q52 50 22 63" fill="none" stroke="#9FA9B0" stroke-width="1.2"/>
-    <circle cx="-46" cy="-40" r="1.6" fill="#B5B1A8"/><circle cx="46" cy="-40" r="1.6" fill="#B5B1A8"/>
+    <g transform="rotate(-10)" clip-path="url(#orbClip)">
+    <!-- 정수리 캡: 진주빛 톤 차이 + 금 상감선 한 줄 -->
+    <path d="M-80-80H80V-44Q0-70-80-44Z" fill="url(#capTint)"/>
+    <path d="M-72-41Q0-67 72-41" fill="none" stroke="#7A5619" stroke-width="2.6"/>
+    <path d="M-72-41Q0-67 72-41" fill="none" stroke="url(#gold)" stroke-width="1.8"/>
+    <path d="M-60-45Q0-66 60-45" fill="none" stroke="#FFF4CF" stroke-width=".6" opacity=".8"/>
     </g>
-    <g transform="translate(14 -9) rotate(-9) scale(.88 .94)">
+    <g transform="translate(7 -6) rotate(-9) scale(.88 .94)">
     <!-- 모니터 -->
-    <rect x="-44" y="-24" width="88" height="42" rx="19" fill="#B8B4AB"/>
-    <rect x="-42.5" y="-22.5" width="85" height="39" rx="17.5" fill="url(#visor)"/>
-    <path d="M-32 13.6h64" stroke="#fff" stroke-width=".8" opacity=".16"/>
-    <path d="M-34-17q20-4 40-2" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".12" fill="none"/>
+    <rect x="-60" y="-32" width="120" height="62" rx="28" fill="#B8B4AB"/>
+    <rect x="-58" y="-30" width="116" height="58" rx="26" fill="url(#visor)"/>
+    <path d="M-44 25h88" stroke="#fff" stroke-width=".8" opacity=".16"/>
+    <path d="M-48-23q28-6 56-3" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".12" fill="none"/>
     <g transform="translate(4 -2)">
     <!-- 눈 -->
     <g filter="url(#glow)" fill="#7FD4FF">
-      <rect x="-19" y="-13" width="10" height="19" rx="5"/>
-      <rect x="9" y="-13" width="10" height="19" rx="5"/>
+      <rect x="-24" y="-17" width="14" height="28" rx="7"/>
+      <rect x="10" y="-17" width="14" height="28" rx="7"/>
     </g>
-    <rect x="-17.4" y="-11" width="7" height="15" rx="3.5" fill="#CFF2FF"/>
-    <rect x="10.6" y="-11" width="7" height="15" rx="3.5" fill="#CFF2FF"/>
-    <circle cx="-15.6" cy="-7.6" r="1.7" fill="#fff"/><circle cx="12.4" cy="-7.6" r="1.7" fill="#fff"/>
+    <rect x="-22" y="-14" width="10" height="22" rx="5" fill="#CFF2FF"/>
+    <rect x="12" y="-14" width="10" height="22" rx="5" fill="#CFF2FF"/>
+    <circle cx="-19.4" cy="-9" r="2.4" fill="#fff"/><circle cx="14.6" cy="-9" r="2.4" fill="#fff"/>
     </g>
     </g>
     <!-- 반사광 -->
