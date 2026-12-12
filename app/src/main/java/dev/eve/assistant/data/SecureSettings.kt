@@ -83,11 +83,6 @@ class SecureSettings(context: Context) {
         get() = prefs.getFloat("wake_threshold_v1", 0.70f)
         set(v) = prefs.edit().putFloat("wake_threshold_v1", v).apply()
 
-    /** 이름으로 불렸을 때 짧게 대답하는 말. 비우면 진동만. */
-    var wakeAck: String
-        get() = prefs.getString("wake_ack", null) ?: "네"
-        set(v) = prefs.edit().putString("wake_ack", v.trim()).apply()
-
     var speakerThreshold: Float
         get() = prefs.getFloat("speaker_threshold", 0.45f)
         set(v) = prefs.edit().putFloat("speaker_threshold", v).apply()

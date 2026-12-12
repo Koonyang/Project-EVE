@@ -173,7 +173,6 @@ fun WakeSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modifi
     var name by remember { mutableStateOf(settings.assistantName) }
     var home by remember { mutableStateOf(settings.homeSsid) }
     var wakeTh by remember { mutableStateOf(settings.wakeThreshold) }
-    var wakeAck by remember { mutableStateOf(settings.wakeAck) }
     var wake by remember { mutableStateOf(settings.wakeEnabled) }
     var rules by remember { mutableStateOf(settings.listenRules) }
     var homeMsg by remember { mutableStateOf<String?>(null) }
@@ -195,8 +194,6 @@ fun WakeSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modifi
             else { home = ssid; homeMsg = null }
         }, modifier = Modifier.fillMaxWidth()) { Text("지금 연결된 와이파이를 집으로 등록") }
         homeMsg?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        OutlinedTextField(wakeAck, { wakeAck = it }, Modifier.fillMaxWidth(),
-            label = { Text("불렀을 때 대답 (비우면 진동만)") }, singleLine = true)
         Text("호출 감도 (낮을수록 잘 반응, 오작동 증가): ${"%.2f".format(wakeTh)}")
         Text("숨소리·잡음은 따로 걸러요. 잘 안 들으면 낮추고, 다른 말에 반응하면 높이세요.",
             style = MaterialTheme.typography.bodySmall)
@@ -205,7 +202,6 @@ fun WakeSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modifi
             settings.assistantName = name
             settings.homeSsid = home
             settings.wakeThreshold = wakeTh
-            settings.wakeAck = wakeAck
             settings.listenRules = rules
             settings.wakeEnabled = wake
             if (wake) WakeService.start(ctx) else WakeService.stop(ctx)
