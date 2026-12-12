@@ -18,6 +18,7 @@ import eve.core.ActionGuard
 import eve.core.SecurityContext
 import eve.core.Unlocker
 import eve.core.matchApp
+import eve.core.appNotFound
 import eve.core.searchUrl
 import eve.core.NEED_UNLOCK
 import eve.core.routine.Routine
@@ -144,8 +145,9 @@ class AndroidActionExecutor(
         }
 
         is Action.OpenApp -> {
-            val app = matchApp(action.name, launcherApps())
-            if (app == null) "설치된 앱 중 '${action.name}'을 찾지 못함"
+            val apps = launcherApps()
+            val app = matchApp(action.name, apps)
+            if (app == null) appNotFound(action.name, apps)
             else {
                 val i = context.packageManager.getLaunchIntentForPackage(app.packageName)
                 if (i == null) "앱을 실행할 수 없음: ${app.label}"
@@ -205,7 +207,10 @@ class AndroidActionExecutor(
         val client = screenClient() ?: return "설정에서 AI 서버를 먼저 입력해 주세요"
         val locked = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked ?: true
         if (locked && unlockerProvider()?.unlock() != true) return NEED_UNLOCK
-        val pkg = a.app?.let { name -> matchApp(name, launcherApps())?.packageName ?: return "앱이 설치되어 있지 않아요" }
+        val pkg = a.app?.let { name ->
+            val apps = launcherApps()
+            matchApp(name, apps)?.packageName ?: return appNotFound(name, apps)
+        }
         stopRequested = false
         screenStartedAt = System.currentTimeMillis()
         withContext(Dispatchers.Main) {
