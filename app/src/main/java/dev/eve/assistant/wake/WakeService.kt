@@ -244,13 +244,16 @@ class WakeService : Service() {
 
     private fun createChannels() {
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH_STATUS, "이름 호출 대기", NotificationManager.IMPORTANCE_LOW))
+        // 예전 LOW 채널은 지운다(중요도 변경은 기존 채널에 반영되지 않으므로 새 ID 사용).
+        runCatching { nm.deleteNotificationChannel("wake_status") }
+        // MIN: 포그라운드 서비스는 유지하되 상태바 아이콘을 숨긴다.
+        nm.createNotificationChannel(NotificationChannel(CH_STATUS, "이름 호출 대기", NotificationManager.IMPORTANCE_MIN))
         nm.createNotificationChannel(NotificationChannel(CH_ALERT, "호출됨", NotificationManager.IMPORTANCE_HIGH))
     }
 
     companion object {
         private const val TAG = "WakeService"
-        private const val CH_STATUS = "wake_status"
+        private const val CH_STATUS = "wake_status_min"
         private const val CH_ALERT = "wake_alert"
         private const val NOTIF_ID = 10
         const val ALERT_ID = 11

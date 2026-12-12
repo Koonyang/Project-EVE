@@ -58,6 +58,10 @@ fun OnboardingScreen(modifier: Modifier = Modifier) {
             Text("배터리 최적화 제외")
         }
 
+        Text("삼성 절전/진단에 안 막히게 (갤럭시)", style = MaterialTheme.typography.titleMedium)
+        Text("One UI는 위 '최적화 제외'만으로는 '디바이스 케어'가 대기를 재울 수 있어요. 아래 두 가지를 해두면 안 꺼져요.\n\n• 배터리 '제한 없음': 앱 정보 → 배터리 → '제한 없음' 선택\n• 자동 차단(Auto Blocker) 예외: 설정 → 보안 및 개인정보 보호 → 자동 차단에서, 켜져 있으면 끄거나 빌레를 예외 앱으로 추가")
+        Button({ openAppInfo(ctx) }, Modifier.fillMaxWidth()) { Text("앱 정보 → 배터리 '제한 없음' 하러 가기") }
+
         Text("루틴용 접근성 켜기", style = MaterialTheme.typography.titleMedium)
         Text("'인강 틀어줘'처럼 앱 안 화면까지 데려다주는 루틴에 필요해요. 접근성 → 설치된 앱 → 빌레를 켜 주세요. 회색으로 막혀 있으면 1번 '제한된 설정 허용'을 먼저 하세요.")
         Button({ ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }, Modifier.fillMaxWidth()) {
