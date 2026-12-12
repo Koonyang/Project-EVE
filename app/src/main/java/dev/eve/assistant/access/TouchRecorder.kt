@@ -13,13 +13,15 @@ import android.view.WindowManager
 
 /**
  * 녹화 중 화면 전체를 덮는 투명 막. 앱이 클릭 신호를 안 보내도 손가락 위치를 직접 받는다.
- * 손을 떼면 [onTap](짧은 탭일 때만)을 부른 뒤, 막을 잠깐 통과 상태로 바꾸고 같은 동작을 실제 터치로 앱에 넘긴다.
+ * 손을 떼면 [onTap](짧은 탭) 또는 [onSwipe](쓸어 넘기기)를 부른 뒤, 막을 잠깐 통과 상태로 바꾸고 같은 동작을 실제 터치로 앱에 넘긴다.
  * 손을 뗀 뒤에 넘기므로 스크롤은 한 번에 끊어서 움직인다.
  */
 class TouchRecorder(
     private val service: AccessibilityService,
     /** 화면 좌표. 녹화하지 않을 곳(키보드 등)이면 호출 쪽에서 무시. */
     private val onTap: (x: Int, y: Int) -> Unit,
+    /** 쓸어 넘기기(스크롤). 시작·끝 화면 좌표와 걸린 시간. */
+    private val onSwipe: (x1: Int, y1: Int, x2: Int, y2: Int, ms: Long) -> Unit,
 ) {
     private companion object {
         const val PASS_DELAY_MS = 60L
@@ -65,8 +67,10 @@ class TouchRecorder(
                     val p = path ?: return true
                     path = null
                     val ms = (e.eventTime - downAt).coerceIn(1L, MAX_STROKE_MS)
-                    if (moved) p.lineTo(e.rawX, e.rawY)
-                    else if (ms < LONG_PRESS_MS) onTap(startX.toInt(), startY.toInt())
+                    if (moved) {
+                        p.lineTo(e.rawX, e.rawY)
+                        onSwipe(startX.toInt(), startY.toInt(), e.rawX.toInt(), e.rawY.toInt(), ms)
+                    } else if (ms < LONG_PRESS_MS) onTap(startX.toInt(), startY.toInt())
                     passThrough(p, if (moved) ms else ms.coerceAtMost(LONG_PRESS_MS + 300))
                 }
                 MotionEvent.ACTION_CANCEL -> path = null

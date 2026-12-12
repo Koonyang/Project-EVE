@@ -31,6 +31,7 @@ import eve.core.routine.RoutineStep
 import eve.core.routine.UiNode
 import eve.core.routine.clickTarget
 import eve.core.routine.stepAt
+import eve.core.routine.swipeStep
 
 /** 루틴 녹화·재생, AI 화면 조작용. 녹화는 이벤트가 아니라 투명 막(TouchRecorder)으로 받는다. */
 class EveAccessibilityService : AccessibilityService() {
@@ -75,13 +76,24 @@ class EveAccessibilityService : AccessibilityService() {
      * 녹화: 투명 막이 받은 손가락 위치로 단계를 만든다(클릭 신호를 안 보내는 앱도 잡힘).
      * 터치를 앱에 넘기기 전에 불리므로 누르기 직전 화면 기준이다. 키보드 위 터치는 녹화하지 않는다.
      */
-    private fun recordTap(x: Int, y: Int) {
-        if (recordPkg == null) return
+    private fun onKeyboard(x: Int, y: Int): Boolean {
         val r = Rect()
-        val onKeyboard = windows.any { w ->
+        return windows.any { w ->
             w.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD && r.also { w.getBoundsInScreen(it) }.contains(x, y)
         }
-        if (onKeyboard) return
+    }
+
+    /** 녹화: 스크롤도 단계로 남긴다(스크롤해야 보이는 버튼이 재생 때 화면 밖에 있지 않도록). 키보드 위 쓸기는 제외. */
+    private fun recordSwipe(x1: Int, y1: Int, x2: Int, y2: Int, ms: Long) {
+        if (recordPkg == null || onKeyboard(x1, y1)) return
+        val (w, h) = screenSize()
+        steps += swipeStep(x1, y1, x2, y2, ms, w, h)
+        overlay?.setCount(steps.size)
+    }
+
+    private fun recordTap(x: Int, y: Int) {
+        if (recordPkg == null) return
+        if (onKeyboard(x, y)) return
         val (w, h) = screenSize()
         val fg = foregroundSnapshot()
         val step = if (fg == null) RoutineStep(level = MatchLevel.POINT, x = (x * 1000L / w).toInt(), y = (y * 1000L / h).toInt())
@@ -101,7 +113,7 @@ class EveAccessibilityService : AccessibilityService() {
         steps.clear()
         this.onFinish = onFinish
         recordPkg = packageName
-        touch = TouchRecorder(this, ::recordTap).also { it.show() }
+        touch = TouchRecorder(this, ::recordTap, ::recordSwipe).also { it.show() }
         overlay = RecordOverlay(this, onDone = { finishRecording(save = true) }, onCancel = { finishRecording(save = false) })
             .also { it.show() }
         return true
@@ -154,10 +166,22 @@ class EveAccessibilityService : AccessibilityService() {
         return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, 50)).build(), null, null)
     }
 
-    /** 스크롤 가능한 첫 영역을 앞으로 스크롤. 성공하면 true. */
-    fun scrollForward(snap: Snapshot): Boolean =
-        snap.infos.entries.filter { it.key.scrollable }
-            .any { it.value.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) }
+    /** 녹화한 쓸어 넘기기를 그대로 다시 한다(0~1000 비율 좌표). 끝날 때까지 기다린다. */
+    suspend fun swipeAt(x1: Int, y1: Int, x2: Int, y2: Int, ms: Long): Boolean {
+        val (w, h) = screenSize()
+        val path = Path().apply { moveTo(x1 * w / 1000f, y1 * h / 1000f); lineTo(x2 * w / 1000f, y2 * h / 1000f) }
+        val g = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, ms.coerceIn(1L, 10_000L))).build()
+        return withContext(Dispatchers.Main) {
+            suspendCancellableCoroutine { cont ->
+                val cb = object : AccessibilityService.GestureResultCallback() {
+                    override fun onCompleted(d: GestureDescription?) { if (cont.isActive) cont.resume(true) }
+                    override fun onCancelled(d: GestureDescription?) { if (cont.isActive) cont.resume(false) }
+                }
+                if (!dispatchGesture(g, cb, null) && cont.isActive) cont.resume(false)
+            }
+        }
+    }
 
     // ---- AI 화면 조작용 ----
 

@@ -33,7 +33,7 @@ private fun matches(n: UiNode, level: MatchLevel, text: String?, desc: String?, 
     MatchLevel.TEXT -> text != null && normText(n.text) == text
     MatchLevel.DESC -> desc != null && normText(n.contentDesc) == desc
     MatchLevel.ID -> id != null && n.viewId == id
-    MatchLevel.POINT -> false
+    MatchLevel.POINT, MatchLevel.SWIPE -> false
 }
 
 private fun hasIdentity(n: UiNode) = normText(n.text) != null || normText(n.contentDesc) != null || n.viewId != null
@@ -101,6 +101,13 @@ fun resolveStep(root: UiNode, steps: List<RoutineStep>, index: Int, fallback: Bo
 
 private fun UiNode.contains(x: Int, y: Int) = x >= bounds[0] && x < bounds[2] && y >= bounds[1] && y < bounds[3]
 private fun UiNode.area() = (bounds[2] - bounds[0]).toLong() * (bounds[3] - bounds[1])
+
+/** 녹화: 쓸어 넘긴 동작(화면 좌표)을 SWIPE 단계로. */
+fun swipeStep(x1: Int, y1: Int, x2: Int, y2: Int, ms: Long, w: Int, h: Int): RoutineStep {
+    fun nx(v: Int) = (v * 1000L / w.coerceAtLeast(1)).toInt().coerceIn(0, 1000)
+    fun ny(v: Int) = (v * 1000L / h.coerceAtLeast(1)).toInt().coerceIn(0, 1000)
+    return RoutineStep(level = MatchLevel.SWIPE, x = nx(x1), y = ny(y1), x2 = nx(x2), y2 = ny(y2), ms = ms)
+}
 
 /**
  * 녹화: 손가락이 닿은 화면 좌표(x, y)로 단계를 만든다. w, h는 화면 크기.

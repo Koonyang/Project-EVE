@@ -25,6 +25,7 @@ sealed interface PlayResult {
  * 녹화한 단계를 재생. 단계마다 정확히 일치하는 버튼을 최대 8초(0.5초 간격) 기다리고, 없으면 최대 5번 스크롤.
  * 그래도 없을 때만 느슨한 일치(낮은 단계)를 한 번 시도한다. 누른 뒤엔 화면이 바뀔 때까지 기다린다.
  * 좌표(POINT) 단계는 화면이 멈추길 기다렸다가 녹화한 위치를 실제 터치로 누른다.
+ * 스크롤(SWIPE) 단계는 화면이 멈추길 기다렸다가 녹화한 쓸어 넘기기를 그대로 하고, 스크롤이 멈출 때까지 기다린다.
  */
 class RoutinePlayer(private val context: Context) {
     private companion object {
@@ -35,6 +36,7 @@ class RoutinePlayer(private val context: Context) {
         const val CHANGE_POLLS = 6
         const val CLICK_RETRIES = 3
         const val STABLE_MIN_MS = 1000L
+        const val SCROLL_SETTLE_MS = 900L
     }
 
     suspend fun play(r: Routine): PlayResult {
@@ -46,6 +48,15 @@ class RoutinePlayer(private val context: Context) {
         var retries = 0
         while (i < r.steps.size) {
             val step = r.steps[i]
+            if (step.level == MatchLevel.SWIPE) {
+                waitStable(svc)
+                if (!svc.swipeAt(step.x ?: 500, step.y ?: 700, step.x2 ?: 500, step.y2 ?: 300, step.ms ?: 300L)) {
+                    return PlayResult.Failed(i + 1, step.label())
+                }
+                i++
+                if (i < r.steps.size) waitStable(svc) // 관성 스크롤·웹 화면 갱신이 끝날 때까지
+                continue
+            }
             if (step.level == MatchLevel.POINT) {
                 // 화면 정보가 없는 버튼: 화면이 멈출 때까지 기다렸다가 녹화한 위치를 실제 터치
                 val before = waitStable(svc)
@@ -117,14 +128,18 @@ class RoutinePlayer(private val context: Context) {
             }
             delay(POLL_MS)
         }
-        repeat(MAX_SCROLLS) {
-            val snap = last ?: return@repeat
-            if (!svc.scrollForward(snap)) return@repeat
-            delay(POLL_MS)
-            val now = svc.currentSnapshot(pkg) ?: return@repeat
+        // 녹화 때와 스크롤 위치가 다를 수 있음 → 가장 넓은 스크롤 영역(없으면 화면 쓸기, 웹 페이지 등)을 내리며 찾는다.
+        // 화면이 더 안 바뀌면 끝까지 내려간 것이니 멈춘다.
+        for (attempt in 1..MAX_SCROLLS) {
+            val snap = last ?: break
+            val before = screenSignature(snap.root)
+            if (!svc.scroll(snap, null, up = false)) break
+            delay(SCROLL_SETTLE_MS)
+            val now = svc.currentSnapshot(pkg) ?: break
             last = now
             val res = resolveStep(now.root, r.steps, i)
             if (res != StepResolution.Missing) return res to now
+            if (screenSignature(now.root) == before) break
         }
         val snap = svc.currentSnapshot(pkg) ?: last ?: return StepResolution.Missing to null
         val res = resolveStep(snap.root, r.steps, i, fallback = true)
