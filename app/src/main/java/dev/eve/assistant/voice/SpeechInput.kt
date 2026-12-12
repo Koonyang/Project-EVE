@@ -42,6 +42,12 @@ class SpeechInput(private val context: Context) {
         r.startListening(baseIntent())
     }
 
+    /** 인식기가 직접 마이크로 한 마디 듣는다. 메인 스레드에서 부를 것. 못 알아들으면 null. */
+    suspend fun listenOnce(): String? = suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation { stop() }
+        listen({ if (cont.isActive) cont.resume(it) }, { if (cont.isActive) cont.resume(null) })
+    }
+
     /**
      * 이미 녹음한 16kHz 모노 PCM을 인식한다(안드로이드 13+, 마이크를 다시 열지 않음).
      * 메인 스레드에서 부를 것. 못 알아들으면 null.

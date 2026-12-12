@@ -374,11 +374,6 @@ class WakeService : Service() {
         return pcm
     }
 
-    private suspend fun recordUtterance(gate: VoiceGate, waitChunks: Int): ShortArray? = withContext(Dispatchers.IO) {
-        val rec = runCatching { newAudioRecord().also { it.startRecording() } }.getOrNull() ?: return@withContext null
-        captureUtterance(rec, gate, waitChunks)
-    }
-
     /** 폰 스피커/이어폰으로 소리가 나오는 중인지(다른 앱 포함). */
     private fun playbackActive(): Boolean {
         val am = getSystemService(AudioManager::class.java) ?: return false
@@ -432,25 +427,26 @@ class WakeService : Service() {
         app.gate.setUiVisible(true)
         // 문자·전화 같은 확인은 목소리로 묻고 답을 듣는다.
         val confirmJob = launch {
-            c.gate.pending.collect { req -> if (req != null) confirmByVoice(req, speaker, input, hit.gate, bubble) }
+            c.gate.pending.collect { req -> if (req != null) confirmByVoice(req, speaker, input, bubble) }
         }
         try {
             bubble.show("${s.assistantName} 듣는 중…")
             val verified = async(Dispatchers.Default) { verifyVoice(hit.clip) }
-            // 호출어가 잡히기까지 시간차 동안 이미 말한 앞부분은 hit.clip에 있다: 이어 붙여 앞 글자가 잘리지 않게.
-            // (앞에 붙은 이름은 stripName이 뗀다)
-            var pcm = withContext(Dispatchers.IO) { captureUtterance(rec, hit.gate, waitChunks = 10) }
-                ?.let { hit.clip + it }
-            if (pcm == null) {
-                if (s.wakeAck.isNotBlank()) speaker.speakAndWait(s.wakeAck)
-                pcm = recordUtterance(hit.gate, waitChunks = 63)
+            // 이름에 이어 바로 말한 경우: 그 녹음을 인식기에 넘긴다. 호출어가 잡히기까지 시간차 동안 말한
+            // 앞부분은 hit.clip에 있으니 이어 붙인다(앞에 붙은 이름은 stripName이 뗀다).
+            val pcm = withContext(Dispatchers.IO) { captureUtterance(rec, hit.gate, waitChunks = 10) }
+            var text = pcm?.let { input.recognize(hit.clip + it) }?.let { stripName(it, s.assistantName) }
+            if (text == null || text.length < 2) {
+                // 이름만 불렀거나 넘긴 녹음을 못 알아들은 경우: 인식기가 직접 마이크로 듣게 한다
+                // (앱 화면에서 잘 되는 방식과 같다).
+                val ack = if (pcm != null) "다시 말씀해 주세요." else s.wakeAck
+                if (ack.isNotBlank()) speaker.speakAndWait(ack)
+                bubble.show("${s.assistantName} 듣는 중…")
+                text = input.listenOnce()?.let { stripName(it, s.assistantName) }
             }
             c.security = SecurityContext(locked = locked, voiceVerified = verified.await(), rulesEnabled = s.lockRulesEnabled)
             var first = true
             for (turn in 0 until MAX_TURNS) {
-                val audio = pcm ?: break
-                bubble.show("알아듣는 중…")
-                val text = input.recognize(audio)?.let { stripName(it, s.assistantName) }
                 if (text == null || text.length < 2) {
                     if (first) speaker.speakAndWait("잘 못 알아들었어요.")
                     break
@@ -464,7 +460,7 @@ class WakeService : Service() {
                 bubble.show(reply)
                 speaker.speakAndWait(reply)
                 bubble.show("더 말씀하세요…")
-                pcm = recordUtterance(hit.gate, waitChunks = 50)
+                text = input.listenOnce()?.let { stripName(it, s.assistantName) }
             }
         } finally {
             confirmJob.cancel()
@@ -482,11 +478,11 @@ class WakeService : Service() {
         }
     }
 
-    private suspend fun confirmByVoice(req: ConfirmRequest, speaker: Speaker, input: SpeechInput, gate: VoiceGate, bubble: WakeBubble) {
+    private suspend fun confirmByVoice(req: ConfirmRequest, speaker: Speaker, input: SpeechInput, bubble: WakeBubble) {
         repeat(2) {
             bubble.show("${req.title}? (네/아니요)")
             speaker.speakAndWait("${req.title}. ${req.detail.replace('\n', ' ')}. 실행할까?")
-            val yn = recordUtterance(gate, waitChunks = 63)?.let { input.recognize(it) }?.let(::parseYesNo)
+            val yn = input.listenOnce()?.let(::parseYesNo)
             if (stillAsking(req) && yn != null) { app.controller.gate.answer(yn); return }
             if (!stillAsking(req)) return
         }
