@@ -150,7 +150,7 @@ private fun Composer(
         Modifier.fillMaxWidth().padding(top = 8.dp),
         shape = RoundedCornerShape(26.dp),
         color = EveColors.Card,
-        border = BorderStroke(1.dp, if (listening) EveColors.Text.copy(alpha = 0.6f) else EveColors.Line),
+        border = BorderStroke(1.dp, if (listening) EveColors.Accent else EveColors.Line),
     ) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)) {
             Box(Modifier.fillMaxWidth().heightIn(min = 24.dp)) {

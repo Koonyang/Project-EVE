@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.sp
 /**
  * 흑 6 : 백 3 : 회 1. 바탕은 순흑, 그 위에 그래파이트 면을 한 겹.
  * 흰색은 '사용자의 말'과 '누르는 것'에만: 내 말풍선, 주 버튼, 보내기. 그래서 화면에서 흰 덩어리가 곧 행동이다.
- * 회색은 선과 보조 글자뿐. 유채색 포인트는 쓰지 않는다(오류 빨강만 예외).
+ * 회색은 선과 보조 글자뿐. 하늘색(Accent)은 빌레의 상징: 보내기·듣는 중에만.
  */
 object EveColors {
     val Bg = Color(0xFF000000)
@@ -35,8 +35,8 @@ object EveColors {
     val UserBubble = Color(0xFFF5F5F2)
     val OnUserBubble = Color(0xFF000000)
     val AccentSoft = Card
-    /** 유일한 포인트 = 흰색. 보내기·듣는 중. */
-    val Accent = Color(0xFFFFFFFF)
+    /** 빌레의 상징색. 보내기·듣는 중 같은 극소수 포인트에만. */
+    val Accent = Color(0xFFA1D1FC)
     val Text = Color(0xFFF5F5F2)
     val SubText = Color(0xFF8A8A8A)
     val Error = Color(0xFFE0675A)
