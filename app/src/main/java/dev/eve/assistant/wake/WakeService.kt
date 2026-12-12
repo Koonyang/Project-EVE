@@ -363,7 +363,7 @@ class WakeService : Service() {
                 if (!speaking && total >= waitChunks) return null
                 // 말 사이 쉼에 끊기지 않게 1초 조용해야 끝으로 본다.
                 if (speaking && quiet >= 12) break
-                if (total >= 125) break
+                if (total >= 190) break
             }
         } finally {
             runCatching { rec.stop() }
@@ -429,7 +429,7 @@ class WakeService : Service() {
         app.gate.setUiVisible(true)
         // 문자·전화 같은 확인은 목소리로 묻고 답을 듣는다.
         val confirmJob = launch {
-            c.gate.pending.collect { req -> if (req != null) confirmByVoice(req, speaker, input, bubble) }
+            c.gate.pending.collect { req -> if (req != null) confirmByVoice(req, speaker, input, bubble, hit.gate) }
         }
         try {
             bubble.show("${s.assistantName} 듣는 중…")
@@ -439,12 +439,11 @@ class WakeService : Service() {
             val pcm = withContext(Dispatchers.IO) { captureUtterance(rec, hit.gate, waitChunks = 10) }
             var text = pcm?.let { input.recognize(hit.clip + it) }?.let { stripName(it, s.assistantName) }
             if (text == null || text.length < 2) {
-                // 이름만 불렀거나 넘긴 녹음을 못 알아들은 경우: 인식기가 직접 마이크로 듣게 한다
-                // (앱 화면에서 잘 되는 방식과 같다).
+                // 이름만 불렀거나 넘긴 녹음을 못 알아들은 경우: 대답하고 다시 듣는다.
                 val ack = if (pcm != null) "다시 말씀해 주세요." else s.wakeAck
                 if (ack.isNotBlank()) speaker.speakAndWait(ack)
                 bubble.show("${s.assistantName} 듣는 중…")
-                text = input.listenOnce()?.let { stripName(it, s.assistantName) }
+                text = hear(input, hit.gate, waitChunks = 62)?.let { stripName(it, s.assistantName) }
             }
             c.security = SecurityContext(locked = locked, voiceVerified = verified.await(), rulesEnabled = s.lockRulesEnabled)
             var first = true
@@ -462,7 +461,7 @@ class WakeService : Service() {
                 bubble.show(reply)
                 speaker.speakAndWait(reply)
                 bubble.show("더 말씀하세요…")
-                text = input.listenOnce()?.let { stripName(it, s.assistantName) }
+                text = hear(input, hit.gate, waitChunks = 50)?.let { stripName(it, s.assistantName) }
             }
         } finally {
             confirmJob.cancel()
@@ -480,15 +479,37 @@ class WakeService : Service() {
         }
     }
 
-    private suspend fun confirmByVoice(req: ConfirmRequest, speaker: Speaker, input: SpeechInput, bubble: WakeBubble) {
+    private suspend fun confirmByVoice(req: ConfirmRequest, speaker: Speaker, input: SpeechInput, bubble: WakeBubble, gate: VoiceGate) {
         repeat(2) {
             bubble.show("${req.title}? (네/아니요)")
             speaker.speakAndWait("${req.title}. ${req.detail.replace('\n', ' ')}. 실행할까?")
-            val yn = input.listenOnce()?.let(::parseYesNo)
+            val yn = hear(input, gate, waitChunks = 62)?.let(::parseYesNo)
             if (stillAsking(req) && yn != null) { app.controller.gate.answer(yn); return }
             if (!stillAsking(req)) return
         }
         app.controller.gate.answer(false)
+    }
+
+    /**
+     * 대답("네")·답변 뒤 다음 한 마디를 듣는다. 기기 내 인식기가 되면 우리 마이크를 즉시 열어 녹음하고
+     * 그 녹음을 넘긴다: 인식기가 마이크를 여는 데 걸리는 시간 동안 한 첫마디가 잘리지 않는다
+     * ("유튜브 검색해줘"가 "검색해줘"로 들리던 문제). 안 되면 인식기가 직접 듣고, 준비되면 짧게 진동한다.
+     */
+    private suspend fun hear(input: SpeechInput, gate: VoiceGate, waitChunks: Int): String? {
+        if (input.canRecognizeOnDevice()) {
+            val rec = newAudioRecord()
+            if (rec.state == AudioRecord.STATE_INITIALIZED) {
+                val pcm = withContext(Dispatchers.IO) {
+                    runCatching { rec.startRecording() }
+                    captureUtterance(rec, gate, waitChunks)
+                } ?: return null
+                return input.recognize(pcm)
+            }
+            rec.release()
+        }
+        return input.listenOnce(onReady = {
+            getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE))
+        })
     }
 
     private fun stillAsking(req: ConfirmRequest) = app.controller.gate.pending.value == req

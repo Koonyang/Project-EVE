@@ -11,13 +11,18 @@ import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.speech.RecognitionListener
 import android.speech.RecognitionService
+import android.speech.RecognitionSupport
+import android.speech.RecognitionSupportCallback
 import android.speech.RecognizerIntent
+import android.util.Log
+import androidx.annotation.RequiresApi
 import android.speech.SpeechRecognizer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.concurrent.thread
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 음성→텍스트. EVE가 기본 어시스턴트면 시스템 기본 인식기가 EVE의 빈 스텁이 되므로,
@@ -27,7 +32,7 @@ class SpeechInput(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
     private var source: ParcelFileDescriptor? = null
 
-    fun listen(onText: (String) -> Unit, onFail: (String) -> Unit) {
+    fun listen(onText: (String) -> Unit, onFail: (String) -> Unit, onReady: (() -> Unit)? = null) {
         stop()
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             onFail("마이크 권한이 없어요. EVE 앱의 '시작하기'에서 허용해 주세요.")
@@ -38,21 +43,69 @@ class SpeechInput(private val context: Context) {
             return
         }
         recognizer = r
-        r.setRecognitionListener(listener(onText, onFail))
+        r.setRecognitionListener(listener(onText, onFail, onReady))
         r.startListening(baseIntent())
     }
 
-    /** 인식기가 직접 마이크로 한 마디 듣는다. 메인 스레드에서 부를 것. 못 알아들으면 null. */
-    suspend fun listenOnce(): String? = suspendCancellableCoroutine { cont ->
+    /**
+     * 인식기가 직접 마이크로 한 마디 듣는다. 메인 스레드에서 부를 것. 못 알아들으면 null.
+     * [onReady]는 인식기가 실제로 듣기 시작한 순간(그 전에 한 말은 잘린다).
+     */
+    suspend fun listenOnce(onReady: (() -> Unit)? = null): String? = suspendCancellableCoroutine { cont ->
         cont.invokeOnCancellation { stop() }
-        listen({ if (cont.isActive) cont.resume(it) }, { if (cont.isActive) cont.resume(null) })
+        listen({ if (cont.isActive) cont.resume(it) }, { if (cont.isActive) cont.resume(null) }, onReady)
+    }
+
+    /**
+     * 녹음을 넘겨받는 기기 내 인식기(한국어 모델 설치됨)를 쓸 수 있는지. 메인 스레드에서 부를 것.
+     * 구글 앱 인식기는 넘긴 녹음([RecognizerIntent.EXTRA_AUDIO_SOURCE])을 무시하고 마이크를 새로 열어
+     * 이미 끝난 말을 놓치거나 첫마디를 자르므로, 이게 되면 [recognize]는 이 인식기로 한다.
+     * 한국어 모델이 없으면 내려받기를 요청해 둔다.
+     */
+    suspend fun canRecognizeOnDevice(): Boolean {
+        if (onDeviceKo == true) return true
+        if (Build.VERSION.SDK_INT < 33 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) return false
+        val ok = withTimeoutOrNull(2_000) { checkOnDevice() } ?: false
+        Log.i("SpeechInput", "on-device ko recognizer: $ok")
+        onDeviceKo = ok
+        return ok
+    }
+
+    @RequiresApi(33)
+    private suspend fun checkOnDevice(): Boolean = suspendCancellableCoroutine { cont ->
+        val r = runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }.getOrNull()
+            ?: run { cont.resume(false); return@suspendCancellableCoroutine }
+        var destroyed = false
+        val finish = { result: Boolean ->
+            if (!destroyed) { destroyed = true; r.destroy() }
+            if (cont.isActive) cont.resume(result)
+        }
+        cont.invokeOnCancellation { context.mainExecutor.execute { finish(false) } }
+        val intent = baseIntent()
+        r.checkRecognitionSupport(intent, context.mainExecutor, object : RecognitionSupportCallback {
+            override fun onSupportResult(s: RecognitionSupport) {
+                val ko = { l: List<String> -> l.any { it.startsWith("ko") } }
+                val installed = ko(s.installedOnDeviceLanguages)
+                if (!installed && ko(s.supportedOnDeviceLanguages) && !ko(s.pendingOnDeviceLanguages)) {
+                    runCatching { r.triggerModelDownload(intent) }
+                }
+                finish(installed)
+            }
+
+            override fun onError(error: Int) = finish(false)
+        })
     }
 
     /**
      * 이미 녹음한 16kHz 모노 PCM을 인식한다(안드로이드 13+, 마이크를 다시 열지 않음).
      * 메인 스레드에서 부를 것. 못 알아들으면 null.
      */
-    suspend fun recognize(pcm: ShortArray): String? = suspendCancellableCoroutine { cont ->
+    suspend fun recognize(pcm: ShortArray): String? {
+        val onDevice = canRecognizeOnDevice()
+        return recognizeWith(pcm, onDevice)
+    }
+
+    private suspend fun recognizeWith(pcm: ShortArray, onDevice: Boolean): String? = suspendCancellableCoroutine { cont ->
         cont.invokeOnCancellation { stop() }
         val done = { t: String? -> if (cont.isActive) cont.resume(t) }
         if (Build.VERSION.SDK_INT < 33 ||
@@ -60,7 +113,8 @@ class SpeechInput(private val context: Context) {
             done(null); return@suspendCancellableCoroutine
         }
         stop()
-        val r = create() ?: run { done(null); return@suspendCancellableCoroutine }
+        val r = (if (onDevice) runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }.getOrNull() else null)
+            ?: create() ?: run { done(null); return@suspendCancellableCoroutine }
         recognizer = r
         r.setRecognitionListener(listener({ done(it) }, { done(null) }))
         val (read, write) = ParcelFileDescriptor.createPipe()
@@ -89,14 +143,14 @@ class SpeechInput(private val context: Context) {
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
 
-    private fun listener(onText: (String) -> Unit, onFail: (String) -> Unit) = object : RecognitionListener {
+    private fun listener(onText: (String) -> Unit, onFail: (String) -> Unit, onReady: (() -> Unit)? = null) = object : RecognitionListener {
             override fun onResults(results: Bundle?) {
                 val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                 if (text.isNullOrBlank()) onFail("잘 못 알아들었어요.") else onText(text)
             }
 
             override fun onError(error: Int) = onFail(message(error))
-            override fun onReadyForSpeech(params: Bundle?) {}
+            override fun onReadyForSpeech(params: Bundle?) { onReady?.invoke() }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
@@ -137,6 +191,8 @@ class SpeechInput(private val context: Context) {
     }
 
     private companion object {
+        /** 기기 내 한국어 인식 가능 여부(확인되면 프로세스 동안 기억). */
+        @Volatile var onDeviceKo: Boolean? = null
         val PREFERRED = listOf(
             "com.google.android.googlequicksearchbox",
             "com.google.android.as",
