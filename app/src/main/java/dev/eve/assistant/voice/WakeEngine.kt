@@ -34,6 +34,8 @@ class WakeEngine(context: Context, private val matcher: WakeMatcher?) : AutoClos
             if (melFrames.size > WINDOW) melFrames.removeFirst()
         }
         if (melFrames.size < WINDOW || matcher == null) return false
+        // 말소리가 아니면 어차피 감지하지 않으니 무거운 임베딩 모델을 돌리지 않는다(배터리).
+        if (!allowed) { matcher.skip(); return false }
         return matcher.feed(embed(melFrames.toList()), allowed)
     }
 

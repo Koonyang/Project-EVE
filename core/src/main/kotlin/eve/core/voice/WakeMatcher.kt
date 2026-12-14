@@ -44,6 +44,11 @@ class WakeMatcher(
         return false
     }
 
+    /** 말소리가 아니라 특징을 뽑지 않은 프레임: [feed]에 allowed=false를 준 것과 같다. */
+    fun skip() {
+        if (cooldown > 0) cooldown-- else streak = 0
+    }
+
     fun reset() {
         streak = 0
         cooldown = 0

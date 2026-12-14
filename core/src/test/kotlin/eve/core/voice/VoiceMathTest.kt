@@ -13,6 +13,11 @@ class WakeMatcherTest {
     private val t = floatArrayOf(1f, 0f, 0f)
     private val other = floatArrayOf(0f, 1f, 0f)
 
+    @Test fun `skip breaks streak like disallowed feed`() {
+        val m = WakeMatcher(listOf(t))
+        assertFalse(m.feed(t)); m.skip(); assertFalse(m.feed(t)); assertTrue(m.feed(t))
+    }
+
     @Test fun triggersAfterConsecutive() {
         val m = WakeMatcher(listOf(t))
         assertFalse(m.feed(t))
