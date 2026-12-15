@@ -58,6 +58,12 @@ class MemoryStore(context: Context) {
 
     @Synchronized fun setPinned(id: String, pinned: Boolean) = save(Memories.setPinned(_book.value, id, pinned))
 
+    /** 엑시옴 기억 정리 제안 반영: 겹치는 것들을 지우고 합친 문장을 넣는다. 이미 없는 id는 무시. */
+    @Synchronized fun applyMerge(m: eve.core.axiom.SuggestionBody.MemoryMerge) {
+        val b = Memories.removeIds(_book.value, m.removeIds.toSet())
+        save(Memories.add(b, m.text, m.topic, System.currentTimeMillis(), MemorySource.AXIOM))
+    }
+
     fun recall(query: String): List<MemoryItem> = Memories.recall(_book.value, query)
 
     @Synchronized fun clear() = save(MemoryBook())

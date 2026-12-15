@@ -112,6 +112,12 @@ fun RoutineEditorScreen(repo: RoutineRepository, onDone: () -> Unit, modifier: M
     }
 }
 
+/** 엑시옴 제안으로 새 루틴 시작: 이름·부르는 말·앱만 채우고 녹화는 사용자가. 앱이 없으면 비워 둔다. */
+fun startSuggestedRoutine(ctx: Context, name: String, triggers: List<String>, packageName: String?) {
+    val pkg = packageName?.takeIf { p -> runCatching { ctx.packageManager.getApplicationInfo(p, 0) }.isSuccess }.orEmpty()
+    RoutineDraft.draft = Routine(UUID.randomUUID().toString(), name, triggers, pkg, emptyList())
+}
+
 /** 서랍에서 새 루틴 시작. */
 fun startNewRoutine() {
     RoutineDraft.draft = Routine(UUID.randomUUID().toString(), "", emptyList(), "", emptyList())

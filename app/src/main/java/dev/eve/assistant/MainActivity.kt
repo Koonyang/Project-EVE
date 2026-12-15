@@ -146,7 +146,8 @@ class MainActivity : ComponentActivity() {
                                     Column(Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
                                         ConfirmCard(controller.gate, Modifier.padding(bottom = 8.dp))
                                         val listening by voice.listening.collectAsState()
-                                        ChatScreen(controller, Modifier.weight(1f), listening, voice::toggleMic)
+                                        ChatScreen(controller, Modifier.weight(1f), listening, voice::toggleMic,
+                                            axiom = app.axiom, onOpenRoutine = { screen = Screen.Routine })
                                     }
                                 }
                                 Screen.Settings -> SettingsHost(

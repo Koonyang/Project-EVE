@@ -52,6 +52,8 @@ fun ChatScreen(
     modifier: Modifier = Modifier,
     listening: Boolean = false,
     onMic: (() -> Unit)? = null,
+    axiom: dev.eve.assistant.axiom.AxiomRepository? = null,
+    onOpenRoutine: () -> Unit = {},
 ) {
     val messages by controller.messages.collectAsState()
     val busy by controller.busy.collectAsState()
@@ -64,6 +66,7 @@ fun ChatScreen(
     }
 
     Column(modifier) {
+        if (axiom != null) SuggestionCard(axiom, controller.memory, onOpenRoutine)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (messages.isEmpty() && !busy) {
                 Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -190,6 +193,43 @@ private fun Composer(
                         disabledContentColor = EveColors.SubText,
                     ),
                 ) { Icon(EveIcons.ArrowUp, contentDescription = "보내기", modifier = Modifier.size(20.dp)) }
+            }
+        }
+    }
+}
+
+/** 엑시옴 제안 하나를 대화 위에 보여 준다. 승인해야 반영되고, 무시하면 30일간 다시 안 뜬다. 잠금 중엔 숨김. */
+@Composable
+private fun SuggestionCard(
+    axiom: dev.eve.assistant.axiom.AxiomRepository,
+    memory: dev.eve.assistant.data.MemoryStore,
+    onOpenRoutine: () -> Unit,
+) {
+    val book by axiom.suggestions.collectAsState()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val locked = ctx.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked ?: true
+    val s = book.active.firstOrNull() ?: return
+    if (locked) return
+    androidx.compose.material3.Surface(
+        color = EveColors.Card,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(s.title, style = MaterialTheme.typography.titleSmall)
+            if (s.reason.isNotBlank()) Text(s.reason, style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
+            androidx.compose.foundation.layout.Row {
+                androidx.compose.material3.TextButton(onClick = {
+                    when (val body = axiom.accept(s.id)?.body) {
+                        is eve.core.axiom.SuggestionBody.NewRoutine -> {
+                            startSuggestedRoutine(ctx, body.name, body.triggers, body.packageName)
+                            onOpenRoutine()
+                        }
+                        is eve.core.axiom.SuggestionBody.MemoryMerge -> memory.applyMerge(body)
+                        null -> Unit
+                    }
+                }) { Text(if (s.body is eve.core.axiom.SuggestionBody.NewRoutine) "만들기" else "정리하기") }
+                androidx.compose.material3.TextButton(onClick = { axiom.dismiss(s.id) }) { Text("무시") }
             }
         }
     }
