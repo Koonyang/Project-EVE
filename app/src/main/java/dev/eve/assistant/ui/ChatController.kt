@@ -98,6 +98,13 @@ class ChatController(
             runDirect(t, r.name)
             return
         }
+        eve.core.calc.matchCalc(t)?.let { reply ->
+            history += ChatMessage("user", t)
+            history += ChatMessage("assistant", reply)
+            add(reply)
+            onReply?.invoke(reply)
+            return
+        }
         if (!settings.isConfigured) {
             add("설정 화면에서 서버 주소, 모델, API 키를 먼저 입력해 주세요.", error = true)
             return

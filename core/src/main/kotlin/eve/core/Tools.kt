@@ -26,6 +26,7 @@ sealed interface Action {
     data class OperateScreen(val goal: String, val app: String?) : Action
     data class Remember(val fact: String) : Action
     data class Forget(val fact: String) : Action
+    data class Calculate(val expr: String) : Action
 }
 
 object ToolCatalog {
@@ -87,6 +88,9 @@ object ToolCatalog {
         tool("forget", "저장된 기억을 지운다", listOf("fact"), mapOf(
             "fact" to ("string" to "지울 기억에 들어 있는 낱말이나 문장"),
         )),
+        tool("calculate", "수식을 정확히 계산한다. 숫자 계산은 암산하지 말고 이것을 쓴다", listOf("expr"), mapOf(
+            "expr" to ("string" to "계산할 식. 예: 35000/3, 50000*0.85, 3만+2천"),
+        )),
         tool("run_routine", "등록된 루틴을 실행한다. 시스템 프롬프트의 루틴 목록에 있는 이름만", listOf("name"), mapOf(
             "name" to ("string" to "루틴 이름"),
         )),
@@ -125,6 +129,7 @@ object ToolParser {
             "operate_screen" -> Action.OperateScreen(o.str("goal"), o.optStr("app"))
             "remember" -> Action.Remember(o.str("fact"))
             "forget" -> Action.Forget(o.str("fact"))
+            "calculate" -> Action.Calculate(o.str("expr"))
             else -> throw IllegalArgumentException("알 수 없는 도구: $name")
         }
     }

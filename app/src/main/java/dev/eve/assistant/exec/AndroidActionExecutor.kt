@@ -171,6 +171,9 @@ class AndroidActionExecutor(
 
         is Action.Remember -> memory?.let { it.add(action.fact); "기억함: ${action.fact}" } ?: "기억 저장소 없음"
 
+        is Action.Calculate -> eve.core.calc.Calc.eval(eve.core.calc.Calc.normalizeKoreanNumbers(action.expr))
+            ?.let(eve.core.calc.Calc::format) ?: "계산할 수 없는 식: ${action.expr}"
+
         is Action.Forget -> memory?.remove(action.fact)?.let { gone ->
             if (gone.isEmpty()) "'${action.fact}'에 해당하는 기억이 없음" else "지움: ${gone.joinToString(" / ")}"
         } ?: "기억 저장소 없음"
