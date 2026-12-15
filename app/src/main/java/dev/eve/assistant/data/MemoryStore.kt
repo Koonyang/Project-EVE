@@ -16,10 +16,10 @@ class MemoryStore(context: Context) {
     private val app = context.applicationContext
     private val file = File(app.filesDir, "memory.json")
     private val oldPrefs = app.getSharedPreferences("eve_memory", Context.MODE_PRIVATE)
+    // load()가 쓰므로 _book보다 먼저 초기화해야 한다.
+    private val backup = File(app.filesDir, "memory.json.bak")
     private val _book = MutableStateFlow(load())
     val book: StateFlow<MemoryBook> = _book.asStateFlow()
-
-    private val backup = File(app.filesDir, "memory.json.bak")
 
     private fun readBook(f: File): MemoryBook? =
         if (f.exists()) runCatching { Memories.decode(f.readText()) }.getOrNull() else null
