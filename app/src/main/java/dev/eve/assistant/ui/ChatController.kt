@@ -7,6 +7,7 @@ import eve.core.ConfirmGate
 import eve.core.Agent
 import eve.core.ChatApiException
 import eve.core.ChatMessage
+import eve.core.memory.toPrompt
 import eve.core.OpenAiChatClient
 import eve.core.SecurityContext
 import eve.core.Unlocker
