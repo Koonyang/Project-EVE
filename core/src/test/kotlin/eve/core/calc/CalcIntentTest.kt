@@ -26,6 +26,12 @@ class CalcIntentTest {
             .forEach { assertNull(matchCalc(it), it) }
     }
 
+    @Test fun phoneNumbersAndDatesNotIntercepted() {
+        listOf("010-1234-5678", "12/25", "2026-12-15", "02-123-4567", "2026/12/15").forEach { assertNull(matchCalc(it), it) }
+        assertEquals("25 나와요.", matchCalc("100/4"))
+        assertEquals("5 나와요.", matchCalc("8-3"))
+    }
+
     @Test fun calculateTool() =
         assertEquals(Action.Calculate("3*4"), ToolParser.parse("calculate", """{"expr":"3*4"}""").getOrThrow())
 }

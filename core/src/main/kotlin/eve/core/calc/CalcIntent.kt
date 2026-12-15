@@ -11,6 +11,18 @@ private val tailRe = Regex("\\s*(은|는)?\\s*(얼마|몇)?\\s*(야|예요|에�
 private val exprRe = Regex("^[0-9+\\-*/×÷x().%^ ]+$")
 private val opRe = Regex("\\d\\s*[+\\-*/×÷x^%]")
 
+private val dashSlashRe = Regex("^\\d+([-/]\\d+)+$")
+
+/** 전화번호·날짜처럼 보이면 true(계산으로 가로채지 않음). */
+private fun looksLikeNumberOrDate(e: String): Boolean {
+    if (!dashSlashRe.matches(e)) return false
+    val groups = e.split('-', '/')
+    if (groups.size >= 3) return true
+    if (groups.any { it.length >= 2 && it.startsWith("0") }) return true
+    val a = groups[0].toInt(); val b = groups[1].toInt()
+    return '/' in e && a in 1..12 && b in 1..31
+}
+
 /** 계산 요청이면 AI 없이 답 문장을, 아니면 null(AI로 넘김). */
 fun matchCalc(utterance: String): String? {
     val s = Calc.normalizeKoreanNumbers(utterance.trim())
@@ -30,6 +42,6 @@ fun matchCalc(utterance: String): String? {
         return "${Calc.format(v)} 나와요."
     }
     val e = tailRe.replace(s, "")
-    if (!exprRe.matches(e) || !opRe.containsMatchIn(e)) return null
+    if (!exprRe.matches(e) || !opRe.containsMatchIn(e) || looksLikeNumberOrDate(e.replace(" ", ""))) return null
     return Calc.eval(e)?.let { "${Calc.format(it)} 나와요." }
 }

@@ -50,6 +50,9 @@ class CircuitBreaker(
             block().also { onSuccess() }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: AxiomRejected) {
+            onSuccess() // 서버는 응답했다
+            throw e
         } catch (e: AxiomUnavailable) {
             onFailure()
             throw e

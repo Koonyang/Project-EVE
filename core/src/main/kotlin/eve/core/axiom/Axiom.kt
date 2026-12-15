@@ -31,12 +31,15 @@ data class AxiomResult(val status: String, val result: JsonElement? = null)
 @Serializable
 data class AxiomQuery(val kind: String, val schema: Int = 1, val payload: JsonElement)
 
+/** 서버는 살아 있지만 이 요청을 거절함(4xx). 다시 보내도 소용없으니 버린다. */
+class AxiomRejected(msg: String) : Exception(msg)
+
 class AxiomUnavailable(msg: String, cause: Throwable? = null) : Exception(msg, cause)
 
 interface AxiomClient {
     suspend fun health(): AxiomHealth
     suspend fun submit(job: AxiomJob): String
-    /** 아직 done이 아니면 null. 실패면 status=failed. */
+    /** 아직 끝나지 않았으면 null. 끝났으면 status=done, 실패·형식 오류는 failed, 서버가 모르는 작업이면 gone. */
     suspend fun result(id: String): AxiomResult?
     suspend fun query(q: AxiomQuery): JsonElement
     suspend fun backup(memoryJson: String)

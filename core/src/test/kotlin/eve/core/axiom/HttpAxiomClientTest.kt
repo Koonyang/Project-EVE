@@ -60,6 +60,26 @@ class HttpAxiomClientTest {
         server.takeRequest().let { assertEquals("DELETE", it.method); assertEquals("/v1/data", it.path) }
     }
 
+    @Test fun resultOddResponsesAreTerminalNotErrors() = runTest {
+        server.enqueue(MockResponse().setResponseCode(404))
+        server.enqueue(ok("""{"state":"done"}"""))
+        server.enqueue(ok("""{"status":"cancelled"}"""))
+        val c = client()
+        assertEquals("gone", c.result("a")!!.status)
+        assertEquals("failed", c.result("b")!!.status)
+        assertEquals("failed", c.result("c")!!.status)
+    }
+
+    @Test fun submitClientErrorIsRejected() = runTest {
+        server.enqueue(MockResponse().setResponseCode(400))
+        server.enqueue(MockResponse().setResponseCode(401))
+        server.enqueue(MockResponse().setResponseCode(429))
+        val c = client()
+        assertFailsWith<AxiomRejected> { c.submit(AxiomJob("k", payload = JsonNull)) }
+        assertFailsWith<AxiomUnavailable> { c.submit(AxiomJob("k", payload = JsonNull)) }
+        assertFailsWith<AxiomUnavailable> { c.submit(AxiomJob("k", payload = JsonNull)) }
+    }
+
     @Test fun non2xxThrowsUnavailable() = runTest {
         for (code in listOf(500, 401, 404)) {
             server.enqueue(MockResponse().setResponseCode(code))

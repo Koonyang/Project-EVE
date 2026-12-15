@@ -18,7 +18,7 @@ fun defaultHttp(): OkHttpClient = OkHttpClient.Builder()
     .callTimeout(15, TimeUnit.SECONDS)
     .build()
 
-/** 엑시옴 서버 HTTP 구현. 네트워크·서버·형식 문제는 모두 AxiomUnavailable. */
+/** 엑시옴 서버 HTTP 구현. 네트워크·서버·형식 문제는 AxiomUnavailable, 다시 보내도 안 될 4xx는 AxiomRejected. */
 class HttpAxiomClient(baseUrl: String, private val apiKey: String, private val http: OkHttpClient = defaultHttp()) : AxiomClient {
     private val base = baseUrl.trimEnd('/')
     private val jsonType = "application/json".toMediaType()
@@ -26,19 +26,27 @@ class HttpAxiomClient(baseUrl: String, private val apiKey: String, private val h
     @Serializable private data class IdBody(val id: String)
     @Serializable private data class AnswerBody(val answer: JsonElement)
 
-    private suspend fun call(method: String, path: String, body: RequestBody? = null): String = withContext(Dispatchers.IO) {
+    private val retryable = setOf(401, 403, 404, 408, 429)
+
+    private suspend fun call(method: String, path: String, body: RequestBody? = null): String {
+        val (code, text) = raw(method, path, body)
+        if (code in 200..299) return text
+        fail(code)
+    }
+
+    private fun fail(code: Int): Nothing {
+        if (code in 400..499 && code !in retryable) throw AxiomRejected("엑시옴이 요청을 거절함 $code")
+        throw AxiomUnavailable("엑시옴 응답 $code")
+    }
+
+    private suspend fun raw(method: String, path: String, body: RequestBody? = null): Pair<Int, String> = withContext(Dispatchers.IO) {
         val req = Request.Builder()
             .url("$base$path")
             .header("Authorization", "Bearer $apiKey")
             .method(method, body)
             .build()
         try {
-            http.newCall(req).execute().use { res ->
-                if (!res.isSuccessful) throw AxiomUnavailable("엑시옴 응답 ${res.code}")
-                res.body?.string().orEmpty()
-            }
-        } catch (e: AxiomUnavailable) {
-            throw e
+            http.newCall(req).execute().use { res -> res.code to res.body?.string().orEmpty() }
         } catch (e: java.io.IOException) {
             throw AxiomUnavailable("엑시옴 연결 실패: ${e.javaClass.simpleName}", e)
         }
@@ -58,8 +66,15 @@ class HttpAxiomClient(baseUrl: String, private val apiKey: String, private val h
     }
 
     override suspend fun result(id: String): AxiomResult? {
-        val r = parse(call("GET", "/v1/jobs/$id")) { EveJson.decodeFromString(AxiomResult.serializer(), it) }
-        return if (r.status == "done" || r.status == "failed") r else null
+        val (code, text) = raw("GET", "/v1/jobs/$id")
+        if (code == 404) return AxiomResult("gone")
+        if (code !in 200..299) fail(code)
+        val r = runCatching { EveJson.decodeFromString(AxiomResult.serializer(), text) }.getOrNull() ?: return AxiomResult("failed")
+        return when (r.status) {
+            "pending", "running" -> null
+            "done", "failed" -> r
+            else -> AxiomResult("failed")
+        }
     }
 
     override suspend fun query(q: AxiomQuery): JsonElement {

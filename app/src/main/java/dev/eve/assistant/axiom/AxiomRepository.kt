@@ -65,6 +65,8 @@ class AxiomRepository(context: Context, private val settings: SecureSettings) {
     // --- outbox
     @Synchronized fun outbox(): List<OutboxItem> = read("axiom_outbox.json")?.let(Outbox::decode).orEmpty()
     @Synchronized fun enqueue(item: OutboxItem) = write("axiom_outbox.json", Outbox.encode(Outbox.enqueue(outbox(), item)))
+    /** 보내기 전 대기열에서 이 종류의 작업을 뺀다(예: 사용 기록 끄면 routine_suggest). */
+    @Synchronized fun dropQueued(kind: String) = write("axiom_outbox.json", Outbox.encode(outbox().filterNot { it.kind == kind }))
     @Synchronized fun removeFromOutbox(id: String) = write("axiom_outbox.json", Outbox.encode(outbox().filterNot { it.id == id }))
 
     // --- 동기화 상태

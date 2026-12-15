@@ -14,6 +14,7 @@ import eve.core.EveJson
 import eve.core.axiom.AxiomFeature
 import eve.core.axiom.AxiomJob
 import eve.core.axiom.AxiomMode
+import eve.core.axiom.AxiomRejected
 import eve.core.axiom.AxiomUnavailable
 import eve.core.axiom.OutboxItem
 import eve.core.axiom.Suggestions
@@ -60,7 +61,8 @@ class AxiomSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
             val state = repo.state()
             fun queued(f: AxiomFeature) = repo.outbox().any { it.kind == f.wire } || f in state.pendingJobs.values
 
-            if (mode(AxiomFeature.ROUTINE_SUGGEST) != AxiomMode.OFF && !queued(AxiomFeature.ROUTINE_SUGGEST)) {
+            if (!settings.usageLogEnabled) repo.dropQueued(AxiomFeature.ROUTINE_SUGGEST.wire)
+            if (settings.usageLogEnabled && mode(AxiomFeature.ROUTINE_SUGGEST) != AxiomMode.OFF && !queued(AxiomFeature.ROUTINE_SUGGEST)) {
                 val events = repo.usage()
                 if (events.isNotEmpty()) {
                     val payload = buildJsonObject {
@@ -80,22 +82,44 @@ class AxiomSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
                 enqueue(repo, AxiomFeature.MEMORY_TIDY, payload, now)
             }
 
+            var unavailable = false
+            // 백업이 실패해도 나머지 단계는 계속한다.
             if (mode(AxiomFeature.BACKUP) != AxiomMode.OFF && (state.lastBackupAt ?: 0) + DAY_MS <= now) {
-                client.backup(Memories.encode(book))
-                repo.updateState { it.copy(lastBackupAt = now) }
+                try {
+                    client.backup(Memories.encode(book))
+                    repo.updateState { it.copy(lastBackupAt = now) }
+                } catch (e: AxiomRejected) {
+                    repo.updateState { it.copy(lastBackupAt = now) } // 거절된 백업은 하루 뒤에 다시
+                } catch (e: AxiomUnavailable) {
+                    unavailable = true
+                }
             }
 
             for (item in repo.outbox()) {
                 val job = runCatching { EveJson.decodeFromString(AxiomJob.serializer(), item.payload) }.getOrNull()
                 val feature = AxiomFeature.entries.firstOrNull { it.wire == item.kind }
                 if (job == null || feature == null) { repo.removeFromOutbox(item.id); continue }
-                val id = client.submit(job)
-                repo.removeFromOutbox(item.id)
-                repo.updateState { it.copy(pendingJobs = it.pendingJobs + (id to feature)) }
+                try {
+                    val id = client.submit(job)
+                    repo.removeFromOutbox(item.id)
+                    repo.updateState { it.copy(pendingJobs = it.pendingJobs + (id to feature)) }
+                } catch (e: AxiomRejected) {
+                    repo.removeFromOutbox(item.id) // 서버가 거절한 작업은 다시 보내지 않는다
+                } catch (e: AxiomUnavailable) {
+                    unavailable = true
+                    break
+                }
             }
 
             for ((id, feature) in repo.state().pendingJobs) {
-                val r = client.result(id) ?: continue
+                val r = try {
+                    client.result(id) ?: continue
+                } catch (e: AxiomRejected) {
+                    eve.core.axiom.AxiomResult("failed")
+                } catch (e: AxiomUnavailable) {
+                    unavailable = true
+                    break
+                }
                 if (r.status == "done") {
                     val found = when (feature) {
                         AxiomFeature.ROUTINE_SUGGEST -> Suggestions.parseRoutineResult(r.result, now)
@@ -107,6 +131,7 @@ class AxiomSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
                 repo.updateState { it.copy(pendingJobs = it.pendingJobs - id) }
             }
 
+            if (unavailable) return Result.retry()
             repo.updateState { it.copy(lastSyncAt = now) }
             Result.success()
         } catch (e: CancellationException) {

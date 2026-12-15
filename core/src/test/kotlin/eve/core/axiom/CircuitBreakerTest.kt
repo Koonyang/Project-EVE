@@ -61,6 +61,12 @@ class CircuitBreakerTest {
         assertEquals(CircuitBreaker.State.CLOSED, cb.state)
     }
 
+    @Test fun rejectedPassesThroughWithoutOpening() = runTest {
+        fake.fail = AxiomRejected("bad job")
+        repeat(4) { assertFailsWith<AxiomRejected> { cb.health() } }
+        assertEquals(CircuitBreaker.State.CLOSED, cb.state)
+    }
+
     @Test fun otherErrorsCountAndSurfaceAsUnavailable() = runTest {
         fake.fail = IllegalStateException("boom")
         repeat(3) { assertFailsWith<AxiomUnavailable> { cb.health() } }

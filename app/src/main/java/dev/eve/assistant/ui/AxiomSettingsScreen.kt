@@ -122,7 +122,7 @@ fun AxiomSettings(app: EveApp, modifier: Modifier = Modifier) {
                 Text("루틴 제안에 써요. 어떤 기능을 언제 썼는지만 보내요. 대화 내용·연락처·문자는 안 보내요.",
                     style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
             }
-            Switch(usageLog, { usageLog = it; settings.usageLogEnabled = it; if (!it) app.axiom.clearUsage() })
+            Switch(usageLog, { usageLog = it; settings.usageLogEnabled = it; if (!it) { app.axiom.clearUsage(); app.axiom.dropQueued(AxiomFeature.ROUTINE_SUGGEST.wire) } })
         }
 
         OutlinedButton(onClick = { confirmDelete = true }, enabled = settings.axiomConfigured, modifier = Modifier.fillMaxWidth()) {
