@@ -207,7 +207,7 @@ private fun SuggestionCard(
 ) {
     val book by axiom.suggestions.collectAsState()
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val locked = ctx.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked ?: true
+    val locked by rememberLocked(ctx)
     val s = book.active.firstOrNull() ?: return
     if (locked) return
     androidx.compose.material3.Surface(
@@ -233,4 +233,25 @@ private fun SuggestionCard(
             }
         }
     }
+}
+
+/** 잠금 상태를 화면 켜짐/꺼짐/잠금 해제 때마다 다시 읽는다. */
+@Composable
+private fun rememberLocked(ctx: android.content.Context): androidx.compose.runtime.State<Boolean> {
+    fun now() = ctx.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked ?: true
+    val state = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(now()) }
+    androidx.compose.runtime.DisposableEffect(ctx) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: android.content.Context, i: android.content.Intent) { state.value = now() }
+        }
+        val filter = android.content.IntentFilter().apply {
+            addAction(android.content.Intent.ACTION_SCREEN_OFF)
+            addAction(android.content.Intent.ACTION_SCREEN_ON)
+            addAction(android.content.Intent.ACTION_USER_PRESENT)
+        }
+        // 시스템 방송만 받으므로 내보내기 플래그가 필요 없다.
+        ctx.registerReceiver(receiver, filter)
+        onDispose { runCatching { ctx.unregisterReceiver(receiver) } }
+    }
+    return state
 }

@@ -29,10 +29,13 @@ class AxiomRepository(context: Context, private val settings: SecureSettings) {
 
     private fun file(name: String) = File(dir, name)
     private fun read(name: String): String? = file(name).takeIf { it.exists() }?.let { runCatching { it.readText() }.getOrNull() }
+    /** 실패해도(디스크 가득 등) 앱을 죽이지 않는다. */
     private fun write(name: String, text: String) {
-        val tmp = file("$name.tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(file(name))) { file(name).delete(); tmp.renameTo(file(name)) }
+        runCatching {
+            val tmp = file("$name.tmp")
+            tmp.writeText(text)
+            if (!tmp.renameTo(file(name))) { file(name).delete(); tmp.renameTo(file(name)) }
+        }
     }
 
     // --- 클라이언트: 설정이 바뀌면 새로 만든다. 브레이커 상태는 같은 설정 동안 유지.
@@ -60,7 +63,10 @@ class AxiomRepository(context: Context, private val settings: SecureSettings) {
     @Synchronized fun usage(): List<UsageEvent> =
         read("axiom_usage.json")?.let { runCatching { EveJson.decodeFromString(usageSer, it) }.getOrNull() }.orEmpty()
 
-    @Synchronized fun clearUsage() = file("axiom_usage.json").delete()
+    @Synchronized fun clearUsage() { runCatching { file("axiom_usage.json").delete() } }
+
+    /** '연결 테스트'용: 연속 실패로 걸린 차단을 풀고 바로 다시 시도한다. */
+    fun resetBreaker() = (client as? CircuitBreaker)?.reset()
 
     // --- outbox
     @Synchronized fun outbox(): List<OutboxItem> = read("axiom_outbox.json")?.let(Outbox::decode).orEmpty()

@@ -81,6 +81,9 @@ object Calc {
             val e = power()
             val n = e.toInt()
             check(e.compareTo(BigDecimal(n)) == 0 && n in -999..999) { "지수 오류" }
+            // 결과 자릿수가 너무 크면(메인 스레드 멈춤 방지) 계산하지 않는다.
+            val digits = maxOf(1, b.precision() - b.scale()).toLong()
+            check(b.abs() <= BigDecimal.ONE || digits * kotlin.math.abs(n) <= 1000) { "너무 큰 수" }
             return if (n >= 0) b.pow(n) else BigDecimal.ONE.divide(b.pow(-n), MathContext.DECIMAL128)
         }
 

@@ -1,6 +1,7 @@
 package eve.core.axiom
 
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.serialization.json.JsonElement
 
 /**
@@ -29,13 +30,31 @@ class CircuitBreaker(
     var lastSuccessAt: Long? = null
         private set
 
+    private var trialInFlight = false
+
+    /** 사용자가 직접 '연결 테스트'를 누를 때 차단을 풀고 바로 다시 시도하게 한다. */
+    @Synchronized fun reset() {
+        failures = 0
+        openedAt = null
+        trialInFlight = false
+    }
+
+    /** 부를 수 있으면 true. half-open이면 시험 한 번만 허락한다. */
+    @Synchronized private fun admit(): Boolean = when (state) {
+        State.CLOSED -> true
+        State.OPEN -> false
+        State.HALF_OPEN -> if (trialInFlight) false else { trialInFlight = true; true }
+    }
+
     @Synchronized private fun onSuccess() {
+        trialInFlight = false
         failures = 0
         openedAt = null
         lastSuccessAt = clock()
     }
 
     @Synchronized private fun onFailure() {
+        trialInFlight = false
         if (openedAt != null) {
             openedAt = clock() // 시험 실패 → 쿨다운 다시 시작
             return
@@ -45,10 +64,14 @@ class CircuitBreaker(
     }
 
     private suspend fun <T> guard(block: suspend () -> T): T {
-        if (state == State.OPEN) throw AxiomUnavailable("엑시옴 잠시 차단됨")
+        if (!admit()) throw AxiomUnavailable("엑시옴 잠시 차단됨")
         return try {
             block().also { onSuccess() }
+        } catch (e: TimeoutCancellationException) {
+            onFailure() // 응답이 너무 느림
+            throw e
         } catch (e: CancellationException) {
+            synchronized(this) { trialInFlight = false }
             throw e
         } catch (e: AxiomRejected) {
             onSuccess() // 서버는 응답했다

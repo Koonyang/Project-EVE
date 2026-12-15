@@ -3,6 +3,7 @@ package eve.core.axiom
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
 import org.junit.jupiter.api.Test
@@ -64,6 +65,45 @@ class CircuitBreakerTest {
     @Test fun rejectedPassesThroughWithoutOpening() = runTest {
         fake.fail = AxiomRejected("bad job")
         repeat(4) { assertFailsWith<AxiomRejected> { cb.health() } }
+        assertEquals(CircuitBreaker.State.CLOSED, cb.state)
+    }
+
+    @Test fun timeoutCountsAsFailure() = runTest {
+        val slow = object : AxiomClient by fake {
+            override suspend fun health(): AxiomHealth { kotlinx.coroutines.delay(10_000); return AxiomHealth("1") }
+        }
+        val b = CircuitBreaker(slow, { now })
+        repeat(3) { assertFailsWith<kotlinx.coroutines.TimeoutCancellationException> { kotlinx.coroutines.withTimeout(100) { b.health() } } }
+        assertEquals(CircuitBreaker.State.OPEN, b.state)
+    }
+
+    @Test fun halfOpenAllowsOnlyOneConcurrentTrial() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var calls = 0
+        val flaky = object : AxiomClient by fake {
+            override suspend fun health(): AxiomHealth {
+                calls++
+                if (calls <= 3) throw AxiomUnavailable("down")
+                gate.await()
+                return AxiomHealth("1")
+            }
+        }
+        val b = CircuitBreaker(flaky, { now })
+        repeat(3) { runCatching { b.health() } }
+        now += 600_000
+        val first = async { b.health() }
+        kotlinx.coroutines.yield()
+        assertFailsWith<AxiomUnavailable> { b.health() }
+        assertEquals(4, calls)
+        gate.complete(Unit)
+        first.await()
+        assertEquals(CircuitBreaker.State.CLOSED, b.state)
+    }
+
+    @Test fun resetClosesImmediately() = runTest {
+        repeat(3) { runCatching { cb.health() } }
+        assertEquals(CircuitBreaker.State.OPEN, cb.state)
+        cb.reset()
         assertEquals(CircuitBreaker.State.CLOSED, cb.state)
     }
 

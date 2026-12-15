@@ -16,7 +16,7 @@ object Outbox {
     /** 넘치면 오래된 사용 로그부터, 없으면 가장 오래된 것부터 버린다. */
     fun enqueue(list: List<OutboxItem>, item: OutboxItem): List<OutboxItem> {
         val out = (list + item).toMutableList()
-        fun over() = out.size > MAX_ITEMS || out.sumOf { it.payload.length } > MAX_BYTES
+        fun over() = out.size > MAX_ITEMS || out.sumOf { it.payload.toByteArray(Charsets.UTF_8).size } > MAX_BYTES
         while (over() && out.size > 1) {
             val i = out.indexOfFirst { it.kind == "usage_log" && it !== item }.takeIf { it >= 0 } ?: 0
             out.removeAt(i)

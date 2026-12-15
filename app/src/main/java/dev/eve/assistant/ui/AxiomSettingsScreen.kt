@@ -74,6 +74,8 @@ fun AxiomSettings(app: EveApp, modifier: Modifier = Modifier) {
             }) { Text("저장") }
             OutlinedButton(onClick = {
                 settings.axiomUrl = url; settings.axiomKey = key
+                scheduleAxiomSync(ctx, settings.axiomConfigured)
+                app.axiom.resetBreaker()
                 scope.launch {
                     testMsg = "확인 중…"
                     testMsg = runCatching { app.axiom.client.health() }.fold(

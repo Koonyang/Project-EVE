@@ -19,12 +19,20 @@ class MemoryStore(context: Context) {
     private val _book = MutableStateFlow(load())
     val book: StateFlow<MemoryBook> = _book.asStateFlow()
 
+    private val backup = File(app.filesDir, "memory.json.bak")
+
+    private fun readBook(f: File): MemoryBook? =
+        if (f.exists()) runCatching { Memories.decode(f.readText()) }.getOrNull() else null
+
+    /**
+     * 순서: memory.json → (깨졌으면 시각 붙여 보존하고) 직전 백업 → 아직 안 옮긴 예전 목록 → 빈 기억.
+     * 이미 옮긴 예전 목록은 다시 가져오지 않는다(지운 기억이 되살아나지 않게).
+     */
     private fun load(): MemoryBook {
-        if (file.exists()) {
-            Memories.decode(file.readText())?.let { return it }
-            // 깨진 파일은 지우지 않고 남겨 둔다.
-            file.renameTo(File(file.parentFile, "memory.json.bad"))
-        }
+        readBook(file)?.let { return it }
+        if (file.exists()) runCatching { file.renameTo(File(app.filesDir, "memory.json.bad-${System.currentTimeMillis()}")) }
+        readBook(backup)?.let { write(it); return it }
+        if (oldPrefs.getBoolean("migrated", false)) return MemoryBook()
         val old = oldPrefs.getString("items", null)?.split('\n')?.filter { it.isNotBlank() }.orEmpty()
         if (old.isEmpty()) return MemoryBook()
         val migrated = Memories.migrate(old, System.currentTimeMillis())
@@ -33,11 +41,13 @@ class MemoryStore(context: Context) {
         return migrated
     }
 
-    private fun write(b: MemoryBook) {
-        val tmp = File(file.parentFile, "memory.json.tmp")
+    /** 실패해도(디스크 가득 등) 앱을 죽이지 않는다. 직전 파일은 .bak으로 남긴다. */
+    private fun write(b: MemoryBook): Boolean = runCatching {
+        val tmp = File(app.filesDir, "memory.json.tmp")
         tmp.writeText(Memories.encode(b))
-        if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
-    }
+        if (file.exists()) file.copyTo(backup, overwrite = true)
+        if (!tmp.renameTo(file)) { file.delete(); check(tmp.renameTo(file)) }
+    }.isSuccess
 
     private fun save(b: MemoryBook) {
         write(b)

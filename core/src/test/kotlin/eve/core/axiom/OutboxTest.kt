@@ -30,6 +30,13 @@ class OutboxTest {
         assertEquals("id29", list.last().id)
     }
 
+    @Test fun byteCapCountsUtf8Bytes() {
+        var list = emptyList<OutboxItem>()
+        repeat(10) { list = Outbox.enqueue(list, item(it, "usage_log", "가".repeat(100_000))) }
+        assertTrue(list.sumOf { it.payload.toByteArray(Charsets.UTF_8).size } <= Outbox.MAX_BYTES)
+        assertEquals(6, list.size)
+    }
+
     @Test fun decodeCorruptIsEmpty() {
         assertEquals(emptyList(), Outbox.decode("not json"))
         val l = listOf(item(1, "backup"))

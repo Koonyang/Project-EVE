@@ -17,6 +17,15 @@ class CalcTest {
         assertEquals("12", f("3x4"))
     }
 
+    @Test fun hugeResultRejectedQuickly() {
+        val t0 = System.nanoTime()
+        assertNull(Calc.eval("((10^999)^999)^999"))
+        assertNull(Calc.eval("(10^999)^999"))
+        kotlin.test.assertTrue((System.nanoTime() - t0) / 1_000_000 < 200, "too slow")
+        assertNull(Calc.eval("9^999^999"))
+        assertEquals("1,000,000", f("10^6"))
+    }
+
     @Test fun percentIsDivideBy100() = assertEquals("15", f("150*10%"))
 
     @Test fun invalidReturnsNull() {

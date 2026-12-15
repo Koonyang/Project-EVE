@@ -98,6 +98,15 @@ class HttpAxiomClientTest {
         assertFailsWith<AxiomUnavailable> { client(http = fast).health() }
     }
 
+    @Test fun cancellationStopsBlockingCall() = kotlinx.coroutines.runBlocking {
+        server.enqueue(ok("{}").setBodyDelay(30, TimeUnit.SECONDS))
+        val t0 = System.nanoTime()
+        assertFailsWith<kotlinx.coroutines.TimeoutCancellationException> {
+            kotlinx.coroutines.withTimeout(300) { client().health() }
+        }
+        kotlin.test.assertTrue((System.nanoTime() - t0) / 1_000_000 < 2_000, "취소 후에도 호출이 계속됨")
+    }
+
     @Test fun baseUrlTrailingSlashOk() = runTest {
         server.enqueue(ok("""{"version":"1"}"""))
         server.enqueue(ok("""{"version":"1"}"""))

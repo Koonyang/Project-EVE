@@ -2,11 +2,16 @@ package eve.core.axiom
 
 import eve.core.EveJson
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import java.io.IOException
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Response
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
@@ -39,16 +44,29 @@ class HttpAxiomClient(baseUrl: String, private val apiKey: String, private val h
         throw AxiomUnavailable("엑시옴 응답 $code")
     }
 
-    private suspend fun raw(method: String, path: String, body: RequestBody? = null): Pair<Int, String> = withContext(Dispatchers.IO) {
+    /** 코루틴이 취소되면 HTTP 호출도 바로 끊는다(스레드를 붙잡지 않게). */
+    private suspend fun raw(method: String, path: String, body: RequestBody? = null): Pair<Int, String> {
         val req = Request.Builder()
             .url("$base$path")
             .header("Authorization", "Bearer $apiKey")
             .method(method, body)
             .build()
-        try {
-            http.newCall(req).execute().use { res -> res.code to res.body?.string().orEmpty() }
-        } catch (e: java.io.IOException) {
-            throw AxiomUnavailable("엑시옴 연결 실패: ${e.javaClass.simpleName}", e)
+        val call = http.newCall(req)
+        return suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(AxiomUnavailable("엑시옴 연결 실패: ${e.javaClass.simpleName}", e))
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val result = runCatching { response.use { it.code to it.body?.string().orEmpty() } }
+                    result.fold(
+                        { if (cont.isActive) cont.resume(it) },
+                        { e -> if (cont.isActive) cont.resumeWithException(AxiomUnavailable("엑시옴 응답 읽기 실패", e)) },
+                    )
+                }
+            })
         }
     }
 
