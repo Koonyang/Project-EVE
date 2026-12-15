@@ -24,9 +24,10 @@ sealed interface Action {
     data class OpenUrl(val url: String) : Action
     data class RunRoutine(val name: String) : Action
     data class OperateScreen(val goal: String, val app: String?) : Action
-    data class Remember(val fact: String) : Action
+    data class Remember(val fact: String, val topic: eve.core.memory.MemoryTopic? = null) : Action
     data class Forget(val fact: String) : Action
     data class Calculate(val expr: String) : Action
+    data class RecallMemory(val query: String) : Action
 }
 
 object ToolCatalog {
@@ -84,6 +85,10 @@ object ToolCatalog {
         )),
         tool("remember", "사용자에 대해 오래 기억할 정보를 저장한다(이름, 관계, 취향, 습관 등)", listOf("fact"), mapOf(
             "fact" to ("string" to "기억할 내용 한 문장. 예: 사용자 이름은 수현, 엄마는 연락처에 '어머니'로 저장됨"),
+            "topic" to ("string" to "profile|people|habits|prefs|corrections|misc 중 하나. 사용자가 네 실수를 고쳐 주면 corrections"),
+        )),
+        tool("recall_memory", "프롬프트에 없는 기억을 주제나 낱말로 찾는다", listOf("query"), mapOf(
+            "query" to ("string" to "찾을 낱말 또는 주제(사람, 습관, 취향, 프로필, 교정, 기타)"),
         )),
         tool("forget", "저장된 기억을 지운다", listOf("fact"), mapOf(
             "fact" to ("string" to "지울 기억에 들어 있는 낱말이나 문장"),
@@ -127,7 +132,10 @@ object ToolParser {
             })
             "run_routine" -> Action.RunRoutine(o.str("name"))
             "operate_screen" -> Action.OperateScreen(o.str("goal"), o.optStr("app"))
-            "remember" -> Action.Remember(o.str("fact"))
+            "remember" -> Action.Remember(o.str("fact"), o.optStr("topic")?.let { t ->
+                eve.core.memory.MemoryTopic.entries.firstOrNull { it.name.equals(t, ignoreCase = true) }
+            })
+            "recall_memory" -> Action.RecallMemory(o.str("query"))
             "forget" -> Action.Forget(o.str("fact"))
             "calculate" -> Action.Calculate(o.str("expr"))
             else -> throw IllegalArgumentException("알 수 없는 도구: $name")

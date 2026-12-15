@@ -285,21 +285,46 @@ private fun HoursRule(title: String, desc: String, hours: Int, default: Int, onC
     }
 }
 
-/** 빌레의 장기 기억 목록. 대화 중 "기억해 / 잊어"로도 바뀐다. */
+/** 빌레의 장기 기억. 주제별로 보고, 고정·삭제·직접 추가. 대화 중 "기억해 / 잊어"로도 바뀐다. */
 @Composable
 fun MemorySettings(memory: dev.eve.assistant.data.MemoryStore, modifier: Modifier = Modifier) {
-    val items by memory.items.collectAsState()
+    val book by memory.book.collectAsState()
+    var input by remember { mutableStateOf("") }
     SectionColumn(modifier) {
-        Text("대화하다 알게 된 내용을 빌레가 기억해요. \"내 이름은 ○○야, 기억해\"처럼 직접 알려줘도 되고, \"그거 잊어\"라고 하면 지워요. 기기 안에만 저장되고, 대화할 때 AI 서버로 함께 보내져요.",
+        Text("대화하다 알게 된 내용을 빌레가 주제별로 기억해요. \"내 이름은 ○○야, 기억해\"처럼 직접 알려줘도 되고, \"그거 잊어\"라고 하면 지워요. 기기 안에 저장되고, 대화할 때 관련된 것만 AI 서버로 함께 보내져요. 고정한 기억은 꽉 차도 지워지지 않아요.",
             style = MaterialTheme.typography.bodySmall)
-        if (items.isEmpty()) Text("아직 기억하는 게 없어요.")
-        items.forEachIndexed { i, fact ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(fact, Modifier.weight(1f))
-                androidx.compose.material3.TextButton(onClick = { memory.removeAt(i) }) { Text("지우기") }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(input, { input = it }, Modifier.weight(1f), label = { Text("직접 추가") }, singleLine = true)
+            androidx.compose.material3.TextButton(onClick = {
+                if (input.isNotBlank()) { memory.add(input); input = "" }
+            }) { Text("추가") }
+        }
+        if (book.items.isEmpty()) Text("아직 기억하는 게 없어요.")
+        eve.core.memory.MemoryTopic.entries.forEach { topic ->
+            val list = book.items.filter { it.topic == topic }.sortedByDescending { it.updatedAt }
+            if (list.isEmpty()) return@forEach
+            Text("${topic.label} ${list.size}", style = MaterialTheme.typography.titleSmall)
+            list.forEach { item ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.text)
+                        if (item.source == eve.core.memory.MemorySource.AXIOM)
+                            Text("엑시옴", style = MaterialTheme.typography.labelSmall, color = EveColors.SubText)
+                    }
+                    androidx.compose.material3.TextButton(onClick = { memory.setPinned(item.id, !item.pinned) }) {
+                        Text(if (item.pinned) "고정 해제" else "고정")
+                    }
+                    androidx.compose.material3.TextButton(onClick = { memory.removeIds(setOf(item.id)) }) { Text("지우기") }
+                }
             }
         }
-        if (items.isNotEmpty()) {
+        val fromAxiom = book.items.filter { it.source == eve.core.memory.MemorySource.AXIOM }
+        if (fromAxiom.isNotEmpty()) {
+            OutlinedButton(onClick = { memory.removeIds(fromAxiom.map { it.id }.toSet()) }, modifier = Modifier.fillMaxWidth()) {
+                Text("엑시옴이 만든 기억 모두 지우기")
+            }
+        }
+        if (book.items.isNotEmpty()) {
             OutlinedButton(onClick = { memory.clear() }, modifier = Modifier.fillMaxWidth()) { Text("모두 지우기") }
         }
     }

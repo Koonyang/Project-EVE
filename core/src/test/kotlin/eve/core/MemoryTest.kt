@@ -1,5 +1,6 @@
 package eve.core
 
+import eve.core.memory.MemoryTopic
 import java.time.ZonedDateTime
 import java.util.Locale
 import kotlin.test.assertEquals
@@ -8,32 +9,32 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
 class MemoryTest {
-    @Test fun addDedupesAndCaps() {
-        var l = MemoryList.add(emptyList(), " 이름은 수현 ")
-        l = MemoryList.add(l, "이름은 수현")
-        assertEquals(listOf("이름은 수현"), l)
-        repeat(MemoryList.MAX_ITEMS + 5) { l = MemoryList.add(l, "사실 $it") }
-        assertEquals(MemoryList.MAX_ITEMS, l.size)
-        assertEquals("사실 ${MemoryList.MAX_ITEMS + 4}", l.last())
-    }
-
-    @Test fun removeBySubstring() {
-        val (kept, gone) = MemoryList.remove(listOf("커피는 아이스 아메리카노", "이름은 수현"), "커피")
-        assertEquals(listOf("이름은 수현"), kept)
-        assertEquals(listOf("커피는 아이스 아메리카노"), gone)
-    }
-
     @Test fun parsesTools() {
         assertEquals(Action.Remember("고양이 이름은 보리"), ToolParser.parse("remember", """{"fact":"고양이 이름은 보리"}""").getOrThrow())
         assertEquals(Action.Forget("보리"), ToolParser.parse("forget", """{"fact":"보리"}""").getOrThrow())
     }
 
-    @Test fun promptIncludesMemoriesAndChatRules() {
+    @Test fun parsesRememberWithTopic() {
+        assertEquals(Action.Remember("엄마 생일 5월", MemoryTopic.PEOPLE),
+            ToolParser.parse("remember", """{"fact":"엄마 생일 5월","topic":"people"}""").getOrThrow())
+        assertEquals(Action.Remember("x", null), ToolParser.parse("remember", """{"fact":"x","topic":"weird"}""").getOrThrow())
+        assertEquals(Action.RecallMemory("엄마"), ToolParser.parse("recall_memory", """{"query":"엄마"}""").getOrThrow())
+    }
+
+    @Test fun promptIncludesMemoryBlockAndRules() {
         val now = ZonedDateTime.parse("2026-12-11T09:00+09:00[Asia/Seoul]")
-        val p = systemPrompt(now, Locale.KOREA, memories = listOf("이름은 수현"))
-        assertTrue(p.contains("- 이름은 수현"))
-        assertTrue(p.contains("remember"))
+        val p = systemPrompt(now, Locale.KOREA, memoryBlock = "사용자에 대해 기억하는 것:\n- 이름은 수현")
+        assertTrue(p.endsWith("사용자에 대해 기억하는 것:\n- 이름은 수현"))
+        assertTrue(p.contains("corrections"))
+        assertTrue(p.contains("recall_memory"))
         assertFalse(systemPrompt(now, Locale.KOREA).contains("기억하는 것:"))
+    }
+
+    @Test fun lockedRecallNeedsVoiceAndCalculateIsHarmless() {
+        val locked = SecurityContext(locked = true)
+        assertEquals(Decision.REQUIRE_UNLOCK, decide(Action.RecallMemory("x"), locked, false))
+        assertEquals(Decision.ALLOW, decide(Action.RecallMemory("x"), locked.copy(voiceVerified = true), false))
+        assertEquals(Decision.ALLOW, decide(Action.Calculate("1+1"), locked, false))
     }
 
     @Test fun lockedStrangerCannotChangeMemory() {

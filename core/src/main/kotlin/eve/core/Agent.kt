@@ -22,15 +22,15 @@ class Agent(
     private val terminalTools: Set<String> = setOf("run_routine", "operate_screen"),
     /** AI 화면 조작 사용 여부. 끄면 operate_screen 도구를 목록에서 뺀다. */
     private val screenAgent: Boolean = false,
-    /** 사용자 장기 기억. 시스템 프롬프트에 넣는다. */
-    private val memories: List<String> = emptyList(),
+    /** 이번 요청에 고른 기억 블록(selectMemories(...).toPrompt()). 시스템 프롬프트 끝에 넣는다. */
+    private val memoryBlock: String = "",
     /** 보낼 대화 기록 최대 길이(system 제외). */
     private val maxHistory: Int = 40,
 ) {
     private val tools = if (screenAgent) ToolCatalog.specs else ToolCatalog.specs.filter { it.function.name != "operate_screen" }
 
     suspend fun run(history: MutableList<ChatMessage>, userText: String): String {
-        val system = ChatMessage("system", systemPrompt(clock(), locale, name, routines, screenAgent, memories))
+        val system = ChatMessage("system", systemPrompt(clock(), locale, name, routines, screenAgent, memoryBlock))
         if (history.firstOrNull()?.role == "system") history[0] = system else history.add(0, system)
         history += ChatMessage("user", userText)
         trimHistory(history, maxHistory)

@@ -117,7 +117,10 @@ class ChatController(
                     name = settings.assistantName, routines = routineSummary(routines.routines.value),
                     screenAgent = settings.screenAgentEnabled &&
                         dev.eve.assistant.access.EveAccessibilityService.isEnabled(appContext),
-                    memories = if (canSeeMemories()) memory.items.value else emptyList())
+                    memoryBlock = if (canSeeMemories()) eve.core.memory.selectMemories(
+                        memory.book.value, t,
+                        history.takeLast(4).filter { it.role != "system" }.mapNotNull { it.content },
+                    ).toPrompt() else "")
                 val out = agent.run(history, t).ifBlank { "완료했어요." }
                 add(out)
                 onReply?.invoke(out)

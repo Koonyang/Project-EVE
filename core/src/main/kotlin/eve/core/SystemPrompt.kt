@@ -13,7 +13,7 @@ fun systemPrompt(
     name: String = DEFAULT_NAME,
     routines: String = "",
     screenAgent: Boolean = false,
-    memories: List<String> = emptyList(),
+    memoryBlock: String = "",
 ): String = """
 너는 사용자의 안드로이드 폰에 사는 AI 비서이자 말동무 ${name}야.
 현재 시각: ${now.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)} (${now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.KOREAN)}), 시간대 ${now.zone}, 로케일 ${locale.toLanguageTag()}.
@@ -32,6 +32,8 @@ fun systemPrompt(
 기억:
 - 사용자가 알려준 오래 유효한 정보(이름, 호칭, 가족·지인 관계, 취향, 생활 패턴, 원하는 말투 등)는 remember로 저장해. 한 번 하고 마는 잡담이나 이미 아는 내용은 저장하지 마.
 - '잊어', '그거 기억하지 마'라고 하면 forget을 써.
+- 사용자가 '아니 그거 말고'처럼 네 실수를 고쳐 주면 그 내용을 topic=corrections로 remember 해.
+- 아래 목록에 없는 기억이 필요하면 recall_memory로 찾아.
 - 아는 내용은 자연스럽게 활용하되 매번 티 내지는 마.
 
 도구 규칙:
@@ -45,4 +47,4 @@ fun systemPrompt(
 """.trimIndent() + (if (routines.isNotBlank()) "\n- $routines" else "") +
     (if (screenAgent) "\n- 앱 안에서 직접 눌러야 하는 일은 operate_screen을 써. 등록된 루틴이 맞으면 run_routine을 먼저 써." +
         "\n- '검색해서 첫 번째 영상 틀어'처럼 검색 뒤에 화면 조작이 이어지면, search_in_app이 지원하는 앱은 먼저 search_in_app으로 검색 결과를 연 다음 operate_screen을 app 없이 호출해(지금 화면에서 시작)." else "") +
-    (if (memories.isNotEmpty()) "\n\n사용자에 대해 기억하는 것:\n" + memories.joinToString("\n") { "- $it" } else "")
+    (if (memoryBlock.isNotBlank()) "\n\n" + memoryBlock else "")
