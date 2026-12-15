@@ -28,3 +28,17 @@ object Outbox {
 
     fun decode(json: String): List<OutboxItem> = runCatching { EveJson.decodeFromString(ser, json) }.getOrDefault(emptyList())
 }
+
+/** 백그라운드 동기화 상태. pendingJobs: 엑시옴 작업 id → 기능. */
+@Serializable
+data class AxiomSyncState(
+    val pendingJobs: Map<String, AxiomFeature> = emptyMap(),
+    val lastSyncAt: Long? = null,
+    val lastBackupAt: Long? = null,
+) {
+    fun encode(): String = EveJson.encodeToString(serializer(), this)
+
+    companion object {
+        fun decode(json: String): AxiomSyncState = runCatching { EveJson.decodeFromString(serializer(), json) }.getOrDefault(AxiomSyncState())
+    }
+}

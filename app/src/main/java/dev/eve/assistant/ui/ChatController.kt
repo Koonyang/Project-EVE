@@ -41,6 +41,7 @@ class ChatController(
     private val routines: RoutineRepository,
     private val scope: CoroutineScope,
     val memory: dev.eve.assistant.data.MemoryStore = dev.eve.assistant.data.MemoryStore(context),
+    private val axiom: dev.eve.assistant.axiom.AxiomRepository? = null,
 ) {
     private val appContext = context.applicationContext
     private val _messages = MutableStateFlow<List<UiMessage>>(emptyList())
@@ -84,6 +85,13 @@ class ChatController(
         },
     )
 
+    /** 사용 기록(설정에서 켰고 엑시옴을 쓸 때만)을 남기는 실행기. 대화와 루틴 직접 실행 모두 이걸 쓴다. */
+    private val loggedExecutor = eve.core.axiom.LoggingExecutor(
+        executor,
+        enabled = { axiom != null && settings.usageLogEnabled && settings.axiomConfigured },
+        sink = { e -> axiom?.appendUsage(e) },
+    )
+
     /** 진행 중인 AI 화면 조작을 멈춘다(대화창을 다시 열었을 때). */
     fun stopScreen(fromReturn: Boolean = false) = executor.stopScreen(fromReturn)
     /** 루틴 재생 결과용. 대화창은 이미 닫혀 onReply가 없으므로 앱 수준에서 읽는다(설정의 읽기 옵션 따름). */
@@ -114,7 +122,7 @@ class ChatController(
         job = scope.launch {
             val mark = history.size
             try {
-                val agent = Agent(OpenAiChatClient(settings.baseUrl, settings.apiKey, settings.model), executor,
+                val agent = Agent(OpenAiChatClient(settings.baseUrl, settings.apiKey, settings.model), loggedExecutor,
                     name = settings.assistantName, routines = routineSummary(routines.routines.value),
                     screenAgent = settings.screenAgentEnabled &&
                         dev.eve.assistant.access.EveAccessibilityService.isEnabled(appContext),
@@ -145,7 +153,7 @@ class ChatController(
         _busy.value = true
         job = scope.launch {
             try {
-                val out = executor.execute(Action.RunRoutine(name))
+                val out = loggedExecutor.execute(Action.RunRoutine(name))
                 history += ChatMessage("user", text)
                 history += ChatMessage("assistant", out)
                 add(out)

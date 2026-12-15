@@ -33,6 +33,7 @@ private val MENU = listOf(
     MenuItem("시작", "처음 쓰는 방법과 권한"),
     MenuItem("업데이트", "새 버전 확인"),
     MenuItem("기억", "빌레가 기억하는 나에 대한 것 보기·지우기"),
+    MenuItem("엑시옴", "분석 서버 연결, 기능별 사용 단계, 사용 기록"),
 )
 
 /** 상단 ← 제목 줄. */
@@ -80,6 +81,7 @@ fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit
             3 -> SecuritySettings(app.settings, onSaved = toMenu, modifier = content)
             SETTINGS_ONBOARDING -> OnboardingScreen(content)
             6 -> MemorySettings(app.controller.memory, content)
+            7 -> AxiomSettings(app, content)
             else -> UpdateScreen(app, content)
         }
     }

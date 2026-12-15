@@ -38,6 +38,31 @@ class SecureSettings(context: Context) {
         get() = prefs.getString("api_key", null)?.let { decrypt(it) }.orEmpty()
         set(v) = prefs.edit().putString("api_key", encrypt(v.trim())).apply()
 
+    /** 엑시옴(분석 서버) 주소. 비면 엑시옴을 안 쓴다. */
+    var axiomUrl: String
+        get() = prefs.getString("axiom_url", null).orEmpty()
+        set(v) = prefs.edit().putString("axiom_url", v.trim()).apply()
+
+    /** 빌레 전용 엑시옴 키. API 키와 같은 방식으로 암호화. */
+    var axiomKey: String
+        get() = prefs.getString("axiom_key", null)?.let { decrypt(it) }.orEmpty()
+        set(v) = prefs.edit().putString("axiom_key", encrypt(v.trim())).apply()
+
+    val axiomConfigured: Boolean get() = axiomUrl.isNotBlank() && axiomKey.isNotBlank()
+
+    fun axiomMode(f: eve.core.axiom.AxiomFeature): eve.core.axiom.AxiomMode =
+        prefs.getString("axiom_mode_${f.wire}", null)
+            ?.let { v -> eve.core.axiom.AxiomMode.entries.firstOrNull { it.name == v } }
+            ?: eve.core.axiom.AxiomMode.ASSIST
+
+    fun setAxiomMode(f: eve.core.axiom.AxiomFeature, m: eve.core.axiom.AxiomMode) =
+        prefs.edit().putString("axiom_mode_${f.wire}", m.name).apply()
+
+    /** 루틴 제안용 사용 기록 수집. 기본 꺼짐. */
+    var usageLogEnabled: Boolean
+        get() = prefs.getBoolean("usage_log", false)
+        set(v) = prefs.edit().putBoolean("usage_log", v).apply()
+
     /** GitHub Actions 읽기 전용 토큰(자동업데이트용). API 키와 같은 방식으로 암호화. */
     var githubToken: String
         get() = prefs.getString("gh_token", null)?.let { decrypt(it) }.orEmpty()

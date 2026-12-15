@@ -12,5 +12,11 @@ class EveApp : Application() {
     val gate by lazy { ConfirmGate() }
     val routines by lazy { RoutineRepository(this) }
     val updater by lazy { dev.eve.assistant.update.AppUpdater(this, settings) }
-    val controller by lazy { ChatController(this, settings, gate, routines, MainScope()) }
+    val axiom by lazy { dev.eve.assistant.axiom.AxiomRepository(this, settings) }
+    val controller by lazy { ChatController(this, settings, gate, routines, MainScope(), axiom = axiom) }
+
+    override fun onCreate() {
+        super.onCreate()
+        dev.eve.assistant.axiom.scheduleAxiomSync(this, settings.axiomConfigured)
+    }
 }
