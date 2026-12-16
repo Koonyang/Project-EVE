@@ -4,15 +4,12 @@ import android.content.Context
 import dev.eve.assistant.data.SecureSettings
 import eve.core.EveJson
 import eve.core.call.FollowUp
+import eve.core.call.PendingFollowUp
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
-
-@Serializable
-data class PendingFollowUp(val id: Int, val item: FollowUp, val createdAt: Long)
 
 /**
  * 통화에서 뽑은 제안만 둔다(받아쓰기 원문은 없음). 키스토어 키로 암호화해 앱 내부에 저장하고 7일 지나면 버린다.

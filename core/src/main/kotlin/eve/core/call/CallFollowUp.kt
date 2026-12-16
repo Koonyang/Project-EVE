@@ -29,6 +29,10 @@ sealed interface FollowUp {
     data class Trip(val to: String, val from: String?, val date: String?, val time: String?, val mode: TripMode) : FollowUp
 }
 
+/** 기기에 암호화해 둔 대기 제안. */
+@Serializable
+data class PendingFollowUp(val id: Int, val item: FollowUp, val createdAt: Long)
+
 object CallFollowUps {
     const val MAX_TRANSCRIPT = 8000
     const val MAX_ITEMS = 3
