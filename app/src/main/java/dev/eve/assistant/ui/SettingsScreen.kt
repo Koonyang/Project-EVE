@@ -140,6 +140,7 @@ fun BasicSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modif
 fun PresetSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modifier = Modifier) {
     var baseUrl by remember { mutableStateOf(settings.baseUrl) }
     var model by remember { mutableStateOf(settings.model) }
+    var fallbackModel by remember { mutableStateOf(settings.fallbackModel) }
     var apiKey by remember { mutableStateOf(settings.apiKey) }
 
     SectionColumn(modifier) {
@@ -156,12 +157,15 @@ fun PresetSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
             label = { Text("서버 주소 (Base URL)") }, singleLine = true)
         OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(),
             label = { Text("모델 이름") }, singleLine = true)
+        OutlinedTextField(fallbackModel, { fallbackModel = it }, Modifier.fillMaxWidth(),
+            label = { Text("예비 모델 (서버 과부하 때만, 비우면 안 씀)") }, singleLine = true)
         OutlinedTextField(apiKey, { apiKey = it }, Modifier.fillMaxWidth(),
             label = { Text("API 키") }, singleLine = true,
             visualTransformation = PasswordVisualTransformation())
         EveButton(onClick = {
             settings.baseUrl = baseUrl
             settings.model = model
+            settings.fallbackModel = fallbackModel
             settings.apiKey = apiKey
             onSaved()
         }, modifier = Modifier.fillMaxWidth()) { Text("저장") }

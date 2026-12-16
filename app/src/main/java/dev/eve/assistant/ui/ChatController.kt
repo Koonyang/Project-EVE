@@ -81,7 +81,7 @@ class ChatController(
         onNeedBackground = { _background.tryEmit(Unit) },
         memory = memory,
         screenClient = {
-            if (settings.isConfigured) OpenAiChatClient(settings.baseUrl, settings.apiKey, settings.model) else null
+            if (settings.isConfigured) newChatClient() else null
         },
     )
 
@@ -97,6 +97,10 @@ class ChatController(
     /** 루틴 재생 결과용. 대화창은 이미 닫혀 onReply가 없으므로 앱 수준에서 읽는다(설정의 읽기 옵션 따름). */
     private val routineSpeaker by lazy { Speaker(appContext, settings) }
     private var job: Job? = null
+
+    /** 요청마다 새로 만든다: 과부하로 예비 모델에 넘어가도 다음 요청은 원래 모델로 돌아온다. */
+    private fun newChatClient() =
+        eve.core.chatClientFor(settings.baseUrl, settings.apiKey, settings.model, settings.fallbackModel)
 
     fun send(text: String) {
         val t = text.trim()
@@ -122,7 +126,7 @@ class ChatController(
         job = scope.launch {
             val mark = history.size
             try {
-                val agent = Agent(OpenAiChatClient(settings.baseUrl, settings.apiKey, settings.model), loggedExecutor,
+                val agent = Agent(newChatClient(), loggedExecutor,
                     name = settings.assistantName, routines = routineSummary(routines.routines.value),
                     screenAgent = settings.screenAgentEnabled &&
                         dev.eve.assistant.access.EveAccessibilityService.isEnabled(appContext),

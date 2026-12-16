@@ -25,6 +25,11 @@ class SecureSettings(context: Context) {
         get() = prefs.getString("model", null) ?: PRESETS[0].defaultModel
         set(v) = prefs.edit().putString("model", v.trim()).apply()
 
+    /** 원래 모델이 과부하(503 등)일 때 그 요청만 대신 쓸 모델. 비면 안 씀. */
+    var fallbackModel: String
+        get() = prefs.getString("fallback_model", null).orEmpty()
+        set(v) = prefs.edit().putString("fallback_model", v.trim()).apply()
+
     var ttsEnabled: Boolean
         get() = prefs.getBoolean("tts", true)
         set(v) = prefs.edit().putBoolean("tts", v).apply()
