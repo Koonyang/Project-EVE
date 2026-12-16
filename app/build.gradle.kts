@@ -22,17 +22,30 @@ android {
     }
 
     // 고정 서명 키: 빌드마다 서명이 같아야 기존 앱 위에 업데이트로 설치된다.
-    val signing = Properties().apply { rootProject.file("app/signing.properties").inputStream().use { load(it) } }
+    // 키는 저장소에 두지 않는다. CI는 GitHub Secrets(EVE_KEYSTORE_BASE64/EVE_KEYSTORE_PASSWORD)에서,
+    // 로컬은 git에 안 올라가는 app/signing.properties(storeFile/storePassword/keyAlias/keyPassword)에서 읽는다.
+    val ciStore = System.getenv("EVE_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+    val localProps = rootProject.file("app/signing.properties").takeIf { it.exists() }
+        ?.let { f -> Properties().apply { f.inputStream().use { load(it) } } }
+    if (System.getenv("CI") != null && ciStore == null) {
+        throw GradleException("서명 키 없음: GitHub Secrets에 EVE_KEYSTORE_BASE64, EVE_KEYSTORE_PASSWORD를 등록하세요.")
+    }
     signingConfigs {
-        create("eve") {
-            storeFile = file(signing.getProperty("storeFile"))
-            storePassword = signing.getProperty("storePassword")
-            keyAlias = signing.getProperty("keyAlias")
-            keyPassword = signing.getProperty("keyPassword")
+        if (ciStore != null) create("eve") {
+            storeFile = ciStore
+            storePassword = System.getenv("EVE_KEYSTORE_PASSWORD")
+            keyAlias = "eve"
+            keyPassword = System.getenv("EVE_KEYSTORE_PASSWORD")
+        } else if (localProps != null) create("eve") {
+            storeFile = file(localProps.getProperty("storeFile"))
+            storePassword = localProps.getProperty("storePassword")
+            keyAlias = localProps.getProperty("keyAlias")
+            keyPassword = localProps.getProperty("keyPassword")
         }
     }
     buildTypes {
-        getByName("debug") { signingConfig = signingConfigs.getByName("eve") }
+        // 키가 없으면(로컬) 기본 디버그 키로 서명 — 기존 설치본 위에 업데이트는 안 됨.
+        signingConfigs.findByName("eve")?.let { cfg -> getByName("debug") { signingConfig = cfg } }
     }
 
     buildFeatures {

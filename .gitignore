@@ -6,3 +6,8 @@ local.properties
 .superpowers/
 .kotlin/
 app/libs/
+
+# 서명 키 (GitHub Secrets에만 보관)
+*.jks
+*.keystore
+app/signing.properties

@@ -17,7 +17,17 @@ jobs:
         run: echo "ANDROID_HOME=$ANDROID_HOME"
       - name: Core tests
         run: ./gradlew :core:test
+      - name: Restore signing key
+        env:
+          EVE_KEYSTORE_BASE64: ${{ secrets.EVE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$EVE_KEYSTORE_BASE64" ]; then
+            echo "$EVE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/eve.jks"
+            echo "EVE_KEYSTORE_FILE=$RUNNER_TEMP/eve.jks" >> "$GITHUB_ENV"
+          fi
       - name: Build debug APK
+        env:
+          EVE_KEYSTORE_PASSWORD: ${{ secrets.EVE_KEYSTORE_PASSWORD }}
         run: |
           if [ -d app ]; then ./gradlew :app:assembleDebug; else echo "no app module yet"; fi
       - uses: actions/upload-artifact@v4

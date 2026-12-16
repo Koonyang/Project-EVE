@@ -106,7 +106,7 @@ AI 화면 조작 확인 체크리스트
 2. `tools/update.bat` 을 platform-tools 폴더에 한 번 복사해 두기
 3. 폰: 개발자 옵션 켜기 → 무선 디버깅 켜기
 4. `update.bat` 더블클릭 → "업데이트 완료!"
-설정·목소리 등록은 유지됨. (고정 서명 키 `app/eve-signing.jks` 로 서명 — 저장소를 공개로 바꾸지 말 것)
+설정·목소리 등록은 유지됨. (고정 서명 키로 서명 — 키는 GitHub Secrets `EVE_KEYSTORE_BASE64`·`EVE_KEYSTORE_PASSWORD`에만 보관)
 
 ## 개발
 - `core/`: 순수 Kotlin 로직 (테스트: `./gradlew :core:test`)
