@@ -131,6 +131,20 @@ class SecureSettings(context: Context) {
         get() = prefs.getBoolean("lock_rules", true)
         set(v) = prefs.edit().putBoolean("lock_rules", v).apply()
 
+    /** 통화 후 할 일 제안. 기본 꺼짐, 사용자가 동의해야 켜진다. */
+    var callFollowUpEnabled: Boolean
+        get() = prefs.getBoolean("call_followup", false)
+        set(v) = prefs.edit().putBoolean("call_followup", v).apply()
+
+    /** 여기(초, MediaStore DATE_ADDED)보다 나중에 생긴 통화녹음만 본다. 켤 때 지금으로 맞춰 과거 녹음은 안 건드림. */
+    var callWatermark: Long
+        get() = prefs.getLong("call_watermark", Long.MAX_VALUE)
+        set(v) = prefs.edit().putLong("call_watermark", v).apply()
+
+    /** 다른 민감 데이터도 API 키와 같은 키스토어 키로 암호화. */
+    fun seal(plain: String): String = encrypt(plain)
+    fun unseal(stored: String): String? = decrypt(stored)
+
     val isConfigured: Boolean get() = apiKey.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank()
 
     private fun key(): SecretKey {

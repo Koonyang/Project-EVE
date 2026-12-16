@@ -1,0 +1,114 @@
+package dev.eve.assistant.call
+
+import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.CalendarContract
+import android.widget.Toast
+import dev.eve.assistant.EveApp
+import dev.eve.assistant.R
+import eve.core.call.CallFollowUps
+import eve.core.call.FollowUp
+import eve.core.searchUrl
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.MonthDay
+import java.time.ZoneId
+
+/** 제안 → 실제로 열 화면. 캘린더는 저장 화면만 띄우고(사용자가 한 번 더 확인), 교통은 검색만 연다. */
+object CallActions {
+    fun intentFor(f: FollowUp): Intent? = when (f) {
+        is FollowUp.Birthday -> {
+            val today = LocalDate.now()
+            var d = MonthDay.of(f.month, f.day).atYear(today.year)
+            if (d.isBefore(today)) d = MonthDay.of(f.month, f.day).atYear(today.year + 1)
+            calendar("${f.person} 생일", d, null, null).putExtra(CalendarContract.Events.RRULE, "FREQ=YEARLY")
+        }
+        is FollowUp.Event -> calendar(f.title, LocalDate.parse(f.date), f.time?.let(LocalTime::parse), f.place)
+        is FollowUp.Trip -> searchUrl("네이버", CallFollowUps.tripQuery(f))?.takeIf { it.startsWith("https://") }
+            ?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it)) }
+    }
+
+    private fun calendar(title: String, date: LocalDate, time: LocalTime?, place: String?): Intent {
+        val zone = ZoneId.systemDefault()
+        val begin = (time?.let { date.atTime(it) } ?: date.atStartOfDay()).atZone(zone).toInstant().toEpochMilli()
+        val end = begin + if (time == null) 24 * 3600_000L else 3600_000L
+        return Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+            .putExtra(CalendarContract.Events.TITLE, title)
+            .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin)
+            .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, end)
+            .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, time == null)
+            .apply { place?.let { putExtra(CalendarContract.Events.EVENT_LOCATION, it) } }
+    }
+}
+
+/** 알림. 잠금화면엔 내용 없이 "제안이 있어요"만 보인다. */
+object CallNotifier {
+    private const val CH = "call_followup"
+    const val EXTRA_ID = "id"
+
+    fun show(context: Context, p: PendingFollowUp) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CH, "통화 후 할 일", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+        })
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val act = PendingIntent.getActivity(context, p.id,
+            Intent(context, CallActionActivity::class.java).putExtra(EXTRA_ID, p.id), flags)
+        val dismiss = PendingIntent.getBroadcast(context, p.id,
+            Intent(context, CallDismissReceiver::class.java).putExtra(EXTRA_ID, p.id), flags)
+        val public = Notification.Builder(context, CH).setSmallIcon(R.drawable.ic_stat_working)
+            .setContentTitle("통화 후 할 일 제안이 있어요").build()
+        val n = Notification.Builder(context, CH)
+            .setSmallIcon(R.drawable.ic_stat_working)
+            .setContentTitle("통화 후 할 일")
+            .setContentText(CallFollowUps.question(p.item))
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(public)
+            .setContentIntent(act)
+            .setDeleteIntent(dismiss)
+            .setAutoCancel(true)
+            .setTimeoutAfter(CallFollowUpStore.TTL_MS)
+            .addAction(Notification.Action.Builder(null, CallFollowUps.actionLabel(p.item), act).build())
+            .addAction(Notification.Action.Builder(null, "괜찮아요", dismiss).build())
+            .build()
+        nm.notify(p.id, n)
+    }
+
+    fun cancel(context: Context, id: Int) = context.getSystemService(NotificationManager::class.java).cancel(id)
+
+    fun cancelAll(context: Context, ids: List<Int>) = ids.forEach { cancel(context, it) }
+}
+
+/** 알림의 실행 버튼. 저장된 제안을 꺼내 해당 화면을 열고 바로 지운다. 외부에 노출 안 됨. */
+class CallActionActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val app = application as EveApp
+        val id = intent.getIntExtra(CallNotifier.EXTRA_ID, -1)
+        val p = app.callFollowUps.get(id)
+        CallNotifier.cancel(this, id)
+        if (p != null) {
+            app.callFollowUps.remove(id)
+            val target = CallActions.intentFor(p.item)
+            val ok = target != null && runCatching { startActivity(target) }.isSuccess
+            if (!ok) Toast.makeText(this, "열 수 있는 앱이 없어요.", Toast.LENGTH_SHORT).show()
+        }
+        finish()
+    }
+}
+
+class CallDismissReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getIntExtra(CallNotifier.EXTRA_ID, -1)
+        (context.applicationContext as EveApp).callFollowUps.remove(id)
+        CallNotifier.cancel(context, id)
+    }
+}

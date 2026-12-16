@@ -13,10 +13,12 @@ class EveApp : Application() {
     val routines by lazy { RoutineRepository(this) }
     val updater by lazy { dev.eve.assistant.update.AppUpdater(this, settings) }
     val axiom by lazy { dev.eve.assistant.axiom.AxiomRepository(this, settings) }
+    val callFollowUps by lazy { dev.eve.assistant.call.CallFollowUpStore(this, settings) }
     val controller by lazy { ChatController(this, settings, gate, routines, MainScope(), axiom = axiom) }
 
     override fun onCreate() {
         super.onCreate()
         dev.eve.assistant.axiom.scheduleAxiomSync(this, settings.axiomConfigured)
+        if (settings.callFollowUpEnabled) dev.eve.assistant.call.scheduleCallWatch(this)
     }
 }
