@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -42,6 +43,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
@@ -103,25 +107,50 @@ fun ChatScreen(
 
 @Composable
 private fun Message(m: UiMessage) {
-    if (m.fromUser) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-            Text(
-                m.text,
-                color = EveColors.OnUserBubble,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier
-                    .widthIn(max = 300.dp)
-                    .background(EveColors.UserBubble, RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp))
-                    .padding(horizontal = 18.dp, vertical = 11.dp),
-            )
+    val shown = if (!m.fromUser && m.isError) "⚠ ${m.text}" else m.text
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = if (m.fromUser) Alignment.End else Alignment.Start,
+    ) {
+        SelectionContainer {
+            if (m.fromUser) {
+                Text(
+                    shown,
+                    color = EveColors.OnUserBubble,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier
+                        .widthIn(max = 300.dp)
+                        .background(EveColors.UserBubble, RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp))
+                        .padding(horizontal = 18.dp, vertical = 11.dp),
+                )
+            } else {
+                Text(
+                    shown,
+                    color = if (m.isError) EveColors.Error else EveColors.Text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.fillMaxWidth().padding(end = 24.dp),
+                )
+            }
         }
-    } else {
-        Text(
-            if (m.isError) "⚠ ${m.text}" else m.text,
-            color = if (m.isError) EveColors.Error else EveColors.Text,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.fillMaxWidth().padding(end = 24.dp),
-        )
+        CopyButton(m.text)
+    }
+}
+
+@Composable
+private fun CopyButton(text: String) {
+    val clipboard = LocalClipboardManager.current
+    val ctx = LocalContext.current
+    IconButton(
+        onClick = {
+            clipboard.setText(AnnotatedString(text))
+            // Android 13+는 시스템이 복사 알림을 직접 띄운다.
+            if (android.os.Build.VERSION.SDK_INT < 33) {
+                android.widget.Toast.makeText(ctx, "복사했어요", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        },
+        modifier = Modifier.size(32.dp),
+    ) {
+        Icon(EveIcons.Copy, contentDescription = "복사", tint = EveColors.SubText, modifier = Modifier.size(16.dp))
     }
 }
 

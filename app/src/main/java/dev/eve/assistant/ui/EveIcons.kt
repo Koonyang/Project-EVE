@@ -92,4 +92,18 @@ object EveIcons {
         arcTo(3f, 3f, 0f, true, true, 9f, 12f)
         arcTo(3f, 3f, 0f, true, true, 15f, 12f)
     }
+
+    val Copy = icon("copy") {
+        // 뒤 장
+        moveTo(15f, 5.5f); lineTo(15f, 5f)
+        quadTo(15f, 4f, 14f, 4f); lineTo(6f, 4f)
+        quadTo(5f, 4f, 5f, 5f); lineTo(5f, 14f)
+        quadTo(5f, 15f, 6f, 15f); lineTo(6.5f, 15f)
+        // 앞 장
+        moveTo(10f, 9f); lineTo(18f, 9f)
+        quadTo(19f, 9f, 19f, 10f); lineTo(19f, 19f)
+        quadTo(19f, 20f, 18f, 20f); lineTo(10f, 20f)
+        quadTo(9f, 20f, 9f, 19f); lineTo(9f, 10f)
+        quadTo(9f, 9f, 10f, 9f); close()
+    }
 }
