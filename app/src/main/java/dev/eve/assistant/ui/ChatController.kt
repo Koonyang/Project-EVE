@@ -125,6 +125,7 @@ class ChatController(
         _busy.value = true
         job = scope.launch {
             val mark = history.size
+            val fixNote = eve.core.memory.Corrections.noteFor(history, t)
             try {
                 val agent = Agent(newChatClient(), loggedExecutor,
                     name = settings.assistantName, routines = routineSummary(routines.routines.value),
@@ -135,6 +136,10 @@ class ChatController(
                         history.takeLast(4).filter { it.role != "system" }.mapNotNull { it.content },
                     ).toPrompt() else "")
                 val out = agent.run(history, t).ifBlank { "완료했어요." }
+                // AI가 교정을 기억하지 않았으면 직접 남긴다(잠금 중 타인 목소리면 저장 안 함).
+                if (fixNote != null && canSeeMemories() &&
+                    !eve.core.memory.Corrections.savedIn(history.drop(history.indexOfLast { it.role == "user" }.coerceAtLeast(0)))
+                ) memory.add(fixNote, eve.core.memory.MemoryTopic.CORRECTIONS)
                 add(out)
                 onReply?.invoke(out)
             } catch (e: CancellationException) {

@@ -28,6 +28,14 @@ class AgentTest {
         assertEquals(listOf("system", "user", "assistant"), history.map { it.role })
     }
 
+    @Test fun correctionAddsHintToSystemPrompt() = runTest {
+        val history = mutableListOf(ChatMessage("user", "알람"), ChatMessage("assistant", "7시에 맞췄어요"))
+        Agent(FakeClient(ChatMessage("assistant", "8시로 바꿨어요")), { "x" }).run(history, "아니 8시라니까")
+        assertTrue(history[0].content!!.contains(CORRECTION_HINT))
+        Agent(FakeClient(ChatMessage("assistant", "네")), { "x" }).run(history, "고마워")
+        assertTrue(!history[0].content!!.contains(CORRECTION_HINT))
+    }
+
     @Test fun executesToolThenAnswers() = runTest {
         val executed = mutableListOf<Action>()
         val client = FakeClient(

@@ -4,6 +4,9 @@ import java.time.ZonedDateTime
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 
+const val CORRECTION_HINT = "방금 사용자 말은 네 직전 답을 고치는 말이야. 고친 대로 처리하고, " +
+    "무엇을 틀렸고 앞으로 어떻게 해야 하는지 한 문장으로 remember(topic=corrections) 해."
+
 const val TOO_MANY_STEPS = "작업이 너무 길어져 중단했어요."
 
 fun interface ActionExecutor {
@@ -30,7 +33,9 @@ class Agent(
     private val tools = if (screenAgent) ToolCatalog.specs else ToolCatalog.specs.filter { it.function.name != "operate_screen" }
 
     suspend fun run(history: MutableList<ChatMessage>, userText: String): String {
-        val system = ChatMessage("system", systemPrompt(clock(), locale, name, routines, screenAgent, memoryBlock))
+        val fix = eve.core.memory.Corrections.noteFor(history, userText) != null
+        val system = ChatMessage("system", systemPrompt(clock(), locale, name, routines, screenAgent, memoryBlock) +
+            (if (fix) "\n\n$CORRECTION_HINT" else ""))
         if (history.firstOrNull()?.role == "system") history[0] = system else history.add(0, system)
         history += ChatMessage("user", userText)
         trimHistory(history, maxHistory)
