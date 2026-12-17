@@ -17,6 +17,9 @@ const val SCREEN_EMPTY_REPLY = "AI가 아무 답도 하지 않아 멈췄어요"
 fun screenMaxSteps(max: Int, last: String) = "${max}단계 안에 못 끝냈어요. 마지막으로 한 일: $last"
 fun screenDeclined(label: String) = "'$label' 안 누르고 멈췄어요"
 
+/** 화면 조작이 어떻게 끝났는지. 실패 기록·루틴 저장 판단용. */
+enum class ScreenOutcome { DONE, AI_FAILED, STUCK, MAX_STEPS, RATE_LIMITED, IMAGE_UNSUPPORTED, NO_SCREENSHOT, UNREADABLE, DECLINED, TEXT_REPLY }
+
 /** 실제로 성공한 동작 하나와 그때 화면. 루틴으로 저장할 때 쓴다. */
 class TracedAction(val action: ScreenAction, val root: UiNode, val item: ScreenItem?)
 
@@ -61,13 +64,18 @@ class ScreenAgent(
     val trace: List<TracedAction> get() = _trace
     private val _trace = mutableListOf<TracedAction>()
 
-    /** 마지막 run이 done으로 끝났는지. */
-    var finished = false
+    /** 마지막 run이 어떻게 끝났는지. 취소되면 null. */
+    var outcome: ScreenOutcome? = null
         private set
+
+    /** 마지막 run이 done으로 끝났는지. */
+    val finished: Boolean get() = outcome == ScreenOutcome.DONE
+
+    private fun end(o: ScreenOutcome, text: String): String { outcome = o; return text }
 
     suspend fun run(goal: String): String {
         _trace.clear()
-        finished = false
+        outcome = null
         val recent = ArrayDeque<String>()
         val keys = ArrayDeque<Pair<Int, String>>()
         var forceImage = false
@@ -76,24 +84,24 @@ class ScreenAgent(
             while (recent.size > RECENT) recent.removeFirst()
         }
         for (step in 1..maxSteps) {
-            val cap = device.capture() ?: return SCREEN_UNREADABLE
+            val cap = device.capture() ?: return end(ScreenOutcome.UNREADABLE, SCREEN_UNREADABLE)
             val view = describeScreen(cap.root, cap.appLabel, cap.width, cap.height)
             var image: String? = null
             if (view.needsImage || forceImage) {
                 image = device.screenshotJpegBase64()
                 val hasButtons = view.items.any { (it.kind == ItemKind.BUTTON || it.kind == ItemKind.INPUT) && it.label.isNotBlank() }
                 // AI가 이미지를 달라고 했는데 못 찍으면 계속 같은 요청을 반복하므로 멈춘다(무료 한도 보호).
-                if (image == null && (forceImage || !hasButtons)) return SCREEN_NO_SCREENSHOT
+                if (image == null && (forceImage || !hasButtons)) return end(ScreenOutcome.NO_SCREENSHOT, SCREEN_NO_SCREENSHOT)
             }
             forceImage = false
             val user = "목표: $goal\n최근 행동:\n${recent.joinToString("\n").ifEmpty { "(없음)" }}\n현재 화면:\n${view.text}"
             val msgs = listOf(ChatMessage("system", SYSTEM), ChatMessage("user", user, imageJpegBase64 = image))
             val reply = try {
-                ask(msgs, image != null) ?: return SCREEN_RATE_LIMITED
+                ask(msgs, image != null) ?: return end(ScreenOutcome.RATE_LIMITED, SCREEN_RATE_LIMITED)
             } catch (e: ImageRejected) {
-                return SCREEN_IMAGE_UNSUPPORTED
+                return end(ScreenOutcome.IMAGE_UNSUPPORTED, SCREEN_IMAGE_UNSUPPORTED)
             }
-            val call = reply.toolCalls?.firstOrNull() ?: return reply.content?.trim().orEmpty().ifEmpty { SCREEN_EMPTY_REPLY }
+            val call = reply.toolCalls?.firstOrNull() ?: return end(ScreenOutcome.TEXT_REPLY, reply.content?.trim().orEmpty().ifEmpty { SCREEN_EMPTY_REPLY })
             val parsed = ScreenTools.parse(call.function.name, call.function.arguments)
             val action = parsed.getOrNull()
             if (action == null) {
@@ -102,8 +110,8 @@ class ScreenAgent(
                 continue
             }
             when (action) {
-                is ScreenAction.Done -> { finished = true; return action.summary }
-                is ScreenAction.Fail -> return action.reason
+                is ScreenAction.Done -> return end(ScreenOutcome.DONE, action.summary)
+                is ScreenAction.Fail -> return end(ScreenOutcome.AI_FAILED, action.reason)
                 ScreenAction.NeedScreenshot -> {
                     forceImage = true
                     note(action.describe())
@@ -132,19 +140,19 @@ class ScreenAgent(
             val key = view.text.hashCode() to action.describe()
             keys.addLast(key)
             while (keys.size > STUCK_REPEATS) keys.removeFirst()
-            if (keys.size == STUCK_REPEATS && keys.all { it == key }) return SCREEN_STUCK
+            if (keys.size == STUCK_REPEATS && keys.all { it == key }) return end(ScreenOutcome.STUCK, SCREEN_STUCK)
             val riskLabel = when (action) {
                 is ScreenAction.Tap -> item!!.fullLabel
                 is ScreenAction.TapXY -> action.label
                 else -> null
             }
-            if (riskLabel != null && isRisky(riskLabel) && !confirmRisk(riskLabel)) return screenDeclined(riskLabel)
+            if (riskLabel != null && isRisky(riskLabel) && !confirmRisk(riskLabel)) return end(ScreenOutcome.DECLINED, screenDeclined(riskLabel))
             val ok = device.perform(action, item)
             if (ok) _trace += TracedAction(action, cap.root, item)
             note(if (ok) action.describe() else "${action.describe()} 실패")
             onProgress(step, recent.last())
         }
-        return screenMaxSteps(maxSteps, recent.lastOrNull() ?: "(없음)")
+        return end(ScreenOutcome.MAX_STEPS, screenMaxSteps(maxSteps, recent.lastOrNull() ?: "(없음)"))
     }
 
     /** 429면 한 번 기다렸다 재시도. 두 번째도 429면 null. 이미지 보낸 요청의 400은 이미지 불가로. */

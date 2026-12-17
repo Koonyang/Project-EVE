@@ -23,10 +23,16 @@ sealed interface SuggestionBody {
         val triggers: List<String>,
         val packageName: String,
         val steps: List<eve.core.routine.RoutineStep>,
+        /** 기존 루틴을 고친 경로로 바꿀 때 그 루틴 id. */
+        val replaceId: String? = null,
     ) : SuggestionBody {
         fun toRoutine(id: () -> String = { UUID.randomUUID().toString() }) =
-            eve.core.routine.Routine(id(), name, triggers, packageName, steps)
+            eve.core.routine.Routine(replaceId ?: id(), name, triggers, packageName, steps)
     }
+
+    /** 자주 막히는 루틴. 승인하면 그 루틴 편집 화면을 열어 다시 녹화. */
+    @Serializable @SerialName("fix_routine")
+    data class FixRoutine(val routineId: String) : SuggestionBody
 
     @Serializable @SerialName("memory_merge")
     data class MemoryMerge(val removeIds: List<String>, val text: String, val topic: MemoryTopic) : SuggestionBody

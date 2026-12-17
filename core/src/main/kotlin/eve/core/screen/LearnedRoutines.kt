@@ -51,4 +51,15 @@ object LearnedRoutines {
             SuggestionBody.LearnedRoutine(name, listOfNotNull(trigger.takeIf { it.isNotEmpty() }), packageName, steps), now,
         )
     }
+
+    /** 루틴이 failedIndex 단계에서 막혔는데 AI가 이어서 끝냈으면, 앞 단계 + AI 경로로 루틴을 고치자고 제안한다. */
+    fun repair(routine: Routine, failedIndex: Int, fix: List<RoutineStep>, now: Long): Suggestion? {
+        if (fix.isEmpty()) return null
+        val steps = routine.steps.take(failedIndex) + fix
+        return Suggestion(
+            UUID.randomUUID().toString(), "'${routine.name}' 루틴을 고칠까요?",
+            "${failedIndex + 1}단계가 안 보여서 AI가 대신 끝냈어요. 그 경로로 루틴을 바꾸면 다음엔 안 막혀요.",
+            SuggestionBody.LearnedRoutine(routine.name, routine.triggers, routine.packageName, steps, replaceId = routine.id), now,
+        )
+    }
 }

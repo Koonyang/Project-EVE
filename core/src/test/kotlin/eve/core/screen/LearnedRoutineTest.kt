@@ -60,6 +60,16 @@ class LearnedRoutineTest {
         assertNull(LearnedRoutines.suggest("인강 이어보기 틀어줘", "g", "com.hackers", steps, listOf(r), 5L))
     }
 
+    @Test fun repairKeepsRoutineAndStepsBeforeFailure() {
+        val old = Routine("r1", "인강", listOf("인강"), "com.hackers", LearnedRoutines.steps(listOf(tap(1), tap(2)))!!)
+        val fix = LearnedRoutines.steps(listOf(tap(2)))!!
+        val s = assertNotNull(LearnedRoutines.repair(old, failedIndex = 1, fix, 5L))
+        val r = (s.body as SuggestionBody.LearnedRoutine).toRoutine { "new" }
+        assertEquals("r1", r.id)
+        assertEquals(listOf("인강"), r.triggers)
+        assertEquals(old.steps.take(1) + fix, r.steps)
+    }
+
     @Test fun toRoutine() {
         val steps = LearnedRoutines.steps(listOf(tap(1)))!!
         val r = SuggestionBody.LearnedRoutine("n", listOf("t"), "p", steps).toRoutine { "id" }

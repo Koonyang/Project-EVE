@@ -71,6 +71,7 @@ class ScreenAgentTest {
         val f = agent(FakeClient(call("fail", """{"reason":"못해"}""")), FakeDevice({ three }))
         f.run("x")
         assertTrue(!f.finished)
+        assertEquals(ScreenOutcome.AI_FAILED, f.outcome)
     }
 
     @Test fun plainTextEndsLoop() = runTest {

@@ -70,6 +70,10 @@ class AndroidActionExecutor(
     private val memory: dev.eve.assistant.data.MemoryStore? = null,
     /** 앱을 열고 시작한 AI 화면 조작이 성공했을 때 그 경로(루틴 저장 제안용). */
     private val onScreenLearned: (goal: String, pkg: String, steps: List<eve.core.routine.RoutineStep>) -> Unit = { _, _, _ -> },
+    /** 루틴이 막혔는데 AI가 이어서 끝냈을 때: 막힌 단계 번호(0부터)와 AI가 간 경로. */
+    private val onRoutineRepaired: (Routine, failedIndex: Int, steps: List<eve.core.routine.RoutineStep>) -> Unit = { _, _, _ -> },
+    /** 루틴 재생·AI 화면 조작 실패 기록. */
+    private val onFailure: (eve.core.axiom.FailureEvent) -> Unit = {},
 ) : ActionExecutor {
 
     @Volatile private var screenJob: Job? = null
@@ -196,7 +200,11 @@ class AndroidActionExecutor(
         withContext(Dispatchers.Main) { onLaunched() }
         val out = when (val res = RoutinePlayer(context).play(r)) {
             PlayResult.Ok -> "${r.name} 화면 열었어요"
-            is PlayResult.Failed -> aiTakeover(r, res)
+            is PlayResult.Failed -> {
+                onFailure(eve.core.axiom.FailureEvent(System.currentTimeMillis(), eve.core.axiom.FailureKind.ROUTINE,
+                    routine = r.name, step = res.step, label = res.label, reason = "missing_step"))
+                aiTakeover(r, res)
+            }
                 ?: "${res.step}단계 '${res.label}'을 못 찾았어요. 다시 녹화해 주세요".also { notifyFailure(it) }
             PlayResult.ServiceOff -> "접근성 권한이 꺼져 있어요. 빌레 앱 루틴 탭에서 켜 주세요"
             PlayResult.AppMissing -> "앱이 설치되어 있지 않아요"
@@ -217,7 +225,9 @@ class AndroidActionExecutor(
         }
         stopRequested = false
         screenStartedAt = System.currentTimeMillis()
-        return "AI 이어받기: " + runScreenAgent(svc, client, fallbackGoal(r, res.index))
+        return "AI 이어받기: " + runScreenAgent(svc, client, fallbackGoal(r, res.index)) { agent ->
+            if (agent.finished) eve.core.screen.LearnedRoutines.steps(agent.trace)?.let { onRoutineRepaired(r, res.index, it) }
+        }
     }
 
     private suspend fun operateScreen(a: Action.OperateScreen): String {
@@ -242,8 +252,13 @@ class AndroidActionExecutor(
         } else {
             delay(CLOSE_SETTLE_MS) // 대화창이 닫히고 원래 화면이 보이도록
         }
-        val out = runScreenAgent(svc, client, a.goal) { trace ->
-            if (pkg != null) eve.core.screen.LearnedRoutines.steps(trace)?.let { onScreenLearned(a.goal, pkg, it) }
+        val out = runScreenAgent(svc, client, a.goal) { agent ->
+            if (agent.finished) {
+                if (pkg != null) eve.core.screen.LearnedRoutines.steps(agent.trace)?.let { onScreenLearned(a.goal, pkg, it) }
+            } else eve.core.axiom.Failures.screenReason(agent.outcome)?.let { reason ->
+                onFailure(eve.core.axiom.FailureEvent(System.currentTimeMillis(), eve.core.axiom.FailureKind.SCREEN,
+                    pkg = pkg, app = a.app, reason = reason))
+            }
         }
         withContext(Dispatchers.Main) {
             Toast.makeText(context, out, Toast.LENGTH_LONG).show()
@@ -257,7 +272,7 @@ class AndroidActionExecutor(
         svc: EveAccessibilityService,
         client: ChatClient,
         goal: String,
-        onDone: (List<eve.core.screen.TracedAction>) -> Unit = {},
+        onEnd: (ScreenAgent) -> Unit = {},
     ): String {
         val pm = context.packageManager
         return supervisorScope {
@@ -280,7 +295,7 @@ class AndroidActionExecutor(
                     onProgress = { step, line -> overlay.setProgress(step, SCREEN_MAX_STEPS, line) },
                     maxSteps = SCREEN_MAX_STEPS,
                 )
-                agent.run(goal).also { if (agent.finished) onDone(agent.trace.toList()) }
+                agent.run(goal).also { onEnd(agent) }
             }
             screenJob = job
             if (stopRequested) job.cancel()

@@ -222,12 +222,23 @@ private fun SuggestionCard(
                 androidx.compose.material3.TextButton(onClick = {
                     when (val body = axiom.accept(s.id)?.body) {
                         is eve.core.axiom.SuggestionBody.NewRoutine -> {
+                            body.packageName?.let(axiom::clearAppFailures)
                             startSuggestedRoutine(ctx, body.name, body.triggers, body.packageName)
                             onOpenRoutine()
                         }
                         is eve.core.axiom.SuggestionBody.LearnedRoutine -> {
                             (ctx.applicationContext as dev.eve.assistant.EveApp).routines.save(body.toRoutine())
+                            if (body.replaceId != null) axiom.clearRoutineFailures(body.name)
                             android.widget.Toast.makeText(ctx, "'${body.name}' 루틴을 저장했어요", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                        is eve.core.axiom.SuggestionBody.FixRoutine -> {
+                            val r = (ctx.applicationContext as dev.eve.assistant.EveApp).routines.routines.value
+                                .firstOrNull { it.id == body.routineId }
+                            if (r != null) {
+                                axiom.clearRoutineFailures(r.name)
+                                RoutineDraft.draft = r
+                                onOpenRoutine()
+                            }
                         }
                         is eve.core.axiom.SuggestionBody.MemoryMerge -> memory.applyMerge(body)
                         null -> Unit
@@ -236,6 +247,7 @@ private fun SuggestionCard(
                     Text(when (s.body) {
                         is eve.core.axiom.SuggestionBody.NewRoutine -> "만들기"
                         is eve.core.axiom.SuggestionBody.LearnedRoutine -> "저장"
+                        is eve.core.axiom.SuggestionBody.FixRoutine -> "다시 녹화"
                         is eve.core.axiom.SuggestionBody.MemoryMerge -> "정리하기"
                     })
                 }

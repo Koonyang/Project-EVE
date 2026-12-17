@@ -64,9 +64,12 @@ class AxiomSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
             if (!settings.usageLogEnabled) repo.dropQueued(AxiomFeature.ROUTINE_SUGGEST.wire)
             if (settings.usageLogEnabled && mode(AxiomFeature.ROUTINE_SUGGEST) != AxiomMode.OFF && !queued(AxiomFeature.ROUTINE_SUGGEST)) {
                 val events = repo.usage()
-                if (events.isNotEmpty()) {
+                val failures = repo.failures()
+                if (events.isNotEmpty() || failures.isNotEmpty()) {
                     val payload = buildJsonObject {
                         put("events", EveJson.encodeToJsonElement(ListSerializer(UsageEvent.serializer()), events))
+                        // 루틴 재생·화면 조작 실패(서버가 모르면 무시). 고칠 방법 제안에 쓴다.
+                        put("failures", EveJson.encodeToJsonElement(ListSerializer(eve.core.axiom.FailureEvent.serializer()), failures))
                     }
                     enqueue(repo, AxiomFeature.ROUTINE_SUGGEST, payload, now)
                 }

@@ -65,6 +65,24 @@ class AxiomRepository(context: Context, private val settings: SecureSettings) {
 
     @Synchronized fun clearUsage() { runCatching { file("axiom_usage.json").delete() } }
 
+    // --- 실패 기록(폰에만 저장, 엑시옴 없어도 제안은 폰에서 만든다)
+    @Synchronized fun failures(): List<eve.core.axiom.FailureEvent> =
+        read("failures.json")?.let(eve.core.axiom.Failures::decode).orEmpty()
+
+    @Synchronized fun recordFailure(e: eve.core.axiom.FailureEvent, routines: List<eve.core.routine.Routine>) {
+        val now = System.currentTimeMillis()
+        val list = eve.core.axiom.Failures.add(failures(), e, now)
+        write("failures.json", eve.core.axiom.Failures.encode(list))
+        eve.core.axiom.Failures.suggest(list, routines, now).forEach(::offer)
+    }
+
+    /** 제안을 받아들여 고쳤으면 그 기록을 지워 같은 제안이 바로 다시 뜨지 않게 한다. */
+    @Synchronized fun clearRoutineFailures(name: String) =
+        write("failures.json", eve.core.axiom.Failures.encode(eve.core.axiom.Failures.clearRoutine(failures(), name)))
+
+    @Synchronized fun clearAppFailures(pkg: String) =
+        write("failures.json", eve.core.axiom.Failures.encode(eve.core.axiom.Failures.clearApp(failures(), pkg)))
+
     /** '연결 테스트'용: 연속 실패로 걸린 차단을 풀고 바로 다시 시도한다. */
     fun resetBreaker() = (client as? CircuitBreaker)?.reset()
 
