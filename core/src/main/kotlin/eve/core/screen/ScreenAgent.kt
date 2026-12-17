@@ -17,6 +17,9 @@ const val SCREEN_EMPTY_REPLY = "AI가 아무 답도 하지 않아 멈췄어요"
 fun screenMaxSteps(max: Int, last: String) = "${max}단계 안에 못 끝냈어요. 마지막으로 한 일: $last"
 fun screenDeclined(label: String) = "'$label' 안 누르고 멈췄어요"
 
+/** 실제로 성공한 동작 하나와 그때 화면. 루틴으로 저장할 때 쓴다. */
+class TracedAction(val action: ScreenAction, val root: UiNode, val item: ScreenItem?)
+
 class ScreenCapture(val root: UiNode, val appLabel: String, val width: Int, val height: Int)
 
 interface ScreenDevice {
@@ -54,7 +57,17 @@ class ScreenAgent(
     private val maxSteps: Int = 15,
     private val sleep: suspend (Long) -> Unit = { delay(it) },
 ) {
+    /** 마지막 run에서 성공한 동작들(wait 포함). */
+    val trace: List<TracedAction> get() = _trace
+    private val _trace = mutableListOf<TracedAction>()
+
+    /** 마지막 run이 done으로 끝났는지. */
+    var finished = false
+        private set
+
     suspend fun run(goal: String): String {
+        _trace.clear()
+        finished = false
         val recent = ArrayDeque<String>()
         val keys = ArrayDeque<Pair<Int, String>>()
         var forceImage = false
@@ -89,7 +102,7 @@ class ScreenAgent(
                 continue
             }
             when (action) {
-                is ScreenAction.Done -> return action.summary
+                is ScreenAction.Done -> { finished = true; return action.summary }
                 is ScreenAction.Fail -> return action.reason
                 ScreenAction.NeedScreenshot -> {
                     forceImage = true
@@ -127,6 +140,7 @@ class ScreenAgent(
             }
             if (riskLabel != null && isRisky(riskLabel) && !confirmRisk(riskLabel)) return screenDeclined(riskLabel)
             val ok = device.perform(action, item)
+            if (ok) _trace += TracedAction(action, cap.root, item)
             note(if (ok) action.describe() else "${action.describe()} 실패")
             onProgress(step, recent.last())
         }

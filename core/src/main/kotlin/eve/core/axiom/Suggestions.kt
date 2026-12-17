@@ -16,6 +16,18 @@ sealed interface SuggestionBody {
     @Serializable @SerialName("routine")
     data class NewRoutine(val name: String, val triggers: List<String>, val packageName: String?) : SuggestionBody
 
+    /** AI 화면 조작이 성공한 경로. 승인하면 단계까지 채운 루틴으로 바로 저장. */
+    @Serializable @SerialName("learned_routine")
+    data class LearnedRoutine(
+        val name: String,
+        val triggers: List<String>,
+        val packageName: String,
+        val steps: List<eve.core.routine.RoutineStep>,
+    ) : SuggestionBody {
+        fun toRoutine(id: () -> String = { UUID.randomUUID().toString() }) =
+            eve.core.routine.Routine(id(), name, triggers, packageName, steps)
+    }
+
     @Serializable @SerialName("memory_merge")
     data class MemoryMerge(val removeIds: List<String>, val text: String, val topic: MemoryTopic) : SuggestionBody
 }
@@ -23,7 +35,7 @@ sealed interface SuggestionBody {
 @Serializable
 data class Suggestion(val id: String, val title: String, val reason: String, val body: SuggestionBody, val createdAt: Long) {
     val key: String
-        get() = (if (body is SuggestionBody.NewRoutine) "routine:" else "memory:") + title.filterNot { it.isWhitespace() }.lowercase()
+        get() = (if (body is SuggestionBody.MemoryMerge) "memory:" else "routine:") + title.filterNot { it.isWhitespace() }.lowercase()
 }
 
 @Serializable

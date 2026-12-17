@@ -83,7 +83,15 @@ class ChatController(
         screenClient = {
             if (settings.isConfigured) newChatClient() else null
         },
+        onScreenLearned = { goal, pkg, steps ->
+            eve.core.screen.LearnedRoutines.suggest(
+                lastUserText, goal, pkg, steps, routines.routines.value, System.currentTimeMillis(),
+            )?.let { axiom?.offer(it) }
+        },
     )
+
+    /** 마지막으로 AI에 넘긴 사용자 말. 화면 조작 성공 경로를 루틴으로 제안할 때 부르는 말로 쓴다. */
+    @Volatile private var lastUserText = ""
 
     /** 사용 기록(설정에서 켰고 엑시옴을 쓸 때만)을 남기는 실행기. 대화와 루틴 직접 실행 모두 이걸 쓴다. */
     private val loggedExecutor = eve.core.axiom.LoggingExecutor(
@@ -123,6 +131,7 @@ class ChatController(
             return
         }
         _busy.value = true
+        lastUserText = t
         job = scope.launch {
             val mark = history.size
             val fixNote = eve.core.memory.Corrections.noteFor(history, t)

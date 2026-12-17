@@ -68,6 +68,8 @@ class AndroidActionExecutor(
     private val onNeedBackground: () -> Unit = {},
     /** 사용자 장기 기억 저장소. */
     private val memory: dev.eve.assistant.data.MemoryStore? = null,
+    /** 앱을 열고 시작한 AI 화면 조작이 성공했을 때 그 경로(루틴 저장 제안용). */
+    private val onScreenLearned: (goal: String, pkg: String, steps: List<eve.core.routine.RoutineStep>) -> Unit = { _, _, _ -> },
 ) : ActionExecutor {
 
     @Volatile private var screenJob: Job? = null
@@ -240,7 +242,9 @@ class AndroidActionExecutor(
         } else {
             delay(CLOSE_SETTLE_MS) // 대화창이 닫히고 원래 화면이 보이도록
         }
-        val out = runScreenAgent(svc, client, a.goal)
+        val out = runScreenAgent(svc, client, a.goal) { trace ->
+            if (pkg != null) eve.core.screen.LearnedRoutines.steps(trace)?.let { onScreenLearned(a.goal, pkg, it) }
+        }
         withContext(Dispatchers.Main) {
             Toast.makeText(context, out, Toast.LENGTH_LONG).show()
             onRoutineResult(out)
@@ -249,7 +253,12 @@ class AndroidActionExecutor(
     }
 
     /** 오버레이를 띄우고 AI 화면 조작을 돌린다. 앞에 보이는 화면에서 시작. 결과 문장을 돌려준다. */
-    private suspend fun runScreenAgent(svc: EveAccessibilityService, client: ChatClient, goal: String): String {
+    private suspend fun runScreenAgent(
+        svc: EveAccessibilityService,
+        client: ChatClient,
+        goal: String,
+        onDone: (List<eve.core.screen.TracedAction>) -> Unit = {},
+    ): String {
         val pm = context.packageManager
         return supervisorScope {
             lateinit var overlay: ScreenOverlay
@@ -260,8 +269,9 @@ class AndroidActionExecutor(
             val device = AndroidScreenDevice(svc, { p ->
                 runCatching { pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString() }.getOrDefault(p)
             }, overlay)
+            lateinit var agent: ScreenAgent
             val job = async {
-                ScreenAgent(
+                agent = ScreenAgent(
                     client, device,
                     confirmRisk = { label ->
                         withContext(Dispatchers.Main) { onRoutineResult("'$label' 누를까요?") } // 읽기 설정이 켜져 있으면 음성으로도
@@ -269,7 +279,8 @@ class AndroidActionExecutor(
                     },
                     onProgress = { step, line -> overlay.setProgress(step, SCREEN_MAX_STEPS, line) },
                     maxSteps = SCREEN_MAX_STEPS,
-                ).run(goal)
+                )
+                agent.run(goal).also { if (agent.finished) onDone(agent.trace.toList()) }
             }
             screenJob = job
             if (stopRequested) job.cancel()

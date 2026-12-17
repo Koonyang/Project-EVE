@@ -60,6 +60,19 @@ class ScreenAgentTest {
         assertEquals(2, c.requests.size)
     }
 
+    @Test fun recordsTraceOnlyWhenDone() = runTest {
+        val c = FakeClient(call("tap", """{"index":1}"""), call("wait", """{"seconds":1}"""), call("done", """{"summary":"끝"}"""))
+        val a = agent(c, FakeDevice({ three }))
+        a.run("x")
+        assertTrue(a.finished)
+        assertEquals(listOf<ScreenAction>(ScreenAction.Tap(1), ScreenAction.Wait(1)), a.trace.map { it.action })
+        assertEquals("출석체크", a.trace[0].item!!.label)
+
+        val f = agent(FakeClient(call("fail", """{"reason":"못해"}""")), FakeDevice({ three }))
+        f.run("x")
+        assertTrue(!f.finished)
+    }
+
     @Test fun plainTextEndsLoop() = runTest {
         assertEquals("했어요", agent(FakeClient(ChatMessage("assistant", "했어요")), FakeDevice({ three })).run("x"))
     }

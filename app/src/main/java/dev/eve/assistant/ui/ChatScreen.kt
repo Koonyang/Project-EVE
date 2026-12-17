@@ -225,10 +225,20 @@ private fun SuggestionCard(
                             startSuggestedRoutine(ctx, body.name, body.triggers, body.packageName)
                             onOpenRoutine()
                         }
+                        is eve.core.axiom.SuggestionBody.LearnedRoutine -> {
+                            (ctx.applicationContext as dev.eve.assistant.EveApp).routines.save(body.toRoutine())
+                            android.widget.Toast.makeText(ctx, "'${body.name}' 루틴을 저장했어요", android.widget.Toast.LENGTH_SHORT).show()
+                        }
                         is eve.core.axiom.SuggestionBody.MemoryMerge -> memory.applyMerge(body)
                         null -> Unit
                     }
-                }) { Text(if (s.body is eve.core.axiom.SuggestionBody.NewRoutine) "만들기" else "정리하기") }
+                }) {
+                    Text(when (s.body) {
+                        is eve.core.axiom.SuggestionBody.NewRoutine -> "만들기"
+                        is eve.core.axiom.SuggestionBody.LearnedRoutine -> "저장"
+                        is eve.core.axiom.SuggestionBody.MemoryMerge -> "정리하기"
+                    })
+                }
                 androidx.compose.material3.TextButton(onClick = { axiom.dismiss(s.id) }) { Text("무시") }
             }
         }
