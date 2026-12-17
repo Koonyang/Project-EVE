@@ -204,8 +204,8 @@ class AndroidActionExecutor(
                 onFailure(eve.core.axiom.FailureEvent(System.currentTimeMillis(), eve.core.axiom.FailureKind.ROUTINE,
                     routine = r.name, step = res.step, label = res.label, reason = "missing_step"))
                 aiTakeover(r, res)
+                    ?: "${res.step}단계 '${res.label}'을 못 찾았어요. 다시 녹화해 주세요".also { notifyFailure(it) }
             }
-                ?: "${res.step}단계 '${res.label}'을 못 찾았어요. 다시 녹화해 주세요".also { notifyFailure(it) }
             PlayResult.ServiceOff -> "접근성 권한이 꺼져 있어요. 빌레 앱 루틴 탭에서 켜 주세요"
             PlayResult.AppMissing -> "앱이 설치되어 있지 않아요"
         }
