@@ -6,7 +6,7 @@ import eve.core.EveJson
 import eve.core.axiom.AxiomClient
 import eve.core.axiom.AxiomSyncState
 import eve.core.axiom.CircuitBreaker
-import eve.core.axiom.HttpAxiomClient
+import eve.core.axiom.McpAxiomClient
 import eve.core.axiom.NoopAxiomClient
 import eve.core.axiom.Outbox
 import eve.core.axiom.OutboxItem
@@ -49,7 +49,7 @@ class AxiomRepository(context: Context, private val settings: SecureSettings) {
             val key = settings.axiomUrl to settings.axiomKey
             if (key != clientKey) {
                 clientKey = key
-                cached = CircuitBreaker(HttpAxiomClient(key.first, key.second), System::currentTimeMillis)
+                cached = CircuitBreaker(McpAxiomClient(key.first, key.second), System::currentTimeMillis)
             }
             return cached
         }

@@ -63,7 +63,7 @@ fun AxiomSettings(app: EveApp, modifier: Modifier = Modifier) {
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("엑시옴은 무거운 분석과 백업을 맡는 보조 서버예요. 꺼져 있거나 연결이 안 돼도 대화·루틴·기억·계산은 그대로 동작해요. 보조 단계의 결과는 제안으로만 오고, 승인해야 반영돼요.",
             style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("서버 주소") }, singleLine = true)
+        OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("MCP 주소 (예: https://…/mcp)") }, singleLine = true)
         OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), label = { Text("빌레 전용 키") }, singleLine = true,
             visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

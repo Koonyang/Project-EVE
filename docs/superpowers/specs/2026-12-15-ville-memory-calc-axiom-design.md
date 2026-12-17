@@ -136,17 +136,18 @@ CircuitBreaker(AxiomClient) — 연속 3회 실패 시 10분 차단, 이후 1회
 - 무시한 제안은 같은 내용 30일간 다시 안 띄움.
 - 엑시옴이 만든 기억은 `source=AXIOM`으로 표시 → 사용자가 구분·일괄 삭제 가능.
 
-### 서버 계약 (엑시옴 쪽, 최소)
+### 서버 계약 (엑시옴 = MCP 서버, Streamable HTTP)
+초기 REST 안(`/v1/*`)은 폐기. 엑시옴 엔진은 MCP 서버라 `McpAxiomClient`가 한 엔드포인트(예: `https://…/mcp`)에 JSON-RPC를 POST한다. 응답은 JSON·SSE 둘 다 읽고, `Mcp-Session-Id`가 만료(404)되면 한 번 다시 연결.
 ```
-GET  /v1/health                → { version, features: [...] }
-POST /v1/jobs                  → { id }        body: { kind, schema, payload }
-GET  /v1/jobs/{id}             → { status, result? }
-POST /v1/query                 → { answer }    (PRIMARY 전용)
-PUT  /v1/backup/memory         body: MemoryBook (version 포함)
-GET  /v1/backup/memory
+health()   → initialize + notifications/initialized + tools/list   (version = serverInfo.version)
+submit()   → tools/call submit_batch { tool_name: kind, arguments: payload }  → task_id
+result()   → get_task_status → completed면 get_task_result 후 acknowledge_task / 못 찾음 = gone
+query()    → tools/call <kind> (payload = 인자)
+backup()   → upload_dataset eve_memory_backup.csv (memory_json 한 칸 CSV)
+deleteAll()→ delete_dataset eve_memory_backup.csv (없으면 성공)
 ```
-- 인증: `Authorization: Bearer <빌레 전용 키>`. 요청에 `schema` 버전 포함 → 서버·앱 버전 어긋나도 무시하고 계속 동작.
-- 실제 엔드포인트가 다르면 `HttpAxiomClient`만 맞추면 됨.
+- 기능은 툴 목록으로 정한다: backup = upload_dataset+delete_dataset, data_query = 데이터 조회 툴 중 하나, routine_suggest·memory_tidy = 같은 이름의 툴 + submit_batch(현재 엔진엔 없음 → 자동으로 OFF).
+- 인증: `Authorization: Bearer <빌레 전용 키>`. 툴 오류(isError)·잘못된 인자는 AxiomRejected, 네트워크·5xx·형식 오류는 AxiomUnavailable.
 
 ### 설정 화면
 - 엑시옴: 주소, 키, 연결 테스트, 상태(연결됨/끊김/차단 중), 마지막 동기화 시각.
