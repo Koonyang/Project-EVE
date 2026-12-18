@@ -200,7 +200,7 @@ class AndroidActionExecutor(
         val excluded = (context.applicationContext as dev.eve.assistant.EveApp).settings.awareExcludedApps
         if (eve.core.aware.ScreenGuard.skip(snap.root, pkg, excluded, onDemand = true)) return "이 화면은 볼 수 없어요(보호된 화면)"
         val text = eve.core.call.Redactor.redact(eve.core.aware.ScreenGuard.screenText(snap.root))
-        return "<화면>\n$text\n</화면>"
+        return eve.core.aware.ScreenGuard.toolResult(text)
     }
 
     private suspend fun runRoutine(name: String): String {

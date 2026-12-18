@@ -2,7 +2,9 @@ package eve.core.aware
 
 /** 기기 안에서만 하는 1차 패턴 검사. 여기서 걸리지 않으면 AI를 부르지 않는다. */
 object AwarePatterns {
-    private val OTP = Regex("""(인증\s*번호|인증\s*코드|승인\s*번호|OTP|otp|[Vv]erification\s*code|본인\s*확인)\D{0,12}\d{4,8}""")
+    private const val OTP_WORD = """(인증\s*번호|인증\s*코드|승인\s*번호|확인\s*코드|코드|OTP|otp|[Vv]erification\s*code|[Cc]ode|본인\s*확인)"""
+    /** 낱말 뒤 숫자, 또는 숫자 뒤 낱말(가까이). */
+    private val OTP = Regex("""$OTP_WORD\D{0,12}\d{4,8}|(?<!\d)\d{4,8}(?!\d)\D{0,20}$OTP_WORD""")
 
     private val DATE = Regex(
         """\d{1,2}\s*월\s*\d{1,2}\s*일|(?<![\d.])\d{1,2}\s*[/.]\s*\d{1,2}(?![\d./])|오늘|내일|모레|글피|""" +

@@ -14,4 +14,12 @@ class BlockSequenceTest {
     @Test fun confirmPrefersBottom() = assertEquals(900,
         BlockSequence.target(root(btn(text = "차단", bottom = 300), btn(text = "차단", bottom = 900)), 2)?.bounds?.get(3))
     @Test fun missingReturnsNull() = assertNull(BlockSequence.target(root(btn(text = "보내기")), 0))
+    @Test fun longBubbleNotBlockMenu() = assertNull(BlockSequence.target(root(btn(text = "(광고) 특가 세일! 무료수신차단 080-123-4567")), 1))
+    @Test fun deleteOrReportNotBlockMenu() {
+        assertNull(BlockSequence.target(root(btn(text = "차단 및 삭제")), 1))
+        assertNull(BlockSequence.target(root(btn(text = "차단 및 신고")), 1))
+    }
+    @Test fun reportCheckboxFound() = assertNotNull(BlockSequence.reportToggle(root(
+        node(text = "스팸으로 신고", clickable = true, checked = true), btn(text = "확인"))))
+    @Test fun uncheckedReportIgnored() = assertNull(BlockSequence.reportToggle(root(node(text = "스팸으로 신고", clickable = true))))
 }

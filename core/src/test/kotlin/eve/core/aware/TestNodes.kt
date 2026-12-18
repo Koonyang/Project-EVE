@@ -4,9 +4,9 @@ import eve.core.routine.UiNode
 
 internal fun node(
     text: String? = null, contentDesc: String? = null, viewId: String? = null,
-    isPassword: Boolean = false, clickable: Boolean = false, bottom: Int = 100,
+    isPassword: Boolean = false, clickable: Boolean = false, bottom: Int = 100, checked: Boolean = false,
     children: List<UiNode> = emptyList(),
-) = UiNode(text, contentDesc, viewId, "android.view.View", clickable, false, isPassword, intArrayOf(0, bottom - 50, 100, bottom), children)
+) = UiNode(text, contentDesc, viewId, "android.view.View", clickable, false, isPassword, intArrayOf(0, bottom - 50, 100, bottom), children, checked = checked)
 
 internal fun btn(text: String? = null, desc: String? = null, bottom: Int = 100) = node(text = text, contentDesc = desc, clickable = true, bottom = bottom)
 

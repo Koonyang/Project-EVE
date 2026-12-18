@@ -205,6 +205,10 @@ class EveAccessibilityService : AccessibilityService() {
             while (!done && System.currentTimeMillis() < until) {
                 kotlinx.coroutines.delay(300)
                 val snap = currentSnapshot(pkg) ?: continue
+                if (step == eve.core.aware.BlockSequence.STEPS - 1) {
+                    // 사용자가 동의하지 않은 스팸 신고는 끄고 확인한다.
+                    eve.core.aware.BlockSequence.reportToggle(snap.root)?.let { click(snap, it); continue }
+                }
                 val target = eve.core.aware.BlockSequence.target(snap.root, step) ?: continue
                 done = click(snap, target)
             }

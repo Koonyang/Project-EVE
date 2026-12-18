@@ -16,4 +16,8 @@ class PatternsTest {
     @Test fun phone() = assertTrue(AwarePatterns.hasActionableHint("문의 1588-1234"))
     @Test fun plain() = assertFalse(AwarePatterns.hasActionableHint("ㅋㅋ 그거 웃기다"))
     @Test fun number() = assertTrue(AwarePatterns.looksLikeNumber("010-1234-5678") && AwarePatterns.looksLikeNumber("#1588 1234") && !AwarePatterns.looksLikeNumber("엄마"))
+    @Test fun otpCodeFirst() = assertTrue(AwarePatterns.isOtp("[123456] 쿠팡 인증번호입니다. 12/18 14:05까지"))
+    @Test fun otpEnglishCodeFirst() = assertTrue(AwarePatterns.isOtp("G-123456 is your Google verification code"))
+    @Test fun otpYourCodeIs() = assertTrue(AwarePatterns.isOtp("Your code is 482913"))
+    @Test fun otpKoreanCode() = assertTrue(AwarePatterns.isOtp("카카오 코드 [4829]"))
 }
