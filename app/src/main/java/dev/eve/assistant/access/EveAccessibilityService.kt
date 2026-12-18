@@ -207,7 +207,8 @@ class EveAccessibilityService : AccessibilityService() {
                 val snap = currentSnapshot(pkg) ?: continue
                 if (step == eve.core.aware.BlockSequence.STEPS - 1) {
                     // 사용자가 동의하지 않은 스팸 신고는 끄고 확인한다.
-                    eve.core.aware.BlockSequence.reportToggle(snap.root)?.let { click(snap, it); continue }
+                    val report = eve.core.aware.BlockSequence.reportToggle(snap.root)
+                    if (report != null) { click(snap, report); continue }
                 }
                 val target = eve.core.aware.BlockSequence.target(snap.root, step) ?: continue
                 done = click(snap, target)
