@@ -199,23 +199,47 @@ class EveAccessibilityService : AccessibilityService() {
      * 단계마다 최대 3초 기다리며, 하나라도 못 찾으면 false.
      */
     suspend fun runBlock(pkg: String): Boolean {
-        for (step in 0 until eve.core.aware.BlockSequence.STEPS) {
+        val seq = eve.core.aware.BlockSequence
+        // 묶음 알림이 대화 목록을 열었으면 누르지 않는다.
+        if (!waitFor(pkg) { seq.isConversation(it.root) }) return false
+        for (step in 0 until seq.STEPS) {
             var done = false
             val until = System.currentTimeMillis() + 3_000
             while (!done && System.currentTimeMillis() < until) {
                 kotlinx.coroutines.delay(300)
                 val snap = currentSnapshot(pkg) ?: continue
-                if (step == eve.core.aware.BlockSequence.STEPS - 1) {
+                if (step == seq.STEPS - 1) {
                     // 사용자가 동의하지 않은 스팸 신고는 끄고 확인한다.
-                    val report = eve.core.aware.BlockSequence.reportToggle(snap.root)
+                    val report = seq.reportToggle(snap.root)
                     if (report != null) { click(snap, report); continue }
                 }
-                val target = eve.core.aware.BlockSequence.target(snap.root, step) ?: continue
+                val target = seq.target(snap.root, step) ?: continue
                 done = click(snap, target)
             }
-            if (!done) return false
+            if (!done) return step == seq.STEPS - 1 && verifyBlocked(pkg)
         }
         return true
+    }
+
+    /** 확인 창 없이 바로 차단되는 앱: 메뉴를 다시 열어 "차단 해제"가 보이면 성공. */
+    private suspend fun verifyBlocked(pkg: String): Boolean {
+        val seq = eve.core.aware.BlockSequence
+        val snap = currentSnapshot(pkg) ?: return false
+        val more = seq.target(snap.root, 0) ?: return false
+        if (!click(snap, more)) return false
+        val blocked = waitFor(pkg) { seq.isBlocked(it.root) }
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        return blocked
+    }
+
+    private suspend fun waitFor(pkg: String, ms: Long = 3_000, ok: (Snapshot) -> Boolean): Boolean {
+        val until = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < until) {
+            kotlinx.coroutines.delay(300)
+            val snap = currentSnapshot(pkg) ?: continue
+            if (ok(snap)) return true
+        }
+        return false
     }
 
     // ---- AI 화면 조작용 ----

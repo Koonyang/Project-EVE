@@ -22,4 +22,14 @@ class BlockSequenceTest {
     @Test fun reportCheckboxFound() = assertNotNull(BlockSequence.reportToggle(root(
         node(text = "스팸으로 신고", clickable = true, checked = true), btn(text = "확인"))))
     @Test fun uncheckedReportIgnored() = assertNull(BlockSequence.reportToggle(root(node(text = "스팸으로 신고", clickable = true))))
+    @Test fun conversationHasInput() {
+        kotlin.test.assertTrue(BlockSequence.isConversation(root(btn(desc = "옵션 더보기"), node(text = "메시지 입력", editable = true))))
+        kotlin.test.assertFalse(BlockSequence.isConversation(root(btn(desc = "옵션 더보기"), node(text = "대화 목록"))))
+    }
+    @Test fun blockedMenuDetected() {
+        kotlin.test.assertTrue(BlockSequence.isBlocked(root(btn(text = "차단 해제"))))
+        kotlin.test.assertTrue(BlockSequence.isBlocked(root(btn(text = "Unblock"))))
+        kotlin.test.assertFalse(BlockSequence.isBlocked(root(btn(text = "번호 차단"))))
+        kotlin.test.assertFalse(BlockSequence.isBlocked(root(btn(text = "광고 수신차단 해제는 080-000-0000으로 연락"))))
+    }
 }

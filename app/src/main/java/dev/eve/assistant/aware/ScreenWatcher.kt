@@ -49,27 +49,22 @@ class ScreenWatcher(private val svc: EveAccessibilityService) {
         scope.cancel()
     }
 
+    /** 디바운스 뒤 호출(메인). 읽기·검사는 백그라운드, 말풍선만 메인에서. */
     private fun inspect() {
         val app = svc.applicationContext as EveApp
         val s = app.settings
         if (!s.screenAwareEnabled || !s.isConfigured) return
         if (svc.getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
-        val (snap, pkg) = svc.foregroundSnapshot() ?: return
-        if (ScreenGuard.skip(snap.root, pkg, s.awareExcludedApps)) return
-        val text = ScreenGuard.screenText(snap.root)
-        if (ScreenGuard.isAdult(text) || !AwarePatterns.hasSchedule(text)) return
-        if (throttle.seen("$pkg\u0000$text")) return
-        if (!throttle.allow(pkg, System.currentTimeMillis())) return
-        val redacted = Redactor.redact(text)
-        val at = LocalDateTime.now()
         job?.cancel()
         job = scope.launch {
             try {
+                val prepared = withContext(Dispatchers.Default) { prepare(s.awareExcludedApps) } ?: return@launch
+                val at = LocalDateTime.now()
                 val reply = withContext(Dispatchers.IO) {
                     chatClientFor(s.baseUrl, s.apiKey, s.model, s.fallbackModel)
-                        .complete(AwareAi.screenMessages(redacted, at), emptyList()).content
+                        .complete(AwareAi.screenMessages(prepared, at), emptyList()).content
                 }
-                val event = AwareAi.parseScreen(reply, at.toLocalDate()) ?: return@launch
+                val event = AwareAi.parseScreen(reply, at) ?: return@launch
                 if (!s.screenAwareEnabled) return@launch
                 val day = LocalDate.parse(event.date).let { "${it.monthValue}월 ${it.dayOfMonth}일" }
                 bubble.show("'${event.title}' $day${event.time?.let { " $it" }.orEmpty()} 캘린더에 넣을까요?") {
@@ -83,6 +78,17 @@ class ScreenWatcher(private val svc: EveAccessibilityService) {
                 android.util.Log.w("ScreenAware", "skip: ${e.javaClass.simpleName}")
             }
         }
+    }
+
+    /** 화면을 읽어 보낼 글(가림 처리 끝)을 만든다. 보낼 게 없으면 null. */
+    private fun prepare(excluded: Set<String>): String? {
+        val (snap, pkg) = svc.foregroundSnapshot() ?: return null
+        if (ScreenGuard.skip(snap.root, pkg, excluded)) return null
+        val text = ScreenGuard.screenText(snap.root)
+        if (throttle.seen("$pkg\u0000$text")) return null
+        if (ScreenGuard.isAdult(text) || !AwarePatterns.hasSchedule(text)) return null
+        if (!throttle.allow(pkg, System.currentTimeMillis())) return null
+        return Redactor.redact(text)
     }
 
     companion object { const val DEBOUNCE_MS = 1_500L }

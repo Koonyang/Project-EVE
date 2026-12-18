@@ -12,7 +12,8 @@ import eve.core.aware.AwarePatterns
 import eve.core.aware.BlockSequence
 import eve.core.aware.NoticeVerdict
 import eve.core.aware.ScreenGuard
-import eve.core.aware.ScreenThrottle
+import eve.core.aware.NoticeDedup
+import eve.core.aware.NoticeText
 import eve.core.call.CallFollowUps
 import eve.core.call.Redactor
 import eve.core.chatClientFor
@@ -40,7 +41,7 @@ class EveNotificationListener : NotificationListenerService() {
     }
 
     private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val throttle = ScreenThrottle()
+    private val dedup = NoticeDedup()
 
     override fun onListenerConnected() {
         if (!scope.isActiveScope()) scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -63,25 +64,34 @@ class EveNotificationListener : NotificationListenerService() {
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val extras = n.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-        val body = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))
+        // 대화형 알림은 쌓인 글 대신 마지막 메시지만 본다.
+        val messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES)?.mapNotNull { it as? android.os.Bundle }.orEmpty()
+        val body = (messages.lastOrNull()?.getCharSequence("text")
+            ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))
             ?.toString()?.trim().orEmpty()
         if (title.isEmpty() || body.isEmpty()) return
-        if (throttle.seen("$pkg\u0000$title\u0000$body")) return
+        if (dedup.seenMessage(pkg, title, body)) return
         if (AwarePatterns.isOtp(body)) return
         // 저장된 연락처는 문자 앱이 이름으로 보여 준다. 카톡은 늘 아는 사람으로 본다.
         val known = pkg == "com.kakao.talk" || !AwarePatterns.looksLikeNumber(title)
         if (known && !AwarePatterns.hasSchedule(body)) return
         val allowSpam = !known && pkg in BlockSequence.SUPPORTED
         val open = n.contentIntent
-        val redacted = Redactor.redact(body).replace(title, CallFollowUps.PARTY)
+        // 보낸 사람, 방 이름, 단톡방 참여자 이름은 모두 뺀다.
+        val names = buildList {
+            add(title)
+            extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.let { add(it.toString()) }
+            messages.forEach { m -> m.getCharSequence("sender")?.let { add(it.toString()) } }
+        }
+        val redacted = NoticeText.scrub(Redactor.redact(body), names)
         val at = LocalDateTime.now()
 
         scope.launch {
             try {
                 val reply = chatClientFor(s.baseUrl, s.apiKey, s.model, s.fallbackModel)
                     .complete(AwareAi.noticeMessages(redacted, at), emptyList()).content
-                val suggestion = when (val v = AwareAi.parseNotice(reply, at.toLocalDate(), allowSpam)) {
-                    NoticeVerdict.Spam -> open?.let { NoticeSuggestion.Block(pkg, it) }
+                val suggestion = when (val v = AwareAi.parseNotice(reply, at, allowSpam)) {
+                    NoticeVerdict.Spam -> open?.takeIf { !dedup.seenSpamSender(pkg, title) }?.let { NoticeSuggestion.Block(pkg, it) }
                     is NoticeVerdict.Event -> NoticeSuggestion.Calendar(v.event)
                     NoticeVerdict.None -> null
                 } ?: return@launch

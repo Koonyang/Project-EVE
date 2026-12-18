@@ -1,7 +1,6 @@
 package eve.core.aware
 
 import eve.core.call.FollowUp
-import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -9,7 +8,7 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
 class AwareAiTest {
-    private val today = LocalDate.of(2026, 12, 18)
+    private val today = LocalDateTime.of(2026, 12, 18, 9, 0)
 
     @Test fun spam() = assertEquals(NoticeVerdict.Spam, AwareAi.parseNotice("""{"kind":"spam"}""", today, allowSpam = true))
     @Test fun spamDisallowedForKakao() = assertEquals(NoticeVerdict.None, AwareAi.parseNotice("""{"kind":"spam"}""", today, allowSpam = false))
@@ -25,4 +24,12 @@ class AwareAiTest {
     @Test fun screenNull() = assertNull(AwareAi.parseScreen("""{"event":null}""", today))
     @Test fun promptWrapsBody() = assertTrue(AwareAi.noticeMessages("본문", LocalDateTime.of(2026, 12, 18, 9, 0)).last().content!!.contains("<본문>"))
     @Test fun screenPromptWrapsBody() = assertTrue(AwareAi.screenMessages("화면", LocalDateTime.of(2026, 12, 18, 9, 0)).last().content!!.contains("<화면>"))
+    @Test fun yesterdayDropped() = assertEquals(NoticeVerdict.None,
+        AwareAi.parseNotice("""{"kind":"event","event":{"title":"a","date":"2026-12-17","time":null,"place":null}}""", today, true))
+    @Test fun earlierTodayDropped() = assertNull(
+        AwareAi.parseScreen("""{"event":{"title":"a","date":"2026-12-18","time":"08:00","place":null}}""", today))
+    @Test fun laterTodayKept() = assertEquals("10:00",
+        AwareAi.parseScreen("""{"event":{"title":"a","date":"2026-12-18","time":"10:00","place":null}}""", today)?.time)
+    @Test fun allDayTodayKept() = assertEquals("2026-12-18",
+        AwareAi.parseScreen("""{"event":{"title":"a","date":"2026-12-18","time":null,"place":null}}""", today)?.date)
 }

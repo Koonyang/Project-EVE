@@ -6,6 +6,7 @@ import eve.core.call.CallFollowUps
 import eve.core.call.FollowUp
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.serialization.json.JsonObject
@@ -57,19 +58,26 @@ object AwareAi {
         ChatMessage("user", "지금 시각: ${stamp(at)}\n<화면>\n${redacted.take(MAX_BODY)}\n</화면>"),
     )
 
-    fun parseNotice(reply: String?, today: LocalDate, allowSpam: Boolean): NoticeVerdict {
+    fun parseNotice(reply: String?, now: LocalDateTime, allowSpam: Boolean): NoticeVerdict {
         val root = jsonOf(reply) ?: return NoticeVerdict.None
         return when (root.str("kind")) {
             "spam" -> if (allowSpam) NoticeVerdict.Spam else NoticeVerdict.None
-            "event" -> eventIn(root, today)?.let { NoticeVerdict.Event(it) } ?: NoticeVerdict.None
+            "event" -> eventIn(root, now)?.let { NoticeVerdict.Event(it) } ?: NoticeVerdict.None
             else -> NoticeVerdict.None
         }
     }
 
-    fun parseScreen(reply: String?, today: LocalDate): FollowUp.Event? = jsonOf(reply)?.let { eventIn(it, today) }
+    fun parseScreen(reply: String?, now: LocalDateTime): FollowUp.Event? = jsonOf(reply)?.let { eventIn(it, now) }
 
-    private fun eventIn(root: JsonObject, today: LocalDate): FollowUp.Event? =
-        (root["event"] as? JsonObject)?.let { runCatching { CallFollowUps.eventOf(it, today, CallFollowUps.PARTY) }.getOrNull() }
+    /** 지난 일정(어제, 오늘 이미 지난 시각)은 버린다. */
+    private fun eventIn(root: JsonObject, now: LocalDateTime): FollowUp.Event? {
+        val e = (root["event"] as? JsonObject)
+            ?.let { runCatching { CallFollowUps.eventOf(it, now.toLocalDate(), CallFollowUps.PARTY) }.getOrNull() } ?: return null
+        val date = LocalDate.parse(e.date)
+        if (date.isBefore(now.toLocalDate())) return null
+        if (date == now.toLocalDate() && e.time != null && LocalTime.parse(e.time).isBefore(now.toLocalTime())) return null
+        return e
+    }
 
     private fun jsonOf(reply: String?): JsonObject? {
         val r = reply ?: return null

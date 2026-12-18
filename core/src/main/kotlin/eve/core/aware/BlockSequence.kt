@@ -38,4 +38,15 @@ object BlockSequence {
     fun reportToggle(root: UiNode): UiNode? = root.flatten().firstOrNull { n ->
         n.checked && n.labels().any { l -> val s = l.lowercase(); REPORT.any { it in s } }
     }
+
+    /** 대화 화면인지(글 입력칸이 있음). 묶음 알림이 대화 목록을 열었으면 false. */
+    fun isConversation(root: UiNode): Boolean = root.flatten().any { it.editable }
+
+    /** 열린 메뉴에 "차단 해제"가 있으면 이미 차단된 것. */
+    fun isBlocked(root: UiNode): Boolean = root.flatten().any { n ->
+        n.labels().any { l ->
+            val s = l.lowercase()
+            s.length <= MAX_MENU_LABEL && (("차단" in s && "해제" in s) || "unblock" in s)
+        }
+    }
 }
