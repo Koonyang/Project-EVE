@@ -166,6 +166,7 @@ fun PresetSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
             settings.baseUrl = baseUrl
             settings.model = model
             settings.fallbackModel = fallbackModel
+            eve.core.FallbackHold.shared.reset() // 모델을 바꿨으면 원래 모델부터 다시 시도
             settings.apiKey = apiKey
             onSaved()
         }, modifier = Modifier.fillMaxWidth()) { Text("저장") }
