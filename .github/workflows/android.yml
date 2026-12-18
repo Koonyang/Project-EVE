@@ -2,11 +2,20 @@ name: Build APK
 
 on:
   push:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'tools/**'
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       EVE_KEYSTORE_PASSWORD: ${{ secrets.EVE_KEYSTORE_PASSWORD }}
     steps:
@@ -15,6 +24,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          cache: gradle
       - name: Check Android SDK
         run: echo "ANDROID_HOME=$ANDROID_HOME"
       - name: Restore signing key
