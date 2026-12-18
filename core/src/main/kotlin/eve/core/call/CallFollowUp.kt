@@ -77,12 +77,7 @@ object CallFollowUps {
             MonthDay.of(month, day)
             FollowUp.Birthday(o.text("person", party) ?: return null, month, day)
         }
-        "event" -> FollowUp.Event(
-            o.text("title", party) ?: return null,
-            date(o.s("date"), today) ?: return null,
-            time(o.s("time")),
-            o.text("place", party),
-        )
+        "event" -> eventOf(o, today, party)
         "trip" -> FollowUp.Trip(
             o.text("to", party) ?: return null,
             o.text("from", party),
@@ -92,6 +87,13 @@ object CallFollowUps {
         )
         else -> null
     } }
+
+    /** 일정 하나 검증. 알림·화면 인식에서도 같은 규칙을 쓴다. */
+    internal fun eventOf(o: JsonObject, today: LocalDate, party: String): FollowUp.Event? {
+        val title = o.text("title", party) ?: return null
+        val date = date(o.s("date"), today) ?: return null
+        return FollowUp.Event(title, date, time(o.s("time")), o.text("place", party))
+    }
 
     private fun JsonObject.s(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
 
