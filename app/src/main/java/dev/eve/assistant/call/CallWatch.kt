@@ -33,6 +33,9 @@ private const val PROCESS = "call_watch_process"
 private const val MAX_SEC = 15 * 60
 private const val MAX_AGE_SEC = 6 * 3600L
 
+/** 단계 로그. 내용(받아쓰기·이름)은 남기지 않는다. adb logcat -s CallWatch */
+private fun log(msg: String) = android.util.Log.i("CallWatch", msg)
+
 fun audioPermission(): String =
     if (android.os.Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
 
@@ -61,6 +64,7 @@ class CallTriggerWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result {
         val app = applicationContext as EveApp
         if (!app.settings.callFollowUpEnabled) return Result.success()
+        log("트리거: 새 오디오 감지")
         WorkManager.getInstance(app).enqueueUniqueWork(PROCESS, ExistingWorkPolicy.APPEND_OR_REPLACE,
             OneTimeWorkRequestBuilder<CallProcessWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -82,13 +86,15 @@ class CallProcessWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
         val app = applicationContext as EveApp
         val s = app.settings
         if (!s.callFollowUpEnabled) return Result.success()
-        if (app.checkSelfPermission(audioPermission()) != PackageManager.PERMISSION_GRANTED) return Result.success()
-        for (row in newRecordings(s.callWatermark)) {
+        if (app.checkSelfPermission(audioPermission()) != PackageManager.PERMISSION_GRANTED) { log("중단: 오디오 권한 없음"); return Result.success() }
+        val rows = newRecordings(s.callWatermark)
+        log("처리 시작: 새 오디오 ${rows.size}개 (기준 ${s.callWatermark})")
+        for (row in rows) {
             val outcome = runCatching { handle(app, row) }
             val err = outcome.exceptionOrNull()
             // 네트워크가 잠깐 끊긴 거면 이 녹음부터 다시(최대 3번).
             if (err is ChatApiException && err.code == null && runAttemptCount < 3) return Result.retry()
-            if (err != null) android.util.Log.w("CallWatch", "skip: ${err.javaClass.simpleName}")
+            if (err != null) log("오류로 건너뜀: ${err.javaClass.simpleName} ${(err as? ChatApiException)?.code ?: ""}")
             s.callWatermark = maxOf(s.callWatermark, row.added)
         }
         OfflineAsr.release()
@@ -112,17 +118,20 @@ class CallProcessWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
     }
 
     private suspend fun handle(app: EveApp, row: Row) {
-        if (!CallRecording.isCallRecording(row.path, row.name)) return
-        if (System.currentTimeMillis() / 1000 - row.added > MAX_AGE_SEC) return
+        val ext = row.name.substringAfterLast('.', "")
+        if (!CallRecording.isCallRecording(row.path, row.name)) { log("건너뜀: 통화녹음 아님 (경로=${row.path}, 확장자=$ext)"); return }
+        if (System.currentTimeMillis() / 1000 - row.added > MAX_AGE_SEC) { log("건너뜀: 6시간 지난 녹음"); return }
         val party = when (val c = CallRecording.counterpart(row.name)) {
             is Counterpart.Name -> c.name
-            is Counterpart.Number -> contactName(c.digits) ?: return
-            Counterpart.Unknown -> return
+            is Counterpart.Number -> contactName(c.digits) ?: run { log("건너뜀: 연락처에 없는 번호"); return }
+            Counterpart.Unknown -> { log("건너뜀: 파일명에서 상대 못 찾음"); return }
         }
         val s = app.settings
-        if (!s.isConfigured || !OfflineAsr.isInstalled(app)) return
+        if (!s.isConfigured) { log("건너뜀: AI 키 미설정"); return }
+        if (!OfflineAsr.isInstalled(app)) { log("건너뜀: 오프라인 음성 인식 모델 없음"); return }
 
-        val pcm = AudioDecoder.decode(app, row.uri, MAX_SEC) ?: return
+        val pcm = AudioDecoder.decode(app, row.uri, MAX_SEC) ?: run { log("건너뜀: 오디오 디코딩 실패"); return }
+        log("디코딩 ${pcm.size / AudioDecoder.RATE}초")
         val text = StringBuilder()
         try {
             for (r in PcmChunks.split(pcm, AudioDecoder.RATE)) {
@@ -136,13 +145,16 @@ class CallProcessWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
         } finally {
             pcm.fill(0)
         }
-        if (text.isBlank()) return
+        log("받아쓰기 ${text.length}자")
+        if (text.isBlank()) { log("건너뜀: 받아쓰기 비어 있음"); return }
         val redacted = Redactor.redact(text.toString()).replace(party, CallFollowUps.PARTY)
         text.setLength(0)
         val callTime = LocalDateTime.ofInstant(Instant.ofEpochSecond(row.added), ZoneId.systemDefault())
         val reply = chatClientFor(s.baseUrl, s.apiKey, s.model, s.fallbackModel)
             .complete(CallFollowUps.messages(redacted, callTime), emptyList()).content
-        for (item in CallFollowUps.parse(reply, callTime.toLocalDate(), party)) {
+        val items = CallFollowUps.parse(reply, callTime.toLocalDate(), party)
+        log("AI 답 ${reply?.length ?: 0}자, 원래 항목 종류=${Regex("\"type\"\\s*:\\s*\"(\\w+)\"").findAll(reply.orEmpty()).map { it.groupValues[1] }.toList()}, 통과 ${items.size}개")
+        for (item in items) {
             CallNotifier.show(app, app.callFollowUps.add(item))
         }
     }
