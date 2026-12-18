@@ -8,6 +8,10 @@ on:
       - 'tools/**'
   workflow_dispatch:
 
+permissions:
+  contents: read
+  actions: write # 오래된 APK 아티팩트 삭제용
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -48,3 +52,12 @@ jobs:
         with:
           name: eve-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          retention-days: 3
+          compression-level: 0 # APK는 이미 압축돼 있음
+      - name: Delete old APK artifacts (keep newest 5)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/artifacts?name=eve-debug-apk&per_page=100" \
+            --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | reverse | .[5:] | .[].id' |
+          while read -r id; do gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id" || true; done
