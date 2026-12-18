@@ -58,19 +58,28 @@ class EveAccessibilityService : AccessibilityService() {
     private var overlay: RecordOverlay? = null
     private var touch: TouchRecorder? = null
 
+    private var watcher: dev.eve.assistant.aware.ScreenWatcher? = null
+
     override fun onServiceConnected() {
         instance = this
+        watcher = dev.eve.assistant.aware.ScreenWatcher(this)
     }
 
     override fun onDestroy() {
         finishRecording(save = false)
+        watcher?.stop(); watcher = null
         if (instance === this) instance = null
         super.onDestroy()
     }
 
     override fun onInterrupt() = Unit
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (recordPkg != null) return
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> watcher?.onChange()
+        }
+    }
 
     /**
      * 녹화: 투명 막이 받은 손가락 위치로 단계를 만든다(클릭 신호를 안 보내는 앱도 잡힘).
