@@ -19,7 +19,7 @@ fun usageEventFor(action: Action, at: Long): UsageEvent? = when (action) {
     is Action.OpenUrl -> UsageEvent(at, "open_url")
     is Action.RunRoutine -> UsageEvent(at, "run_routine", routine = action.name)
     is Action.OperateScreen -> UsageEvent(at, "operate_screen", app = action.app)
-    is Action.Remember, is Action.Forget, is Action.RecallMemory, is Action.Calculate -> null
+    is Action.Remember, is Action.Forget, is Action.RecallMemory, is Action.Calculate, is Action.LookAtScreen -> null
 }
 
 fun pruneUsage(events: List<UsageEvent>, now: Long, days: Int = 30): List<UsageEvent> =

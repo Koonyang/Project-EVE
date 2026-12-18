@@ -7,6 +7,9 @@ import kotlinx.coroutines.CancellationException
 const val CORRECTION_HINT = "방금 사용자 말은 네 직전 답을 고치는 말이야. 고친 대로 처리하고, " +
     "무엇을 틀렸고 앞으로 어떻게 해야 하는지 한 문장으로 remember(topic=corrections) 해."
 
+/** look_at_screen 결과는 그 답에만 쓰고 대화 기록에서는 이것으로 바꾼다. */
+const val SCREEN_SCRUBBED = "[화면 내용 생략]"
+
 const val TOO_MANY_STEPS = "작업이 너무 길어져 중단했어요."
 
 fun interface ActionExecutor {
@@ -25,14 +28,37 @@ class Agent(
     private val terminalTools: Set<String> = setOf("run_routine", "operate_screen"),
     /** AI 화면 조작 사용 여부. 끄면 operate_screen 도구를 목록에서 뺀다. */
     private val screenAgent: Boolean = false,
+    /** 화면 인식("이거 봐줘") 사용 여부. 끄면 look_at_screen 도구를 목록에서 뺀다. */
+    private val screenAware: Boolean = false,
     /** 이번 요청에 고른 기억 블록(selectMemories(...).toPrompt()). 시스템 프롬프트 끝에 넣는다. */
     private val memoryBlock: String = "",
     /** 보낼 대화 기록 최대 길이(system 제외). */
     private val maxHistory: Int = 40,
 ) {
-    private val tools = if (screenAgent) ToolCatalog.specs else ToolCatalog.specs.filter { it.function.name != "operate_screen" }
+    private val tools = ToolCatalog.specs.filter {
+        (screenAgent || it.function.name != "operate_screen") && (screenAware || it.function.name != "look_at_screen")
+    }
 
     suspend fun run(history: MutableList<ChatMessage>, userText: String): String {
+        try {
+            return runSteps(history, userText)
+        } finally {
+            scrubScreen(history)
+        }
+    }
+
+    /** 이번 실행에서 읽은 화면 글자를 기록에서 지운다(다음 요청 때 다시 보내지 않게). */
+    private fun scrubScreen(history: MutableList<ChatMessage>) {
+        val ids = history.flatMap { m -> m.toolCalls.orEmpty() }
+            .filter { it.function.name == "look_at_screen" }.map { it.id }.toSet()
+        if (ids.isEmpty()) return
+        for (i in history.indices) {
+            val m = history[i]
+            if (m.role == "tool" && m.toolCallId in ids && m.content != SCREEN_SCRUBBED) history[i] = m.copy(content = SCREEN_SCRUBBED)
+        }
+    }
+
+    private suspend fun runSteps(history: MutableList<ChatMessage>, userText: String): String {
         val fix = eve.core.memory.Corrections.noteFor(history, userText) != null
         val system = ChatMessage("system", systemPrompt(clock(), locale, name, routines, screenAgent, memoryBlock) +
             (if (fix) "\n\n$CORRECTION_HINT" else ""))

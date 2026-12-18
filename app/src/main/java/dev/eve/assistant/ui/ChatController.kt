@@ -145,6 +145,8 @@ class ChatController(
                     name = settings.assistantName, routines = routineSummary(routines.routines.value),
                     screenAgent = settings.screenAgentEnabled &&
                         dev.eve.assistant.access.EveAccessibilityService.isEnabled(appContext),
+                    screenAware = settings.screenAwareEnabled &&
+                        dev.eve.assistant.access.EveAccessibilityService.isEnabled(appContext),
                     memoryBlock = if (canSeeMemories()) eve.core.memory.selectMemories(
                         memory.book.value, t,
                         history.takeLast(4).filter { it.role != "system" }.mapNotNull { it.content },

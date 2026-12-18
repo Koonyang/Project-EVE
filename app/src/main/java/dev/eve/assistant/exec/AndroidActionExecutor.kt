@@ -182,6 +182,8 @@ class AndroidActionExecutor(
             else found.joinToString("\n") { "[${it.topic.label}] ${it.text}" }
         } ?: "기억 저장소 없음"
 
+        is Action.LookAtScreen -> lookAtScreen()
+
         is Action.Calculate -> eve.core.calc.Calc.eval(eve.core.calc.Calc.normalizeKoreanNumbers(action.expr))
             ?.let(eve.core.calc.Calc::format) ?: "계산할 수 없는 식: ${action.expr}"
 
@@ -189,6 +191,16 @@ class AndroidActionExecutor(
             if (gone.isEmpty()) "'${action.fact}'에 해당하는 기억이 없음" else "지움: ${gone.joinToString(" / ") { it.text }}"
         } ?: "기억 저장소 없음"
         }
+    }
+
+    /** "이거 봐줘": 앞 화면 글자를 가려서 돌려준다. 보호된 화면은 읽지 않는다. 기록하지 않는다. */
+    private fun lookAtScreen(): String {
+        val svc = EveAccessibilityService.instance ?: return "접근성 권한이 필요해요"
+        val (snap, pkg) = svc.foregroundSnapshot() ?: return "지금 화면을 읽을 수 없어요"
+        val excluded = (context.applicationContext as dev.eve.assistant.EveApp).settings.awareExcludedApps
+        if (eve.core.aware.ScreenGuard.skip(snap.root, pkg, excluded, onDemand = true)) return "이 화면은 볼 수 없어요(보호된 화면)"
+        val text = eve.core.call.Redactor.redact(eve.core.aware.ScreenGuard.screenText(snap.root))
+        return "<화면>\n$text\n</화면>"
     }
 
     private suspend fun runRoutine(name: String): String {

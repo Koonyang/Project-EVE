@@ -28,6 +28,8 @@ sealed interface Action {
     data class Forget(val fact: String) : Action
     data class Calculate(val expr: String) : Action
     data class RecallMemory(val query: String) : Action
+    /** 지금 보고 있는 화면의 글자를 읽는다("이거 봐줘"). */
+    data class LookAtScreen(val question: String?) : Action
 }
 
 object ToolCatalog {
@@ -96,6 +98,9 @@ object ToolCatalog {
         tool("calculate", "수식을 정확히 계산한다. 숫자 계산은 암산하지 말고 이것을 쓴다", listOf("expr"), mapOf(
             "expr" to ("string" to "계산할 식. 예: 35000/3, 50000*0.85, 3만+2천"),
         )),
+        tool("look_at_screen", "지금 사용자가 보고 있는 화면의 글자를 읽는다. '이거 봐줘', '화면에 뭐야'처럼 화면을 가리킬 때만", emptyList(), mapOf(
+            "question" to ("string" to "화면에서 알고 싶은 것(선택)"),
+        )),
         tool("run_routine", "등록된 루틴을 실행한다. 시스템 프롬프트의 루틴 목록에 있는 이름만", listOf("name"), mapOf(
             "name" to ("string" to "루틴 이름"),
         )),
@@ -138,6 +143,7 @@ object ToolParser {
             "recall_memory" -> Action.RecallMemory(o.str("query"))
             "forget" -> Action.Forget(o.str("fact"))
             "calculate" -> Action.Calculate(o.str("expr"))
+            "look_at_screen" -> Action.LookAtScreen(o.optStr("question"))
             else -> throw IllegalArgumentException("알 수 없는 도구: $name")
         }
     }
