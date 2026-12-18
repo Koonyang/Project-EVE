@@ -183,6 +183,27 @@ class EveAccessibilityService : AccessibilityService() {
         }
     }
 
+    // ---- 알림 읽기: 번호 차단 ----
+
+    /**
+     * 열린 문자 대화에서 BlockSequence 순서대로 누른다. AI를 쓰지 않고, 화면 글자를 남기지 않는다.
+     * 단계마다 최대 3초 기다리며, 하나라도 못 찾으면 false.
+     */
+    suspend fun runBlock(pkg: String): Boolean {
+        for (step in 0 until eve.core.aware.BlockSequence.STEPS) {
+            var done = false
+            val until = System.currentTimeMillis() + 3_000
+            while (!done && System.currentTimeMillis() < until) {
+                kotlinx.coroutines.delay(300)
+                val snap = currentSnapshot(pkg) ?: continue
+                val target = eve.core.aware.BlockSequence.target(snap.root, step) ?: continue
+                done = click(snap, target)
+            }
+            if (!done) return false
+        }
+        return true
+    }
+
     // ---- AI 화면 조작용 ----
 
     /** 앞에 떠 있는 다른 앱 창(빌레·시스템 UI 제외)의 스냅샷과 패키지명. */

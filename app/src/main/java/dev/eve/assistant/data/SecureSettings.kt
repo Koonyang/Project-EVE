@@ -141,6 +141,23 @@ class SecureSettings(context: Context) {
         get() = prefs.getLong("call_watermark", Long.MAX_VALUE)
         set(v) = prefs.edit().putLong("call_watermark", v).apply()
 
+    /** 문자·카톡 알림을 보고 광고 차단·일정 등록을 제안. 기본 꺼짐. */
+    var noticeAwareEnabled: Boolean
+        get() = prefs.getBoolean("notice_aware", false)
+        set(v) = prefs.edit().putBoolean("notice_aware", v).apply()
+
+    /** 보고 있는 화면에서 일정을 찾아 제안 + "이거 봐줘". 기본 꺼짐. */
+    var screenAwareEnabled: Boolean
+        get() = prefs.getBoolean("screen_aware", false)
+        set(v) = prefs.edit().putBoolean("screen_aware", v).apply()
+
+    /** 화면 인식이 보지 않을 앱(패키지명). */
+    var awareExcludedApps: Set<String>
+        get() = prefs.getString("aware_excluded", null)
+            ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+            ?: eve.core.aware.ScreenGuard.DEFAULT_EXCLUDED
+        set(v) = prefs.edit().putString("aware_excluded", v.joinToString(",")).apply()
+
     /** 다른 민감 데이터도 API 키와 같은 키스토어 키로 암호화. */
     fun seal(plain: String): String = encrypt(plain)
     fun unseal(stored: String): String? = decrypt(stored)

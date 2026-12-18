@@ -14,6 +14,7 @@ class EveApp : Application() {
     val updater by lazy { dev.eve.assistant.update.AppUpdater(this, settings) }
     val axiom by lazy { dev.eve.assistant.axiom.AxiomRepository(this, settings) }
     val callFollowUps by lazy { dev.eve.assistant.call.CallFollowUpStore(this, settings) }
+    val noticeSuggestions by lazy { dev.eve.assistant.aware.NoticeSuggestions() }
     val controller by lazy { ChatController(this, settings, gate, routines, MainScope(), axiom = axiom) }
 
     override fun onCreate() {
