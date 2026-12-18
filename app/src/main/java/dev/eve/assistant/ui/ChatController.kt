@@ -137,7 +137,9 @@ class ChatController(
         }
         _busy.value = true
         lastUserText = t
+        val sentAt = System.currentTimeMillis()
         job = scope.launch {
+            eve.core.ChatLog.sink("전송→처리 시작 ${System.currentTimeMillis() - sentAt}ms")
             val mark = history.size
             val fixNote = eve.core.memory.Corrections.noteFor(history, t)
             try {
@@ -151,7 +153,9 @@ class ChatController(
                         memory.book.value, t,
                         history.takeLast(4).filter { it.role != "system" }.mapNotNull { it.content },
                     ).toPrompt() else "")
+                eve.core.ChatLog.sink("AI 호출 전 준비 ${System.currentTimeMillis() - sentAt}ms")
                 val out = agent.run(history, t).ifBlank { "완료했어요." }
+                eve.core.ChatLog.sink("답 완성 총 ${System.currentTimeMillis() - sentAt}ms")
                 // AI가 교정을 기억하지 않았으면 직접 남긴다(잠금 중 타인 목소리면 저장 안 함).
                 if (fixNote != null && canSeeMemories() &&
                     !eve.core.memory.Corrections.savedIn(history.drop(history.indexOfLast { it.role == "user" }.coerceAtLeast(0)))

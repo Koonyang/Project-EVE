@@ -43,6 +43,7 @@ class OpenAiChatClient(
         val DEFAULT_HTTP: OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(java.time.Duration.ofSeconds(15))
             .readTimeout(java.time.Duration.ofSeconds(90))
+            .eventListenerFactory { call -> if (call.request().url.encodedPath.endsWith("/chat/completions")) ChatTimingListener() else okhttp3.EventListener.NONE }
             .build()
     }
 
@@ -51,6 +52,7 @@ class OpenAiChatClient(
     override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage =
         withContext(Dispatchers.IO) {
             val body = requestBody(ChatRequest(model, messages, tools.ifEmpty { null }))
+            ChatLog.sink("요청 $model: ${body.length / 1024}KB, 메시지 ${messages.size}개, 도구 ${tools.size}개")
             val request = try {
                 Request.Builder()
                     .url(endpoint)
@@ -82,6 +84,26 @@ class OpenAiChatClient(
                 throw ChatApiException("AI 응답을 해석할 수 없어요.", e)
             }
         }
+}
+
+/**
+ * AI 호출 단계별 시간(호출 시작 기준 ms). 어디서 오래 걸리는지 가르기 위한 진단 로그.
+ * 연결이 느리면 네트워크, '응답 시작'이 늦으면 서버가 생각하는 시간.
+ */
+private class ChatTimingListener : okhttp3.EventListener() {
+    private var t0 = 0L
+    private val marks = StringBuilder()
+    private fun mark(name: String) { marks.append(" $name=${System.currentTimeMillis() - t0}") }
+    override fun callStart(call: okhttp3.Call) { t0 = System.currentTimeMillis() }
+    override fun dnsEnd(call: okhttp3.Call, domainName: String, inetAddressList: List<java.net.InetAddress>) = mark("dns")
+    override fun connectEnd(call: okhttp3.Call, inetSocketAddress: java.net.InetSocketAddress, proxy: java.net.Proxy, protocol: okhttp3.Protocol?) = mark("연결")
+    override fun connectionAcquired(call: okhttp3.Call, connection: okhttp3.Connection) = mark("연결확보")
+    override fun requestBodyEnd(call: okhttp3.Call, byteCount: Long) = mark("전송끝")
+    override fun responseHeadersStart(call: okhttp3.Call) = mark("응답시작")
+    override fun responseBodyEnd(call: okhttp3.Call, byteCount: Long) = mark("응답끝(${byteCount / 1024}KB)")
+    override fun callEnd(call: okhttp3.Call) { ChatLog.sink("HTTP 단계ms:$marks") }
+    override fun callFailed(call: okhttp3.Call, ioe: IOException) { ChatLog.sink("HTTP 실패 ${ioe.javaClass.simpleName} 단계ms:$marks 전체=${System.currentTimeMillis() - t0}") }
+    override fun canceled(call: okhttp3.Call) { mark("취소") }
 }
 
 /** 코루틴이 취소되면 진행 중인 HTTP 요청도 바로 끊는다(화면 조작 중지 등). */

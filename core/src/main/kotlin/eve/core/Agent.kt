@@ -65,12 +65,14 @@ class Agent(
         if (history.firstOrNull()?.role == "system") history[0] = system else history.add(0, system)
         history += ChatMessage("user", userText)
         trimHistory(history, maxHistory)
-        repeat(maxSteps) {
+        repeat(maxSteps) { step ->
+            ChatLog.sink("에이전트 ${step + 1}번째 호출")
             val raw = client.complete(history.toList(), tools)
             val reply = normalizeReply(raw, history.size)
             history += reply
             val calls = reply.toolCalls.orEmpty()
             if (calls.isEmpty()) return reply.content.orEmpty()
+            ChatLog.sink("도구 호출: " + calls.joinToString { it.function.name })
             var terminal: String? = null
             for (call in calls) {
                 val result = ToolParser.parse(call.function.name, call.function.arguments).fold(
