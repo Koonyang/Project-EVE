@@ -32,6 +32,15 @@ private const val TRIGGER = "call_watch_trigger"
 private const val PROCESS = "call_watch_process"
 private const val MAX_SEC = 15 * 60
 private const val MAX_AGE_SEC = 6 * 3600L
+/** AI가 잠깐 못 받을 때(네트워크·429 한도·5xx) 다시 시도하는 횟수. 2분부터 두 배씩, 합쳐 약 1시간. */
+private const val MAX_TRIES = 6
+
+/** 기다리면 풀릴 수 있는 오류인가. */
+private fun retryable(e: Throwable?) = e is ChatApiException && (e.code == null || e.code == 429 || (e.code ?: 0) >= 500)
+
+private fun aiRequest(b: OneTimeWorkRequestBuilder<*>) = b
+    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+    .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 2, TimeUnit.MINUTES)
 
 /** 단계 로그. 내용(받아쓰기·이름)은 남기지 않는다. adb logcat -s CallWatch */
 private fun log(msg: String) = android.util.Log.i("CallWatch", msg)
@@ -66,9 +75,7 @@ class CallTriggerWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
         if (!app.settings.callFollowUpEnabled) return Result.success()
         log("트리거: 새 오디오 감지")
         WorkManager.getInstance(app).enqueueUniqueWork(PROCESS, ExistingWorkPolicy.APPEND_OR_REPLACE,
-            OneTimeWorkRequestBuilder<CallProcessWorker>()
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .build())
+            aiRequest(OneTimeWorkRequestBuilder<CallProcessWorker>()).build())
         scheduleCallWatch(app, ExistingWorkPolicy.APPEND_OR_REPLACE)
         return Result.success()
     }
@@ -92,9 +99,16 @@ class CallProcessWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
         for (row in rows) {
             val outcome = runCatching { handle(app, row) }
             val err = outcome.exceptionOrNull()
-            // 네트워크가 잠깐 끊긴 거면 이 녹음부터 다시(최대 3번).
-            if (err is ChatApiException && err.code == null && runAttemptCount < 3) return Result.retry()
-            if (err != null) log("오류로 건너뜀: ${err.javaClass.simpleName} ${(err as? ChatApiException)?.code ?: ""}")
+            // 네트워크·AI 한도(429)·서버 오류면 이 녹음부터 나중에 다시. 처리 완료로 넘기지 않는다.
+            if (retryable(err) && runAttemptCount < MAX_TRIES - 1) {
+                log("나중에 다시: ${(err as ChatApiException).code ?: "네트워크"} (${runAttemptCount + 1}/$MAX_TRIES)")
+                OfflineAsr.release()
+                return Result.retry()
+            }
+            if (err != null) {
+                log("오류로 건너뜀: ${err.javaClass.simpleName} ${(err as? ChatApiException)?.code ?: ""}")
+                CallNotifier.failed(app, (err as? ChatApiException)?.code)
+            }
             s.callWatermark = maxOf(s.callWatermark, row.added)
         }
         OfflineAsr.release()
@@ -171,8 +185,7 @@ class CallProcessWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
 
 /** 물어본 제안에 답이 오면 AI로 완성해 새 제안 알림을 띄운다. */
 fun answerFollowUp(context: Context, id: Int, answer: String) {
-    WorkManager.getInstance(context).enqueue(OneTimeWorkRequestBuilder<CallAnswerWorker>()
-        .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+    WorkManager.getInstance(context).enqueue(aiRequest(OneTimeWorkRequestBuilder<CallAnswerWorker>())
         .setInputData(androidx.work.workDataOf("id" to id, "answer" to answer.take(CallFollowUps.MAX_ANSWER)))
         .build())
 }
@@ -191,7 +204,9 @@ class CallAnswerWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
                 .complete(CallFollowUps.answerMessages(ask, answer, now), emptyList()).content
         } catch (e: ChatApiException) {
             log("답 처리 오류: ${e.code ?: "네트워크"}")
-            return if (e.code == null && runAttemptCount < 3) Result.retry() else Result.success()
+            if (retryable(e) && runAttemptCount < MAX_TRIES - 1) return Result.retry()
+            CallNotifier.failed(app, e.code)
+            return Result.success()
         }
         app.callFollowUps.remove(id)
         val items = CallFollowUps.parse(reply, now.toLocalDate(), ask.party.ifBlank { CallFollowUps.PARTY })

@@ -95,6 +95,21 @@ object CallNotifier {
         nm.notify(p.id, n)
     }
 
+    /** 다시 시도해도 AI가 못 받았을 때. 조용히 끝나지 않게 알린다. */
+    fun failed(context: Context, code: Int?) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CH, "통화 후 할 일", NotificationManager.IMPORTANCE_DEFAULT))
+        val why = when {
+            code == 429 -> "AI 사용 한도를 넘었어요. 한도가 풀리거나 예비 모델을 바꿔 주세요."
+            code == null -> "인터넷 연결이 안 돼요."
+            else -> "AI 서버 오류($code)예요."
+        }
+        nm.notify(FAILED_ID, Notification.Builder(context, CH).setSmallIcon(R.drawable.ic_stat_working)
+            .setContentTitle("통화 내용을 정리하지 못했어요").setContentText(why)
+            .setStyle(Notification.BigTextStyle().bigText(why)).setAutoCancel(true).build())
+    }
+    private const val FAILED_ID = 0x7ca11
+
     fun cancel(context: Context, id: Int) = context.getSystemService(NotificationManager::class.java).cancel(id)
 
     fun cancelAll(context: Context, ids: List<Int>) = ids.forEach { cancel(context, it) }
