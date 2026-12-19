@@ -38,7 +38,7 @@ private const val MAX_TRIES = 6
 /** 기다리면 풀릴 수 있는 오류인가. */
 private fun retryable(e: Throwable?) = e is ChatApiException && (e.code == null || e.code == 429 || (e.code ?: 0) >= 500)
 
-private fun aiRequest(b: OneTimeWorkRequestBuilder<*>) = b
+private fun aiRequest(b: androidx.work.OneTimeWorkRequest.Builder) = b
     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
     .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 2, TimeUnit.MINUTES)
 
