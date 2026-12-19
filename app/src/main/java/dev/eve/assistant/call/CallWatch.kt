@@ -168,3 +168,35 @@ class CallProcessWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
         }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 }
+
+/** 물어본 제안에 답이 오면 AI로 완성해 새 제안 알림을 띄운다. */
+fun answerFollowUp(context: Context, id: Int, answer: String) {
+    WorkManager.getInstance(context).enqueue(OneTimeWorkRequestBuilder<CallAnswerWorker>()
+        .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+        .setInputData(androidx.work.workDataOf("id" to id, "answer" to answer.take(CallFollowUps.MAX_ANSWER)))
+        .build())
+}
+
+class CallAnswerWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val app = applicationContext as EveApp
+        val s = app.settings
+        val id = inputData.getInt("id", -1)
+        val answer = inputData.getString("answer")?.takeIf { it.isNotBlank() } ?: return Result.success()
+        val ask = app.callFollowUps.get(id)?.item as? eve.core.call.FollowUp.Ask ?: run { log("답: 질문 없음(만료)"); return Result.success() }
+        if (!s.isConfigured) return Result.success()
+        val now = LocalDateTime.now()
+        val reply = try {
+            chatClientFor(s.baseUrl, s.apiKey, s.model, s.fallbackModel)
+                .complete(CallFollowUps.answerMessages(ask, answer, now), emptyList()).content
+        } catch (e: ChatApiException) {
+            log("답 처리 오류: ${e.code ?: "네트워크"}")
+            return if (e.code == null && runAttemptCount < 3) Result.retry() else Result.success()
+        }
+        app.callFollowUps.remove(id)
+        val items = CallFollowUps.parse(reply, now.toLocalDate(), ask.party.ifBlank { CallFollowUps.PARTY })
+        log("답 처리: 항목 ${items.size}개")
+        for (item in items) CallNotifier.show(app, app.callFollowUps.add(item))
+        return Result.success()
+    }
+}

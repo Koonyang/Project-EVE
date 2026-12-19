@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -100,7 +101,16 @@ fun CallSettings(app: EveApp, modifier: Modifier = Modifier) {
             pending.forEach { p ->
                 Column {
                     Text(CallFollowUps.question(p.item))
+                    if (p.item is eve.core.call.FollowUp.Ask) {
+                        var answer by remember(p.id) { mutableStateOf("") }
+                        OutlinedTextField(answer, { answer = it.take(CallFollowUps.MAX_ANSWER) }, Modifier.fillMaxWidth(), singleLine = true)
                     Row {
+                        TextButton(enabled = answer.isNotBlank(), onClick = {
+                            dev.eve.assistant.call.answerFollowUp(ctx, p.id, answer.trim()); CallNotifier.cancel(ctx, p.id)
+                        }) { Text("답하기") }
+                        TextButton({ app.callFollowUps.remove(p.id); CallNotifier.cancel(ctx, p.id) }) { Text("지우기") }
+                    }
+                    } else Row {
                         TextButton({
                             CallActions.intentFor(p.item)?.let { runCatching { ctx.startActivity(it) } }
                             app.callFollowUps.remove(p.id); CallNotifier.cancel(ctx, p.id)

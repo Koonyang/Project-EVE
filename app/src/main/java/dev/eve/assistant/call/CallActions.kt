@@ -35,6 +35,7 @@ object CallActions {
         is FollowUp.Event -> calendar(f.title, LocalDate.parse(f.date), f.time?.let(LocalTime::parse), f.place)
         is FollowUp.Trip -> searchUrl("네이버", CallFollowUps.tripQuery(f))?.takeIf { it.startsWith("https://") }
             ?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it)) }
+        is FollowUp.Ask -> null // 알림에서 바로 답한다
     }
 
     private fun calendar(title: String, date: LocalDate, time: LocalTime?, place: String?): Intent {
@@ -54,6 +55,7 @@ object CallActions {
 object CallNotifier {
     private const val CH = "call_followup"
     const val EXTRA_ID = "id"
+    const val KEY_ANSWER = "answer"
 
     fun show(context: Context, p: PendingFollowUp) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -67,17 +69,27 @@ object CallNotifier {
             Intent(context, CallDismissReceiver::class.java).putExtra(EXTRA_ID, p.id), flags)
         val public = Notification.Builder(context, CH).setSmallIcon(R.drawable.ic_stat_working)
             .setContentTitle("통화 후 할 일 제안이 있어요").build()
+        val ask = p.item is FollowUp.Ask
+        val main = if (ask) {
+            // 답 입력은 시스템이 인텐트에 채워 넣으므로 MUTABLE이어야 한다. 받는 쪽은 앱 내부 리시버뿐.
+            val reply = PendingIntent.getBroadcast(context, p.id,
+                Intent(context, CallReplyReceiver::class.java).putExtra(EXTRA_ID, p.id),
+                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            Notification.Action.Builder(null, "답하기", reply)
+                .addRemoteInput(android.app.RemoteInput.Builder(KEY_ANSWER).setLabel(CallFollowUps.question(p.item)).build())
+                .build()
+        } else Notification.Action.Builder(null, CallFollowUps.actionLabel(p.item), act).build()
         val n = Notification.Builder(context, CH)
             .setSmallIcon(R.drawable.ic_stat_working)
             .setContentTitle("통화 후 할 일")
             .setContentText(CallFollowUps.question(p.item))
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(public)
-            .setContentIntent(act)
+            .apply { if (!ask) setContentIntent(act) }
             .setDeleteIntent(dismiss)
             .setAutoCancel(true)
             .setTimeoutAfter(CallFollowUpStore.TTL_MS)
-            .addAction(Notification.Action.Builder(null, CallFollowUps.actionLabel(p.item), act).build())
+            .addAction(main)
             .addAction(Notification.Action.Builder(null, "괜찮아요", dismiss).build())
             .build()
         nm.notify(p.id, n)
@@ -111,5 +123,17 @@ class CallDismissReceiver : BroadcastReceiver() {
         val id = intent.getIntExtra(CallNotifier.EXTRA_ID, -1)
         (context.applicationContext as EveApp).callFollowUps.remove(id)
         CallNotifier.cancel(context, id)
+    }
+}
+
+/** 알림에서 답하기. 답은 작업으로 넘겨 AI로 항목을 완성한다(네트워크 필요). */
+class CallReplyReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getIntExtra(CallNotifier.EXTRA_ID, -1)
+        val answer = android.app.RemoteInput.getResultsFromIntent(intent)?.getCharSequence(CallNotifier.KEY_ANSWER)
+            ?.toString()?.trim()?.take(CallFollowUps.MAX_ANSWER)
+        CallNotifier.cancel(context, id)
+        if (id < 0 || answer.isNullOrEmpty()) return
+        answerFollowUp(context, id, answer)
     }
 }

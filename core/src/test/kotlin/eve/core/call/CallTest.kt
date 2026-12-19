@@ -73,6 +73,28 @@ class CallFollowUpsTest {
         assertEquals(listOf<FollowUp>(FollowUp.Trip("script", null, null, null, TripMode.BUS)), out)
     }
 
+    @Test fun asksWhenDestinationMissing() {
+        val out = CallFollowUps.parse("""{"items":[{"type":"trip","date":"2026-12-24","mode":"bus"}]}""", today, "p")
+        assertEquals(listOf<FollowUp>(FollowUp.Ask("12월 24일 버스 예약, 어디로 가세요?", "12월 24일 버스 이동", "p")), out)
+    }
+
+    @Test fun asksWhenEventDateMissing() {
+        val out = CallFollowUps.parse("""{"items":[{"type":"event","title":"상대방이랑 저녁"}]}""", today, "지수")
+        assertEquals(listOf<FollowUp>(FollowUp.Ask("'지수이랑 저녁' 언제예요?", "지수이랑 저녁", "지수")), out)
+    }
+
+    @Test fun aiAsk() {
+        val out = CallFollowUps.parse("""{"items":[{"type":"ask","question":"어디로 가세요?","draft":"24일 버스"}]}""", today, "p")
+        assertEquals(listOf<FollowUp>(FollowUp.Ask("어디로 가세요?", "24일 버스", "p")), out)
+        assertEquals("어디로 가세요?", CallFollowUps.question(out[0]))
+    }
+
+    @Test fun answerHidesName() {
+        val ask = FollowUp.Ask("'지수랑 저녁' 언제예요?", "지수랑 저녁", "지수")
+        val body = CallFollowUps.answerMessages(ask, "지수가 금요일이래", java.time.LocalDateTime.of(2026, 12, 16, 9, 0)).joinToString { it.content.orEmpty() }
+        assertTrue("지수" !in body)
+    }
+
     @Test fun garbage() = assertTrue(CallFollowUps.parse("몰라", today, "p").isEmpty())
 
     @Test fun capsItems() {

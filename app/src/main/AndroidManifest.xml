@@ -118,6 +118,9 @@
         <receiver
             android:name=".call.CallDismissReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".call.CallReplyReceiver"
+            android:exported="false" />
         <service
             android:name=".aware.EveNotificationListener"
             android:exported="true"

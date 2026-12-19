@@ -27,6 +27,10 @@ sealed interface FollowUp {
 
     @Serializable @kotlinx.serialization.SerialName("trip")
     data class Trip(val to: String, val from: String?, val date: String?, val time: String?, val mode: TripMode) : FollowUp
+
+    /** 약속·이동 얘기는 있는데 꼭 필요한 정보가 빠졌거나 애매할 때 사용자에게 묻는다. 답을 받으면 다시 정리한다. */
+    @Serializable @kotlinx.serialization.SerialName("ask")
+    data class Ask(val question: String, val draft: String, val party: String = "") : FollowUp
 }
 
 /** 기기에 암호화해 둔 대기 제안. */
@@ -37,6 +41,8 @@ object CallFollowUps {
     const val MAX_TRANSCRIPT = 8000
     const val MAX_ITEMS = 3
     private const val MAX_FIELD = 30
+    private const val MAX_ASK = 80
+    const val MAX_ANSWER = 100
     /** 상대 이름 대신 AI에 보내는 자리표시. 이름은 기기에서 다시 채운다. */
     const val PARTY = "상대방"
 
@@ -49,6 +55,8 @@ object CallFollowUps {
         - birthday: 누군가의 생일. person, date(MM-DD)
         - event: 약속·일정. title(짧게), date(YYYY-MM-DD), time(HH:mm, 모르면 null), place(모르면 null)
         - trip: 어딘가로 이동 계획. to, from(모르면 null), date(YYYY-MM-DD 또는 null), time, mode(bus|train|flight, 모르면 bus)
+        - ask: 생일·약속·이동 얘기는 분명한데 꼭 필요한 정보(목적지, 날짜 등)가 빠졌거나 애매할 때. 추측해서 채우지 말고 이걸 쓴다.
+          question(사용자에게 물을 짧은 존댓말 질문, 예: "24일 버스 예약, 어디로 가세요?"), draft(지금까지 안 것 한 줄 요약)
         상대적 날짜(내일, 다음 주 금요일 등)는 통화 시각 기준으로 계산한다.
         JSON 하나만 답한다: {"items":[{"type":"…", …}]} 최대 ${MAX_ITEMS}개.
     """.trimIndent()
@@ -61,6 +69,19 @@ object CallFollowUps {
             ChatMessage("user", "통화 시각: $stamp\n<받아쓰기>\n$body\n</받아쓰기>"),
         )
     }
+
+    /** 물어본 것에 사용자가 답했을 때. 받아쓰기 원문 없이 요약·질문·답만 보낸다. */
+    fun answerMessages(ask: FollowUp.Ask, answer: String, now: LocalDateTime): List<ChatMessage> {
+        val stamp = now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd(E) HH:mm", java.util.Locale.KOREAN))
+        val a = answer.filter { !it.isISOControl() }.take(MAX_ANSWER).hide(ask.party)
+        return listOf(
+            ChatMessage("system", SYSTEM + "\n지금은 받아쓰기 대신 앞서 물어본 질문과 사용자의 답이 온다. 둘을 합쳐 항목을 완성해라. 답이 질문과 무관하거나 여전히 모자라면 다시 ask."),
+            ChatMessage("user", "지금: $stamp\n<요약>${ask.draft.hide(ask.party)}</요약>\n<질문>${ask.question.hide(ask.party)}</질문>\n<답>$a</답>"),
+        )
+    }
+
+    /** 상대 이름은 기기 밖으로 안 보낸다. */
+    private fun String.hide(party: String) = if (party.isBlank()) this else replace(party, PARTY)
 
     /** AI 답을 검증해 허용된 형태만 남긴다. 이상한 값은 버린다. */
     fun parse(reply: String?, today: LocalDate, partyName: String): List<FollowUp> {
@@ -77,9 +98,10 @@ object CallFollowUps {
             MonthDay.of(month, day)
             FollowUp.Birthday(o.text("person", party) ?: return null, month, day)
         }
-        "event" -> eventOf(o, today, party)
+        "event" -> eventOf(o, today, party) ?: askFor(o, today, party)
+        "ask" -> FollowUp.Ask(o.text("question", party, MAX_ASK) ?: return null, o.text("draft", party, MAX_ASK) ?: "", party)
         "trip" -> FollowUp.Trip(
-            o.text("to", party) ?: return null,
+            o.text("to", party) ?: return askFor(o, today, party),
             o.text("from", party),
             date(o.s("date"), today),
             time(o.s("time")),
@@ -87,6 +109,25 @@ object CallFollowUps {
         )
         else -> null
     } }
+
+    /** 날짜 없는 일정·목적지 없는 이동은 버리지 않고 묻는다. 날짜가 있는데 이상하면(지난 날 등) 버린다. */
+    private fun askFor(o: JsonObject, today: LocalDate, party: String): FollowUp.Ask? {
+        val when_ = o.s("date")?.let { date(it, today) ?: return null }?.let(::shortDate)
+        val t = time(o.s("time"))
+        return when (o.s("type")) {
+            "trip" -> {
+                val mode = when (o.s("mode")?.lowercase()) { "train" -> TripMode.TRAIN; "flight" -> TripMode.FLIGHT; else -> TripMode.BUS }
+                val head = listOfNotNull(when_, t, mode.label).joinToString(" ")
+                val from = o.text("from", party)?.let { "$it 출발 " }.orEmpty()
+                FollowUp.Ask("$head 예약, ${from}어디로 가세요?", "$head 이동 $from".trim(), party)
+            }
+            "event" -> {
+                val title = o.text("title", party) ?: return null
+                FollowUp.Ask("'$title' 언제예요?", listOfNotNull(title, t, o.text("place", party)).joinToString(" "), party)
+            }
+            else -> null
+        }
+    }
 
     /** 일정 하나 검증. 알림·화면 인식에서도 같은 규칙을 쓴다. */
     internal fun eventOf(o: JsonObject, today: LocalDate, party: String): FollowUp.Event? {
@@ -98,9 +139,9 @@ object CallFollowUps {
     private fun JsonObject.s(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
 
     /** 화면·알림에 보일 글자. 제어문자 제거, 길이 제한, 자리표시를 실제 이름으로. */
-    private fun JsonObject.text(k: String, party: String): String? =
+    private fun JsonObject.text(k: String, party: String, max: Int = MAX_FIELD): String? =
         s(k)?.replace(PARTY, party)?.filter { !it.isISOControl() && it !in "<>{}[]`\\" }
-            ?.replace(Regex("\\s+"), " ")?.trim()?.take(MAX_FIELD)?.takeIf { it.isNotEmpty() }
+            ?.replace(Regex("\\s+"), " ")?.trim()?.take(max)?.takeIf { it.isNotEmpty() }
 
     private fun date(v: String?, today: LocalDate): String? {
         val d = v?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
@@ -115,10 +156,12 @@ object CallFollowUps {
         is FollowUp.Birthday -> "${f.person} 생일(${f.month}월 ${f.day}일) 캘린더에 저장할까요?"
         is FollowUp.Event -> "${shortDate(f.date)}${f.time?.let { " $it" }.orEmpty()} '${f.title}' 캘린더에 저장할까요?"
         is FollowUp.Trip -> "${f.date?.let { shortDate(it) + " " }.orEmpty()}${f.to} 가는 ${f.mode.label} 예약 알아볼까요?"
+        is FollowUp.Ask -> f.question
     }
 
     fun actionLabel(f: FollowUp): String = when (f) {
         is FollowUp.Trip -> "알아보기"
+        is FollowUp.Ask -> "답하기"
         else -> "캘린더 저장"
     }
 
