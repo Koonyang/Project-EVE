@@ -58,6 +58,9 @@ import eve.core.listenReasons
 import eve.core.parseYesNo
 import eve.core.ConfirmRequest
 import eve.core.nextListenCheck
+import eve.core.WakeStatusInput
+import eve.core.stripWakeName
+import eve.core.wakeStatusText
 import eve.core.voice.SpeakerVerifier
 import eve.core.voice.VoiceGate
 import eve.core.voice.WakeMatcher
@@ -210,16 +213,13 @@ class WakeService : Service() {
         val listen = ready && !paused && !appInFront && session == null && reasons.isNotEmpty()
         if (listen && listenJob == null) startListening()
         if (!listen) stopListening()
-        val text = when {
-            !ready -> "목소리 등록이 필요해요"
-            paused -> "대화 중"
-            micError && listen -> "마이크를 쓸 수 없어 잠시 후 다시 시도"
-            listen -> "\"${s.assistantName}\" 듣는 중 · ${reasons.joinToString { it.label }}"
-            appInFront -> "앱 사용 중이라 쉬는 중"
-            rules.away && home != null && (ssid == home || (ssid == null && wifiConnected())) -> "집이라 쉬는 중"
-            screenOn -> "화면이 켜져 있어 쉬는 중"
-            else -> "대기 중"
-        }
+        val text = wakeStatusText(
+            WakeStatusInput(
+                ready = ready, paused = paused, micError = micError, listening = listen, appInFront = appInFront,
+                assistantName = s.assistantName, reasons = reasons, awayRule = rules.away, homeSsid = home,
+                ssid = ssid, wifiConnected = wifiConnected(), screenOn = screenOn,
+            )
+        )
         if (text != lastStatus) {
             lastStatus = text
             getSystemService(NotificationManager::class.java)
@@ -431,14 +431,14 @@ class WakeService : Service() {
             launch { OfflineAsr.warmUp(this@WakeService) }
             // 호출은 진동(onWake)으로만 알린다. 이름에 이어 말하든 잠깐 쉬고 말하든 열어 둔 마이크로 한 번에 받는다
             // (약 5.8초 안에 말을 시작해야 함). 호출어가 잡히기까지 시간차 동안 말한 앞부분은 hit.clip에 있으니
-            // 이어 붙인다(앞에 붙은 이름은 stripName이 뗀다).
+            // 이어 붙인다(앞에 붙은 이름은 stripWakeName이 뗀다).
             val pcm = captureUtterance(mic, hit.gate, waitChunks = 72)
-            var text = pcm?.let { recognizePcm(input, hit.clip + it) }?.let { stripName(it, s.assistantName) }
+            var text = pcm?.let { recognizePcm(input, hit.clip + it) }?.let { stripWakeName(it, s.assistantName) }
             if (pcm != null && (text == null || text.length < 2)) {
                 // 말은 했는데 못 알아들은 경우: 한 번 더 듣는다.
                 speaker.speakAndWait("다시 말씀해 주세요.")
                 bubble.show("${s.assistantName} 듣는 중…")
-                text = hear(input, hit.gate, waitChunks = 62, speaker, mic, pcmCapable.await())?.let { stripName(it, s.assistantName) }
+                text = hear(input, hit.gate, waitChunks = 62, speaker, mic, pcmCapable.await())?.let { stripWakeName(it, s.assistantName) }
             }
             c.security = SecurityContext(locked = locked, voiceVerified = verified.await(), rulesEnabled = s.lockRulesEnabled)
             var first = true
@@ -456,7 +456,7 @@ class WakeService : Service() {
                 bubble.show(reply)
                 speaker.speakAndWait(reply)
                 bubble.show("더 말씀하세요…")
-                text = hear(input, hit.gate, waitChunks = 50, speaker, mic, pcmCapable.await())?.let { stripName(it, s.assistantName) }
+                text = hear(input, hit.gate, waitChunks = 50, speaker, mic, pcmCapable.await())?.let { stripWakeName(it, s.assistantName) }
             }
         } finally {
             confirmJob.cancel()
@@ -523,10 +523,6 @@ class WakeService : Service() {
         if (OfflineAsr.isInstalled(this)) OfflineAsr.recognize(this, pcm) else input.recognize(pcm)
 
     private fun stillAsking(req: ConfirmRequest) = app.controller.gate.pending.value == req
-
-    /** 인식 결과 앞에 붙은 호출어("빌레야, …")는 뗀다. */
-    private fun stripName(text: String, name: String): String =
-        text.trim().replace(Regex("^" + Regex.escape(name) + "(야|아|님|씨)?[\\s,.!?~]*"), "").trim()
 
     /** 안드로이드 12 이하용: 전체 화면 알림으로 핸즈프리 화면을 띄운다. */
     private fun showHandsFree() {

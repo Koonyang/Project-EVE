@@ -77,6 +77,7 @@ fun RoutineEditorScreen(repo: RoutineRepository, onDone: () -> Unit, modifier: M
         onPauseOrDispose { }
     }
     val draft = RoutineDraft.draft
+    val routines by repo.routines.collectAsState()
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!enabled) {
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = EveColors.AccentSoft) {
@@ -91,7 +92,7 @@ fun RoutineEditorScreen(repo: RoutineRepository, onDone: () -> Unit, modifier: M
         if (draft == null) {
             Text("서랍에서 루틴을 고르거나 새로 만들어 주세요.", color = EveColors.SubText)
         } else {
-            if (draft.steps.isNotEmpty() && repo.routines.value.any { it.id == draft.id }) {
+            if (draft.steps.isNotEmpty() && routines.any { it.id == draft.id }) {
                 OutlinedButton(enabled = enabled, onClick = {
                     scope.launch {
                         val msg = when (val res = RoutinePlayer(ctx).play(draft)) {
@@ -132,6 +133,7 @@ private fun RoutineEditor(repo: RoutineRepository, draft: Routine, enabled: Bool
     var menu by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Int?>(null) }
     val apps = remember { launcherApps(ctx) }
+    val routines by repo.routines.collectAsState()
 
     fun current() = draft.copy(
         name = name.trim(),
@@ -208,7 +210,7 @@ private fun RoutineEditor(repo: RoutineRepository, draft: Routine, enabled: Bool
     }
     Row {
         TextButton({ RoutineDraft.draft = null; onDone() }) { Text("나가기", color = EveColors.SubText) }
-        if (repo.routines.value.any { it.id == draft.id }) {
+        if (routines.any { it.id == draft.id }) {
             TextButton({ repo.delete(draft.id); RoutineDraft.draft = null; onDone() }) { Text("루틴 삭제", color = EveColors.Error) }
         }
     }

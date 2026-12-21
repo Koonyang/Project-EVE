@@ -28,7 +28,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-          cache: gradle
+      # setup-java의 gradle 캐시보다 세밀함(의존성·빌드 캐시·configuration cache 저장/복원)
+      - uses: gradle/actions/setup-gradle@v4
+      # sherpa-onnx AAR(40MB)은 매번 받지 않는다. 키에 버전·체크섬이 든 build.gradle.kts 해시를 쓴다.
+      - uses: actions/cache@v4
+        with:
+          path: app/libs
+          key: sherpa-${{ hashFiles('app/build.gradle.kts') }}
+          restore-keys: sherpa-
       - name: Check Android SDK
         run: echo "ANDROID_HOME=$ANDROID_HOME"
       - name: Restore signing key
@@ -42,11 +49,9 @@ jobs:
           else
             echo "::warning::EVE_KEYSTORE_BASE64 시크릿이 비어 있음"
           fi
-      - name: Core tests
-        run: ./gradlew :core:test
-      - name: Build debug APK
-        run: |
-          if [ -d app ]; then ./gradlew :app:assembleDebug; else echo "no app module yet"; fi
+      # Gradle 한 번에 실행(데몬·설정 단계 1회). 린트 에러가 있으면 실패한다.
+      - name: Test, lint, build debug APK
+        run: ./gradlew :core:test :app:lintDebug :app:assembleDebug
       - uses: actions/upload-artifact@v4
         if: hashFiles('app/build/outputs/apk/debug/*.apk') != ''
         with:

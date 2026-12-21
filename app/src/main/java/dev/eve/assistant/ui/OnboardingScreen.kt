@@ -25,6 +25,8 @@ private val PERMISSIONS = buildList {
     add(Manifest.permission.READ_CONTACTS)
     add(Manifest.permission.SEND_SMS)
     add(Manifest.permission.CALL_PHONE)
+    // 안드로이드 12+는 정밀 위치를 대략 위치와 함께 요청해야 대화상자가 정상 동작한다.
+    add(Manifest.permission.ACCESS_COARSE_LOCATION)
     add(Manifest.permission.ACCESS_FINE_LOCATION)
     if (android.os.Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
 }.toTypedArray()

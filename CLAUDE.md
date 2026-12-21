@@ -1,0 +1,28 @@
+# EVE (빌레)
+
+OpenAI 호환 클라우드 AI를 안드로이드 기본 비서로 쓰는 개인용 앱. 사용자 문서는 README.md.
+
+## 구조
+- `core/` — 순수 Kotlin/JVM(안드로이드 의존 없음). 판단 로직·AI 호출·도구·직렬화 모델. 테스트는 전부 여기 (`core/src/test`, JUnit5 + kotlin.test, MockWebServer).
+- `app/` — 안드로이드(Compose) 셸: 서비스·UI·실행기. 패키지 `dev.eve.assistant`.
+- `docs/superpowers/{specs,plans}` — 기능별 설계·계획. 해당 기능을 손댈 때만 그 파일을 읽는다(전부 읽지 말 것).
+
+## 규칙 (과거 실수에서 나옴)
+- 새 로직은 가능하면 `core`에 순수 함수로 두고 테스트를 붙인다. `app`은 안드로이드 API 연결만.
+- `@Serializable` 모델은 `core`에만. `app`에는 kotlinx-serialization 플러그인이 없다.
+- `build.gradle.kts`: configuration cache가 켜져 있다. 작업(Task) 안에서 스크립트 함수·`uri()`·`project` 참조 금지. 스크립트에서 `java.xxx` 패키지는 `java` 확장과 겹치니 import로 쓴다.
+- sherpa-onnx AAR은 `:app:downloadSherpa`가 SHA-256 검증 후 `app/libs/`에 받는다. 버전 올리면 체크섬도 같이 바꾼다.
+- 서명 키·`app/signing.properties`·`local.properties`는 커밋 금지.
+
+## 검증 (푸시 전 필수)
+GitHub Actions는 분량 제한으로 막힐 수 있다 → 로컬 검증이 기준이다.
+```
+./gradlew :core:test :app:lintDebug :app:assembleDebug -q
+```
+- 앱 모듈은 `local.properties`(sdk.dir) 또는 `ANDROID_HOME`이 있을 때만 포함된다. 클라우드 환경 `project-eve`의 설정 스크립트가 `/opt/android-sdk` 설치와 `local.properties` 생성을 해 준다.
+- 특정 테스트만: `./gradlew :core:test --tests 'eve.core.XxxTest'`
+- 린트 결과: `app/build/reports/lint-results-debug.xml` (에러 0 유지, 경고는 허용)
+- CI 결과: `gh api "repos/koonyang/project-eve/actions/runs?per_page=5" --jq '.workflow_runs[]|"\(.conclusion) \(.head_commit.message|split("\n")[0])"'`
+
+## 커밋
+한국어 한 줄 요약. 접두어는 필요할 때만(`fix:`, `ci:`, `build:`, `docs:`, `진단:`), 기능은 `영역: 무엇을` 형태(예: `통화 후 할 일: …`).

@@ -1,3 +1,5 @@
+import java.net.URI
+import java.security.MessageDigest
 import java.util.Properties
 
 plugins {
@@ -66,19 +68,42 @@ android {
 }
 
 // 오프라인 음성(Supertonic)용 sherpa-onnx. onnxruntime을 정적 링크한 판이라 기존 onnxruntime과 충돌하지 않는다.
-// 40MB라 저장소에 넣지 않고 빌드할 때 GitHub 릴리스에서 받아 둔다.
+// 40MB라 저장소에 넣지 않고 빌드할 때 GitHub 릴리스에서 받아 둔다. 받은 파일은 SHA-256으로 검증한다.
+// (설정 단계가 아니라 작업으로 받아야 configuration cache와 맞는다.)
 val sherpaVersion = "2.0.4"
+val sherpaSha256 = "0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087"
 val sherpaAar = file("libs/sherpa-onnx-static-link-onnxruntime-$sherpaVersion.aar")
-if (!sherpaAar.exists()) {
-    sherpaAar.parentFile.mkdirs()
-    val tmp = File(sherpaAar.path + ".part")
-    uri("https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaVersion/${sherpaAar.name}")
-        .toURL().openStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
-    tmp.renameTo(sherpaAar)
+val downloadSherpa = tasks.register("downloadSherpa") {
+    val out = sherpaAar
+    val url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaVersion/${out.name}"
+    val expected = sherpaSha256
+    // configuration cache: 스크립트 객체(uri(), 스크립트 함수)를 참조하지 않게 작업 안에서 모두 정의.
+    val sha256 = { f: File ->
+        val md = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { input ->
+            val buf = ByteArray(1 shl 16)
+            while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
+        }
+        md.digest().joinToString("") { b -> "%02x".format(b) }
+    }
+    outputs.file(out)
+    onlyIf { !out.exists() || sha256(out) != expected }
+    doLast {
+        out.parentFile.mkdirs()
+        val tmp = File(out.path + ".part")
+        URI(url).toURL().openStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+        val actual = sha256(tmp)
+        if (actual != expected) {
+            tmp.delete()
+            throw GradleException("sherpa-onnx AAR 체크섬 불일치: $actual (기대값 $expected)")
+        }
+        out.delete()
+        if (!tmp.renameTo(out)) throw GradleException("sherpa-onnx AAR 이동 실패: $out")
+    }
 }
 
 dependencies {
-    implementation(files(sherpaAar))
+    implementation(files(sherpaAar).builtBy(downloadSherpa))
     implementation("org.apache.commons:commons-compress:1.27.1")
     implementation(project(":core"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
