@@ -51,6 +51,9 @@ class PageReader(
     // 프록시를 타면 대상 주소를 프록시가 풀어서 DNS 검사를 건너뛴다 → 직접 연결만.
     private val client = http.newBuilder()
         .proxy(java.net.Proxy.NO_PROXY)
+        // 리다이렉트는 직접 따라가며 매 단계 연결 전에 주소를 본다(IP 주소는 DNS를 거치지 않으므로).
+        .followRedirects(false)
+        .followSslRedirects(false)
         // 조금씩 흘려보내는 페이지에 오래 묶이지 않게 전체 시간 제한.
         .callTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
         .dns(object : Dns {
@@ -72,40 +75,59 @@ class PageReader(
     suspend fun read(url: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { readNow(url) }
 
     private suspend fun readNow(url: String): String {
-        val u = url.trim().toHttpUrlOrNull()
-        if (u == null || (u.scheme != "http" && u.scheme != "https")) return "http/https 주소만 읽을 수 있어요"
-        val req = Request.Builder().url(u).header("User-Agent", WEB_UA).header("Accept", "text/html,text/plain;q=0.9").build()
+        var u = url.trim().toHttpUrlOrNull() ?: return NOT_HTTP
         return try {
-            client.newCall(req).await().use { r ->
-                if (!r.isSuccessful) return "페이지를 못 불러왔어요(${r.code})"
-                val type = r.body?.contentType()
-                val mime = type?.let { "${it.type}/${it.subtype}" } ?: "text/html"
-                if (mime !in READABLE) return "읽을 수 없는 형식($mime)"
-                val bytes = Buffer().also { buf ->
-                    val src = r.body!!.source()
-                    while (buf.size < maxBytes && src.read(buf, minOf(8192L, maxBytes - buf.size)) != -1L) Unit
-                }.readByteArray()
-                val charset = type?.charset()?.name()
-                val (title, text) = if (mime == "text/plain") "" to String(bytes, type?.charset() ?: Charsets.UTF_8).trim()
-                else {
-                    val doc = Jsoup.parse(ByteArrayInputStream(bytes), charset, r.request.url.toString())
-                    doc.title().trim() to extractText(doc.outerHtml(), r.request.url.toString())
-                }
-                val body = if (text.length > maxChars) text.take(maxChars) + "…(생략)" else text
-                buildString {
-                    append(PAGE_HEADER).append('\n')
-                    if (title.isNotBlank()) append("제목: ").append(title).append('\n')
-                    append(body.ifBlank { "(본문 글자 없음)" })
-                }
+            repeat(MAX_REDIRECTS + 1) {
+                if (u.scheme != "http" && u.scheme != "https") return NOT_HTTP
+                if (!literalAllowed(u.host)) return BLOCKED
+                val req = Request.Builder().url(u).header("User-Agent", WEB_UA).header("Accept", "text/html,text/plain;q=0.9").build()
+                val r = client.newCall(req).await()
+                val next = r.takeIf { it.isRedirect }?.header("Location")?.let { r.request.url.resolve(it) }
+                if (next == null) return r.use(::page)
+                r.close()
+                u = next
             }
+            "페이지를 못 불러왔어요(리다이렉트가 너무 많음)"
         } catch (e: IOException) {
-            if (e.chain().any { it is BlockedAddress }) "내부망 주소는 읽지 않아요" else "페이지를 못 불러왔어요"
+            if (e.chain().any { it is BlockedAddress }) BLOCKED else "페이지를 못 불러왔어요"
+        }
+    }
+
+    /** IP 주소를 직접 쓴 주소면 연결 전에 검사(이름이면 DNS 단계에서 검사). */
+    private fun literalAllowed(host: String): Boolean {
+        val literal = host.contains(':') || host.matches(Regex("[0-9.]+"))
+        return !literal || runCatching { isAllowed(InetAddress.getByName(host)) }.getOrDefault(false)
+    }
+
+    private fun page(r: okhttp3.Response): String {
+        if (!r.isSuccessful) return "페이지를 못 불러왔어요(${r.code})"
+        val type = r.body?.contentType()
+        val mime = type?.let { "${it.type}/${it.subtype}" } ?: "text/html"
+        if (mime !in READABLE) return "읽을 수 없는 형식($mime)"
+        val bytes = Buffer().also { buf ->
+            val src = r.body!!.source()
+            while (buf.size < maxBytes && src.read(buf, minOf(8192L, maxBytes - buf.size)) != -1L) Unit
+        }.readByteArray()
+        val base = r.request.url.toString()
+        val (title, text) = if (mime == "text/plain") "" to String(bytes, type?.charset() ?: Charsets.UTF_8).trim()
+        else {
+            val doc = Jsoup.parse(ByteArrayInputStream(bytes), type?.charset()?.name(), base)
+            doc.title().trim() to extractText(doc.outerHtml(), base)
+        }
+        val body = if (text.length > maxChars) text.take(maxChars) + "…(생략)" else text
+        return buildString {
+            append(PAGE_HEADER).append('\n')
+            if (title.isNotBlank()) append("제목: ").append(title).append('\n')
+            append(body.ifBlank { "(본문 글자 없음)" })
         }
     }
 
     private fun Throwable.chain() = generateSequence(this) { it.cause }
 
     private companion object {
+        const val MAX_REDIRECTS = 5
+        const val BLOCKED = "내부망 주소는 읽지 않아요"
+        const val NOT_HTTP = "http/https 주소만 읽을 수 있어요"
         val READABLE = setOf("text/html", "application/xhtml+xml", "text/plain")
     }
 }

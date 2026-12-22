@@ -40,6 +40,32 @@ class PageReaderTest {
         assertEquals("내부망 주소는 읽지 않아요", reader.read(server.url("/").toString()))
     }
 
+    /** 내부망 IP 주소로 넘기는 리다이렉트는 연결 자체를 하지 않고 막는다(실제 망에선 연결 대기로 멈춤). */
+    @Test fun blocksIpLiteralRedirectBeforeConnecting() = runTest {
+        val inner = java.net.ServerSocket(0, 5, InetAddress.getByName("127.0.0.2")).apply { soTimeout = 500 }
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "http://127.0.0.2:${inner.localPort}/"))
+        val r = PageReader(OkHttpClient(), isAllowed = { it.hostAddress != "127.0.0.2" })
+        assertEquals("내부망 주소는 읽지 않아요", r.read(server.url("/").toString()))
+        val connected = runCatching { inner.accept().close() }.isSuccess
+        inner.close()
+        assertFalse(connected, "내부망 주소에 연결함")
+    }
+
+    @Test fun blocksIpLiteralStart() = runTest {
+        assertEquals("내부망 주소는 읽지 않아요", PageReader(OkHttpClient()).read("http://10.0.0.1/"))
+    }
+
+    @Test fun followsPublicRedirect() = runTest {
+        server.enqueue(MockResponse().setResponseCode(301).setHeader("Location", "/b"))
+        server.enqueue(html("<p>도착</p>"))
+        assertTrue(reader.read(server.url("/a").toString()).endsWith("도착"))
+    }
+
+    @Test fun stopsRedirectLoops() = runTest {
+        repeat(7) { server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/loop")) }
+        assertEquals("페이지를 못 불러왔어요(리다이렉트가 너무 많음)", reader.read(server.url("/").toString()))
+    }
+
     @Test fun defaultBlocksLoopback() = runTest {
         server.enqueue(html("<p>secret</p>"))
         assertEquals("내부망 주소는 읽지 않아요", PageReader(OkHttpClient()).read(server.url("/").toString()))
