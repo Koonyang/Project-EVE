@@ -30,6 +30,7 @@ sealed interface Action {
     data class RecallMemory(val query: String) : Action
     /** 지금 보고 있는 화면의 글자를 읽는다("이거 봐줘"). */
     data class LookAtScreen(val question: String?) : Action
+    data class DeviceControl(val op: DeviceOp, val value: Int?, val stream: VolumeStream) : Action
 }
 
 object ToolCatalog {
@@ -101,6 +102,11 @@ object ToolCatalog {
         tool("look_at_screen", "지금 사용자가 보고 있는 화면의 글자를 읽는다. '이거 봐줘', '화면에 뭐야'처럼 화면을 가리킬 때만", emptyList(), mapOf(
             "question" to ("string" to "화면에서 알고 싶은 것(선택)"),
         )),
+        tool("device_control", "손전등·볼륨·방해 금지·음악 재생을 직접 조작한다", listOf("action"), mapOf(
+            "action" to ("string" to DeviceOp.entries.joinToString("|") { it.wire }),
+            "value" to ("integer" to "volume_set일 때 0-100%"),
+            "stream" to ("string" to "media|ring, 기본 media. 벨소리면 ring"),
+        )),
         tool("run_routine", "등록된 루틴을 실행한다. 시스템 프롬프트의 루틴 목록에 있는 이름만", listOf("name"), mapOf(
             "name" to ("string" to "루틴 이름"),
         )),
@@ -144,6 +150,18 @@ object ToolParser {
             "forget" -> Action.Forget(o.str("fact"))
             "calculate" -> Action.Calculate(o.str("expr"))
             "look_at_screen" -> Action.LookAtScreen(o.optStr("question"))
+            "device_control" -> {
+                val a = o.str("action")
+                val op = DeviceOp.entries.firstOrNull { it.wire == a } ?: throw IllegalArgumentException("알 수 없는 action: $a")
+                val value = (o["value"] as? JsonPrimitive)?.intOrNull
+                if (op == DeviceOp.VOLUME_SET) require(value != null && value in 0..100) { "volume_set은 value 0-100 필요" }
+                val stream = when (o.optStr("stream")?.lowercase()) {
+                    null, "media" -> VolumeStream.MEDIA
+                    "ring" -> VolumeStream.RING
+                    else -> throw IllegalArgumentException("stream은 media|ring")
+                }
+                Action.DeviceControl(op, value.takeIf { op == DeviceOp.VOLUME_SET }, stream)
+            }
             else -> throw IllegalArgumentException("알 수 없는 도구: $name")
         }
     }
