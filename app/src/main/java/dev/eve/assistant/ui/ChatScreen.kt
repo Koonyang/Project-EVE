@@ -46,7 +46,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /** 채팅 화면. onMic가 null이 아니면 마이크 버튼을 표시한다. */
@@ -74,14 +73,7 @@ fun ChatScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (messages.isEmpty() && !busy) {
                 Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("무엇을 도와줄까요?", style = MaterialTheme.typography.displaySmall)
-                    Spacer(Modifier.size(12.dp))
-                    Text(
-                        "\"내일 7시 알람\", \"유튜브에서 밤수록 검색해 줘\"",
-                        color = EveColors.SubText,
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    Text("무엇을 도와드릴까요?", style = MaterialTheme.typography.displaySmall)
                 }
             }
             LazyColumn(

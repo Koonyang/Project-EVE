@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val WAKE_TIMES = 5
-private val SENTENCES = listOf("오늘 날씨 어때", "엄마한테 문자 보내렴", "내일 아침 일곱 시에 알람 맞춰 주거라")
+private val SENTENCES = listOf("오늘 날씨 어때", "엄마한테 문자 보내 줘", "내일 아침 일곱 시에 알람 맞춰 줘")
 
 /** 목소리 등록: 화자 모델 다운로드 → 이름 5회 → 문장 3개 → 저장. */
 @Composable
