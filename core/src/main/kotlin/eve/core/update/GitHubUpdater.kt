@@ -4,7 +4,8 @@ import eve.core.EveJson
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
-import java.util.zip.ZipInputStream
+import java.util.zip.ZipException
+import java.util.zip.ZipFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -31,6 +32,7 @@ private const val MSG_AUTH = "GitHub 토큰이 만료됐거나 권한이 없어�
 private const val MSG_EXPIRED = "새 빌드 파일이 만료됐거나 없어요. PC로 업데이트해 주세요"
 private const val MSG_NETWORK = "업데이트 서버에 연결하지 못했어요"
 private const val MSG_NO_APK = "빌드 파일 안에 APK가 없어요"
+private const val MSG_CORRUPT = "받은 빌드 파일이 깨졌어요. 다시 시도해 주세요"
 
 private class HttpFail(override val message: String) : Exception(message)
 
@@ -96,26 +98,34 @@ class GitHubUpdater(
         }
     }
 
-    /** null이면 성공. zip의 첫 .apk를 dest에 쓴다. */
+    /**
+     * null이면 성공. zip의 첫 .apk를 dest에 쓴다.
+     * zip을 파일로 받은 뒤 중앙 디렉터리로 읽는다. 스트림(ZipInputStream)은 Actions가 만드는
+     * 무압축+데이터 서술자 항목을 못 읽고, 안드로이드에선 빈 파일을 내놔 설치가 "깨진 파일"로 실패했다.
+     */
     suspend fun downloadApk(c: UpdateCandidate, dest: File): String? = withContext(Dispatchers.IO) {
+        val tmp = File(dest.path + ".zip")
         try {
             http.newCall(request(c.artifactUrl)).execute().use { r ->
                 if (!r.isSuccessful) throw failFor(r, download = true)
-                ZipInputStream(r.body!!.byteStream()).use { zip ->
-                    while (true) {
-                        val e = zip.nextEntry ?: return@withContext MSG_NO_APK
-                        if (!e.isDirectory && e.name.endsWith(".apk")) {
-                            dest.outputStream().use { zip.copyTo(it) }
-                            return@withContext null
-                        }
-                    }
-                    @Suppress("UNREACHABLE_CODE") null
-                }
+                tmp.outputStream().use { r.body!!.byteStream().copyTo(it) }
             }
+            ZipFile(tmp).use { zip ->
+                val e = zip.entries().asSequence().firstOrNull { !it.isDirectory && it.name.endsWith(".apk") }
+                    ?: return@withContext MSG_NO_APK
+                // ZipFile은 읽기 끝에서 CRC를 검사한다(불일치면 ZipException).
+                zip.getInputStream(e).use { input -> dest.outputStream().use { input.copyTo(it) } }
+                if (e.size >= 0 && dest.length() != e.size) return@withContext MSG_CORRUPT
+            }
+            null
         } catch (e: HttpFail) {
             e.message
+        } catch (e: ZipException) {
+            MSG_CORRUPT
         } catch (e: IOException) {
             MSG_NETWORK
+        } finally {
+            tmp.delete()
         }
     }
 }

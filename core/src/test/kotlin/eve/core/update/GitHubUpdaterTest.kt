@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -67,6 +68,45 @@ class GitHubUpdaterTest {
         val dest = File(dir, "u.apk")
         assertNull(updater().downloadApk(UpdateCandidate(60, server.url("/zip").toString()), dest))
         assertEquals("APK", dest.readText())
+    }
+
+    /**
+     * GitHub Actions upload-artifact(compression-level: 0)가 만드는 형식: 무압축(STORED) + 데이터 서술자(flag 8).
+     * 로컬 헤더에 크기가 0이라 ZipInputStream으로는 못 읽는다(JVM은 예외, 안드로이드는 빈 파일 → 설치 실패).
+     */
+    private fun storedWithDescriptor(name: String, body: ByteArray): Buffer {
+        val crc = java.util.zip.CRC32().apply { update(body) }.value
+        val n = name.toByteArray()
+        val out = Buffer()
+        fun le16(v: Int) = out.writeShortLe(v)
+        fun le32(v: Long) = out.writeIntLe(v.toInt())
+        // 로컬 파일 헤더: crc·크기 0, 플래그 8
+        le32(0x04034b50); le16(20); le16(8); le16(0); le16(0); le16(0); le32(0); le32(0); le32(0)
+        le16(n.size); le16(0); out.write(n); out.write(body)
+        // 데이터 서술자
+        le32(0x08074b50); le32(crc); le32(body.size.toLong()); le32(body.size.toLong())
+        val cdStart = out.size
+        // 중앙 디렉터리
+        le32(0x02014b50); le16(20); le16(20); le16(8); le16(0); le16(0); le16(0)
+        le32(crc); le32(body.size.toLong()); le32(body.size.toLong())
+        le16(n.size); le16(0); le16(0); le16(0); le16(0); le32(0); le32(0); out.write(n)
+        val cdSize = out.size - cdStart
+        le32(0x06054b50); le16(0); le16(0); le16(1); le16(1); le32(cdSize); le32(cdStart); le16(0)
+        return out
+    }
+
+    @Test fun downloadStoredWithDataDescriptor(@TempDir dir: File) = runTest {
+        val body = ByteArray(200_000) { (it * 31).toByte() }
+        server.enqueue(MockResponse().setBody(storedWithDescriptor("app-debug.apk", body)))
+        val dest = File(dir, "u.apk")
+        assertNull(updater().downloadApk(UpdateCandidate(60, server.url("/zip").toString()), dest))
+        assertContentEquals(body, dest.readBytes())
+    }
+
+    @Test fun downloadCorruptZip(@TempDir dir: File) = runTest {
+        server.enqueue(MockResponse().setBody("not a zip"))
+        assertEquals("받은 빌드 파일이 깨졌어요. 다시 시도해 주세요",
+            updater().downloadApk(UpdateCandidate(60, server.url("/zip").toString()), File(dir, "u.apk")))
     }
 
     @Test fun downloadNoApk(@TempDir dir: File) = runTest {

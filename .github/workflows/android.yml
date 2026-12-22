@@ -58,7 +58,8 @@ jobs:
           name: eve-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 3
-          compression-level: 0 # APK는 이미 압축돼 있음
+          # 압축 0(무압축)이면 zip 항목이 STORED+데이터 서술자가 되어, 앱 업데이터(구버전의 ZipInputStream)가
+          # 빈 파일을 받아 설치가 "깨진 파일"로 실패한다. 이미 깔린 앱 호환을 위해 기본 압축을 쓴다.
       - name: Delete old APK artifacts (keep newest 5)
         env:
           GH_TOKEN: ${{ github.token }}
