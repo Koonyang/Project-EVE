@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -178,7 +179,7 @@ fun PresetSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
 fun WakeSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modifier = Modifier) {
     var name by remember { mutableStateOf(settings.assistantName) }
     var home by remember { mutableStateOf(settings.homeSsid) }
-    var wakeTh by remember { mutableStateOf(settings.wakeThreshold) }
+    var wakeTh by remember { mutableFloatStateOf(settings.wakeThreshold) }
     var wake by remember { mutableStateOf(settings.wakeEnabled) }
     var rules by remember { mutableStateOf(settings.listenRules) }
     var homeMsg by remember { mutableStateOf<String?>(null) }
@@ -219,7 +220,7 @@ fun WakeSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modifi
 /** 보안: 인증 기준·말투 암호·잠금 규칙 + 목소리 등록. */
 @Composable
 fun SecuritySettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modifier = Modifier) {
-    var speakerTh by remember { mutableStateOf(settings.speakerThreshold) }
+    var speakerTh by remember { mutableFloatStateOf(settings.speakerThreshold) }
     var endings by remember { mutableStateOf(settings.styleEndings.joinToString(", ")) }
     var lockRules by remember { mutableStateOf(settings.lockRulesEnabled) }
 

@@ -39,7 +39,7 @@ class GitHubUpdater(
     private val token: String,
     private val apiBase: String = "https://api.github.com",
     private val repo: String = "Koonyang/Project-EVE",
-    private val branch: String = "claude/gifted-lovelace-ybxiqx",
+    private val branch: String = "main",
     private val workflow: String = "android.yml",
     private val artifactName: String = "eve-debug-apk",
     private val http: OkHttpClient = DEFAULT_HTTP,

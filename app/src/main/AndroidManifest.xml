@@ -43,6 +43,8 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
@@ -90,7 +92,9 @@
 
         <service
             android:name=".assist.EveRecognitionService"
-            android:exported="true">
+            android:exported="true"
+            tools:ignore="ExportedService">
+            <!-- 기본 어시스턴트 등록에 필요한 빈 껍데기(항상 오류 반환). 시스템이 바인딩하므로 export 필수. -->
             <intent-filter>
                 <action android:name="android.speech.RecognitionService" />
             </intent-filter>

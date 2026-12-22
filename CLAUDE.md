@@ -13,6 +13,8 @@ OpenAI 호환 클라우드 AI를 안드로이드 기본 비서로 쓰는 개인�
 - `build.gradle.kts`: configuration cache가 켜져 있다. 작업(Task) 안에서 스크립트 함수·`uri()`·`project` 참조 금지. 스크립트에서 `java.xxx` 패키지는 `java` 확장과 겹치니 import로 쓴다.
 - sherpa-onnx AAR은 `:app:downloadSherpa`가 SHA-256 검증 후 `app/libs/`에 받는다. 버전 올리면 체크섬도 같이 바꾼다.
 - 서명 키·`app/signing.properties`·`local.properties`는 커밋 금지.
+- 앱 자동 업데이트(`GitHubUpdater`)는 `main` 브랜치의 성공한 CI 빌드 아티팩트를 받는다. 기본 브랜치 이름을 바꾸면 여기도 바꾼다.
+- 린트 예외는 `app/lint.xml`에 이유와 함께. 에러·경고 0 유지.
 
 ## 검증 (푸시 전 필수)
 GitHub Actions는 분량 제한으로 막힐 수 있다 → 로컬 검증이 기준이다.
@@ -21,7 +23,7 @@ GitHub Actions는 분량 제한으로 막힐 수 있다 → 로컬 검증이 기
 ```
 - 앱 모듈은 `local.properties`(sdk.dir) 또는 `ANDROID_HOME`이 있을 때만 포함된다. 클라우드 환경 `project-eve`의 설정 스크립트가 `/opt/android-sdk` 설치와 `local.properties` 생성을 해 준다.
 - 특정 테스트만: `./gradlew :core:test --tests 'eve.core.XxxTest'`
-- 린트 결과: `app/build/reports/lint-results-debug.xml` (에러 0 유지, 경고는 허용)
+- 린트 결과: `app/build/reports/lint-results-debug.xml` (에러·경고 0 유지)
 - CI 결과: `gh api "repos/koonyang/project-eve/actions/runs?per_page=5" --jq '.workflow_runs[]|"\(.conclusion) \(.head_commit.message|split("\n")[0])"'`
 
 ## 커밋

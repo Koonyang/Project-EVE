@@ -145,7 +145,12 @@ class WakeService : Service() {
         super.onCreate()
         createChannels()
         try {
-            startForeground(NOTIF_ID, statusNotification("준비 중"), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            // 마이크 유형은 API 30부터. 29에선 유형 없이 시작한다(29엔 마이크 백그라운드 제한이 없음).
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                startForeground(NOTIF_ID, statusNotification("준비 중"), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            } else {
+                startForeground(NOTIF_ID, statusNotification("준비 중"))
+            }
         } catch (e: Exception) {
             Log.w(TAG, "foreground start failed", e)
             stopSelf()
@@ -228,11 +233,14 @@ class WakeService : Service() {
     }
 
     private fun refreshHeadset(evaluate: Boolean = true) {
-        val types = setOf(
-            AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-            AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLE_HEADSET,
-        )
+        val types = buildSet {
+            addAll(listOf(
+                AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                AudioDeviceInfo.TYPE_USB_HEADSET,
+            ))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(AudioDeviceInfo.TYPE_BLE_HEADSET)
+        }
         headset = getSystemService(AudioManager::class.java)
             .getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in types }
         if (evaluate) reevaluate()

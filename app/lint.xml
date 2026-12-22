@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 의도된 선택이라 끄는 검사들. 이유를 같이 적는다. -->
+<lint>
+    <!-- 버전 알림: 결함이 아니라 '새 버전 있음' 안내. 업그레이드는 실기기 확인과 함께 따로 한다. -->
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <!-- 플레이스토어에 올리지 않는 개인 앱. 이름 호출 대기에 배터리 최적화 제외가 꼭 필요하다. -->
+    <issue id="BatteryLife" severity="ignore" />
+    <!-- 폰(ARM) 전용. x86 제외는 sherpa-onnx 라이브러리 충돌 때문(app/build.gradle.kts 참고). -->
+    <issue id="ChromeOsAbiSupport" severity="ignore" />
+    <!-- 한국어 전용 앱. Compose 화면 문구도 전부 코드에 직접 쓴다. -->
+    <issue id="SetTextI18n" severity="ignore" />
+</lint>
