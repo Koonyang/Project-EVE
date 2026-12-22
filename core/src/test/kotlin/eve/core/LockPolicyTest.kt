@@ -29,6 +29,11 @@ class LockPolicyTest {
         assertEquals(ALLOW, decide(list, voiceOnly, false))
     }
 
+    @Test fun lockedWebAllowed() {
+        assertEquals(ALLOW, decide(Action.WebSearch("날씨", eve.core.web.SearchKind.WEB), noVoice, false))
+        assertEquals(ALLOW, decide(Action.ReadPage("https://a.com"), noVoice, false))
+    }
+
     @Test fun unlockedSmsStillConfirms() = assertEquals(CONFIRM, decide(sms, unlocked, true))
     @Test fun unlockedOpenAllowed() = assertEquals(ALLOW, decide(open, unlocked, false))
 
