@@ -39,6 +39,7 @@ sealed interface Action {
         val scope: eve.core.calendar.CalScope?,
     ) : Action
     data class CalendarDelete(val ref: String, val scope: eve.core.calendar.CalScope?) : Action
+    data class WebSearch(val query: String, val kind: eve.core.web.SearchKind) : Action
 }
 
 object ToolCatalog {
@@ -139,6 +140,10 @@ object ToolCatalog {
             "ref" to ("string" to "calendar_list 결과의 [ ] 안 값"),
             "scope" to ("string" to "반복 일정일 때 this(이번만)|all(전체)"),
         )),
+        tool("web_search", "인터넷에서 찾아 답한다(최신 정보·맛집·뉴스 등). 답할 때 출처 링크 하나를 붙인다", listOf("query"), mapOf(
+            "query" to ("string" to "검색어"),
+            "kind" to ("string" to "web|news|blog|local, 기본 web. 가게·장소는 local"),
+        )),
         tool("run_routine", "등록된 루틴을 실행한다. 시스템 프롬프트의 루틴 목록에 있는 이름만", listOf("name"), mapOf(
             "name" to ("string" to "루틴 이름"),
         )),
@@ -204,6 +209,9 @@ object ToolParser {
                 o.optStr("place"), o.scope(),
             )
             "calendar_delete" -> Action.CalendarDelete(o.ref(), o.scope())
+            "web_search" -> Action.WebSearch(o.str("query"), o.optStr("kind")?.lowercase()?.let { k ->
+                eve.core.web.SearchKind.entries.firstOrNull { it.wire == k } ?: throw IllegalArgumentException("kind는 web|news|blog|local")
+            } ?: eve.core.web.SearchKind.WEB)
             else -> throw IllegalArgumentException("알 수 없는 도구: $name")
         }
     }

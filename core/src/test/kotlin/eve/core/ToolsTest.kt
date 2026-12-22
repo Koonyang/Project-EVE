@@ -43,7 +43,7 @@ class ToolsTest {
     }
 
     @Test fun catalogHasAllTools() = assertEquals(
-        setOf("set_alarm", "set_timer", "find_contact", "send_sms", "call", "open_app", "search_in_app", "open_url", "run_routine", "operate_screen", "remember", "forget", "calculate", "recall_memory", "look_at_screen", "device_control", "calendar_list", "calendar_add", "calendar_update", "calendar_delete"),
+        setOf("set_alarm", "set_timer", "find_contact", "send_sms", "call", "open_app", "search_in_app", "open_url", "run_routine", "operate_screen", "remember", "forget", "calculate", "recall_memory", "look_at_screen", "device_control", "calendar_list", "calendar_add", "calendar_update", "calendar_delete", "web_search"),
         ToolCatalog.specs.map { it.function.name }.toSet())
 
     @Test fun parsesCalendarAdd() =
@@ -66,4 +66,13 @@ class ToolsTest {
     @Test fun parsesCalendarList() =
         assertEquals(Action.CalendarList("2026-12-22", "2026-12-28"),
             ToolParser.parse("calendar_list", """{"from":"2026-12-22","to":"2026-12-28"}""").getOrThrow())
+
+    @Test fun parsesWebSearchDefaultKind() =
+        assertEquals(Action.WebSearch("날씨", eve.core.web.SearchKind.WEB), ToolParser.parse("web_search", """{"query":"날씨"}""").getOrThrow())
+
+    @Test fun parsesWebSearchNews() =
+        assertEquals(Action.WebSearch("x", eve.core.web.SearchKind.NEWS), ToolParser.parse("web_search", """{"query":"x","kind":"news"}""").getOrThrow())
+
+    @Test fun webSearchRejectsUnknownKind() =
+        assertTrue(ToolParser.parse("web_search", """{"query":"x","kind":"image"}""").isFailure)
 }
