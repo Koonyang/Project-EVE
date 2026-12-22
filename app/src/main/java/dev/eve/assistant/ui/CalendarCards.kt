@@ -41,7 +41,7 @@ fun CalendarCards(app: EveApp, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         journal.pending.forEach { op ->
             CalCard("확인이 필요한 일정 변경", op.summary + "\n참석자에게 알림이 갈 수 있어요") {
-                EveOutlineButton(onClick = { app.calendarActions.dropPending(op.id) }, shape = RoundedCornerShape(14.dp)) { Text("취소") }
+                EveOutlineButton(onClick = { app.calendarActions.dropPending(op) }, shape = RoundedCornerShape(14.dp)) { Text("취소") }
                 EveButton(onClick = {
                     scope.launch {
                         val msg = withContext(Dispatchers.IO) { app.calendarActions.applyPending(op) }

@@ -22,6 +22,9 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.MonthDay
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 제안 → 실행. 캘린더는 권한이 있으면 바로 저장(없으면 저장 화면), 교통은 검색만 연다. */
 object CallActions {
@@ -40,18 +43,29 @@ object CallActions {
 
     /**
      * 제안 실행: 일정·생일은 캘린더 쓰기 권한이 있으면 바로 저장(되돌리기 기록 남김), 없으면 저장 화면을 연다.
-     * 반환: 사용자에게 보여 줄 짧은 문장(없으면 null).
+     * 저장은 백그라운드에서 하고 결과는 토스트로 알린다(부른 화면이 바로 닫혀도 됨).
      */
-    fun run(context: Context, f: FollowUp): String? {
-        saveDirect(context, f)?.let { return it }
-        val target = intentFor(f) ?: return null
-        if (context !is Activity) target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return if (runCatching { context.startActivity(target) }.isSuccess) null else "열 수 있는 앱이 없어요."
+    fun run(context: Context, f: FollowUp) {
+        val app = context.applicationContext as EveApp
+        if (f !is FollowUp.Event && f !is FollowUp.Birthday || !app.calendar.hasWrite()) return open(context, f)
+        app.scope.launch {
+            val saved = withContext(Dispatchers.IO) { saveDirect(app, f) }
+            if (saved != null) toast(app, saved) else open(app, f)
+        }
     }
 
-    private fun saveDirect(context: Context, f: FollowUp): String? {
-        val app = context.applicationContext as EveApp
-        if (!app.calendar.hasWrite()) return null
+    private fun open(context: Context, f: FollowUp) {
+        val ok = runCatching {
+            val target = intentFor(f) ?: return
+            if (context !is Activity) target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(target)
+        }.isSuccess
+        if (!ok) toast(context, "열 수 있는 앱이 없어요.")
+    }
+
+    private fun toast(context: Context, msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+
+    private fun saveDirect(app: EveApp, f: FollowUp): String? {
         val zone = ZoneId.systemDefault()
         val (title, date, time, place, rrule) = when (f) {
             is FollowUp.Birthday -> {
@@ -70,7 +84,7 @@ object CallActions {
         return runCatching {
             val id = app.calendar.insert(title, begin, end, allDay, place, rrule)
             val line = eve.core.calendar.describe(eve.core.calendar.CalEvent(id, begin, end, title, allDay, place), zone)
-            app.calendarJournal.update { it.copy(changes = it.changes + eve.core.calendar.CalChange.Added(System.currentTimeMillis(), "추가: $line", id)) }
+            app.calendarJournal.record(eve.core.calendar.CalChange.Added(System.currentTimeMillis(), "추가: $line", id))
             "캘린더에 넣었어: $line"
         }.getOrNull()
     }
@@ -164,7 +178,7 @@ class CallActionActivity : Activity() {
         CallNotifier.cancel(this, id)
         if (p != null) {
             app.callFollowUps.remove(id)
-            CallActions.run(this, p.item)?.let { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
+            CallActions.run(this, p.item)
         }
         finish()
     }

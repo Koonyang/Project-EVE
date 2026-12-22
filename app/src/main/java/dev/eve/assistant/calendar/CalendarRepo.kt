@@ -35,6 +35,7 @@ class CalendarRepo(context: Context, private val settings: SecureSettings, priva
     fun list(from: Long, to: Long): List<CalEvent> {
         val uri = Instances.CONTENT_URI.buildUpon().also { ContentUris.appendId(it, from); ContentUris.appendId(it, to) }.build()
         val out = mutableListOf<CalEvent>()
+        val owners = HashMap<Long, String?>()
         cr.query(uri, instanceCols, null, null, "${Instances.BEGIN} ASC")?.use { c ->
             while (c.moveToNext()) {
                 val id = c.getLong(0)
@@ -42,19 +43,31 @@ class CalendarRepo(context: Context, private val settings: SecureSettings, priva
                     eventId = id, begin = c.getLong(1), end = c.getLong(2), title = c.getString(3).orEmpty(),
                     allDay = c.getInt(4) == 1, place = c.getString(5)?.takeIf { it.isNotBlank() },
                     rrule = c.getString(6)?.takeIf { it.isNotBlank() }, description = c.getString(7),
-                    hasAttendees = othersInvited(id, c.getString(9)), calendarId = c.getLong(8),
+                    calendarId = c.getLong(8),
                 )
+                owners[id] = c.getString(9)
+            }
+        }
+        val invited = othersInvited(owners)
+        return out.map { if (it.eventId in invited) it.copy(hasAttendees = true) else it }
+    }
+
+    /** 캘린더 주인 말고 다른 참석자가 있는 일정 번호들. owners: 일정 번호 → 캘린더 주인. 한 번에 묶어 조회한다. */
+    private fun othersInvited(owners: Map<Long, String?>): Set<Long> {
+        val out = HashSet<Long>()
+        owners.keys.chunked(500).forEach { ids ->
+            cr.query(
+                Attendees.CONTENT_URI, arrayOf(Attendees.EVENT_ID, Attendees.ATTENDEE_EMAIL),
+                "${Attendees.EVENT_ID} IN (${ids.joinToString(",")})", null, null,
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getLong(0)
+                    if (!c.getString(1).equals(owners[id], ignoreCase = true)) out += id
+                }
             }
         }
         return out
     }
-
-    private fun othersInvited(eventId: Long, owner: String?): Boolean =
-        Attendees.query(cr, eventId, arrayOf(Attendees.ATTENDEE_EMAIL))?.use { c ->
-            var others = false
-            while (c.moveToNext()) if (!c.getString(0).equals(owner, ignoreCase = true)) others = true
-            others
-        } ?: false
 
     fun get(ref: String): CalEvent? {
         val (id, begin) = parseRef(ref) ?: return null
@@ -197,6 +210,7 @@ class CalendarRepo(context: Context, private val settings: SecureSettings, priva
             }
             is CalChange.Updated -> {
                 val b = c.before
+                if (!alive(b.eventId)) return false
                 val v = ContentValues().apply {
                     put(Events.TITLE, b.title)
                     put(Events.EVENT_LOCATION, b.place.orEmpty())
@@ -209,6 +223,11 @@ class CalendarRepo(context: Context, private val settings: SecureSettings, priva
             }
         }
     }.getOrDefault(false)
+
+    /** 동기화 캘린더는 지운 일정도 삭제 표시만 된 채 남아 있어 수정이 성공한 것처럼 보인다. */
+    private fun alive(id: Long): Boolean =
+        cr.query(ContentUris.withAppendedId(Events.CONTENT_URI, id), arrayOf(Events.DELETED), null, null, null)
+            ?.use { it.moveToFirst() && it.getInt(0) == 0 } ?: false
 
     private fun deleteRow(id: Long) = cr.delete(ContentUris.withAppendedId(Events.CONTENT_URI, id), null, null) > 0
 }

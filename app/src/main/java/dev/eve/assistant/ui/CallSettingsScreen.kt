@@ -113,7 +113,7 @@ fun CallSettings(app: EveApp, modifier: Modifier = Modifier) {
                     }
                     } else Row {
                         TextButton({
-                            CallActions.run(ctx, p.item)?.let { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_SHORT).show() }
+                            CallActions.run(ctx, p.item)
                             app.callFollowUps.remove(p.id); CallNotifier.cancel(ctx, p.id)
                         }) { Text(CallFollowUps.actionLabel(p.item)) }
                         TextButton({ app.callFollowUps.remove(p.id); CallNotifier.cancel(ctx, p.id) }) { Text("지우기") }

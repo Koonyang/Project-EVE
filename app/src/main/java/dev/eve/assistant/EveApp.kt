@@ -20,6 +20,9 @@ class EveApp : Application() {
     val noticeSuggestions by lazy { dev.eve.assistant.aware.NoticeSuggestions() }
     val controller by lazy { ChatController(this, settings, gate, routines, MainScope(), axiom = axiom) }
 
+    /** 화면이 닫혀도 끝까지 해야 하는 짧은 일(제안 저장 등). */
+    val scope = MainScope()
+
     override fun onCreate() {
         super.onCreate()
         eve.core.ChatLog.sink = { android.util.Log.i("EveChat", it) }

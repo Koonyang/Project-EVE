@@ -65,6 +65,28 @@ private const val KEEP_MS = 7L * 24 * 3600 * 1000
 
 @Serializable
 data class CalendarJournal(val changes: List<CalChange> = emptyList(), val pending: List<PendingCalOp> = emptyList()) {
+    /** 변경을 기록한다. at이 이미 쓰였으면 뒤로 밀어 겹치지 않게 한다. 반환된 변경의 at을 쓸 것. */
+    fun record(c: CalChange): Pair<CalendarJournal, CalChange> {
+        val u = freeAt(c.at)
+        val saved = when (c) {
+            is CalChange.Added -> c.copy(at = u)
+            is CalChange.Updated -> c.copy(at = u)
+            is CalChange.Deleted -> c.copy(at = u)
+            is CalChange.ExceptionAdded -> c.copy(at = u)
+        }
+        return copy(changes = changes + saved) to saved
+    }
+
+    fun defer(op: PendingCalOp): Pair<CalendarJournal, PendingCalOp> {
+        val saved = op.copy(at = freeAt(op.at))
+        return copy(pending = pending + saved) to saved
+    }
+
+    private fun freeAt(at: Long): Long {
+        val used = changes.mapTo(HashSet()) { it.at }.apply { pending.forEach { add(it.at) } }
+        return generateSequence(at) { it + 1 }.first { it !in used }
+    }
+
     fun pruned(now: Long) = CalendarJournal(changes.filter { now - it.at <= KEEP_MS }, pending.filter { now - it.at <= KEEP_MS })
 }
 

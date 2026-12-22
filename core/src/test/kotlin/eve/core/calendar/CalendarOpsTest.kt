@@ -36,6 +36,17 @@ class CalendarOpsTest {
         assertEquals(listOf("b"), j.pending.map { it.id })
     }
 
+    /** at은 되돌리기·알림을 찾는 열쇠라 같은 밀리초에 기록해도 달라야 한다. */
+    @Test fun sameMillisecondGetsUniqueAt() {
+        val (j1, a) = CalendarJournal().record(CalChange.Added(5, "a", 1))
+        val (j2, b) = j1.record(CalChange.Deleted(5, "b", plain))
+        val (j3, p) = j2.defer(PendingCalOp("p", 5, "delete", plain, summary = "p"))
+        assertEquals(listOf(5L, 6L, 7L), listOf(a.at, b.at, p.at))
+        assertEquals(listOf(a, b), j3.changes)
+        assertEquals(listOf(p), j3.pending)
+        assertEquals(100L, j3.record(CalChange.Updated(100, "c", plain)).second.at)
+    }
+
     @Test fun journalRoundTrip() {
         val j = CalendarJournal(
             changes = listOf(CalChange.Updated(1, "u", plain), CalChange.Deleted(2, "d", plain), CalChange.ExceptionAdded(3, "e", 9)),
