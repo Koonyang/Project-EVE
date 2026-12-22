@@ -107,8 +107,7 @@ class NoticeActionActivity : Activity() {
         NoticeNotifier.cancel(this, id)
         when (val s = app.noticeSuggestions.take(id)) {
             is NoticeSuggestion.Calendar -> {
-                val target = CallActions.intentFor(s.event)
-                if (target == null || runCatching { startActivity(target) }.isFailure) toast("열 수 있는 앱이 없어요.")
+                CallActions.run(this, s.event)?.let(::toast)
             }
             is NoticeSuggestion.Block -> NoticeBlocker.start(this, s)
             null -> toast("제안이 만료됐어요.")

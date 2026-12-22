@@ -23,7 +23,7 @@ import java.time.LocalTime
 import java.time.MonthDay
 import java.time.ZoneId
 
-/** 제안 → 실제로 열 화면. 캘린더는 저장 화면만 띄우고(사용자가 한 번 더 확인), 교통은 검색만 연다. */
+/** 제안 → 실행. 캘린더는 권한이 있으면 바로 저장(없으면 저장 화면), 교통은 검색만 연다. */
 object CallActions {
     fun intentFor(f: FollowUp): Intent? = when (f) {
         is FollowUp.Birthday -> {
@@ -37,6 +37,45 @@ object CallActions {
             ?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it)) }
         is FollowUp.Ask -> null // 알림에서 바로 답한다
     }
+
+    /**
+     * 제안 실행: 일정·생일은 캘린더 쓰기 권한이 있으면 바로 저장(되돌리기 기록 남김), 없으면 저장 화면을 연다.
+     * 반환: 사용자에게 보여 줄 짧은 문장(없으면 null).
+     */
+    fun run(context: Context, f: FollowUp): String? {
+        saveDirect(context, f)?.let { return it }
+        val target = intentFor(f) ?: return null
+        if (context !is Activity) target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return if (runCatching { context.startActivity(target) }.isSuccess) null else "열 수 있는 앱이 없어요."
+    }
+
+    private fun saveDirect(context: Context, f: FollowUp): String? {
+        val app = context.applicationContext as EveApp
+        if (!app.calendar.hasWrite()) return null
+        val zone = ZoneId.systemDefault()
+        val (title, date, time, place, rrule) = when (f) {
+            is FollowUp.Birthday -> {
+                val today = LocalDate.now()
+                var d = MonthDay.of(f.month, f.day).atYear(today.year)
+                if (d.isBefore(today)) d = MonthDay.of(f.month, f.day).atYear(today.year + 1)
+                Quint("${f.person} 생일", d, null, null, "FREQ=YEARLY")
+            }
+            is FollowUp.Event -> Quint(f.title, runCatching { LocalDate.parse(f.date) }.getOrNull() ?: return null,
+                f.time?.let { runCatching { LocalTime.parse(it) }.getOrNull() }, f.place, null)
+            else -> return null
+        }
+        val allDay = time == null
+        val begin = if (allDay) eve.core.calendar.allDayUtcMillis(date) else date.atTime(time).atZone(zone).toInstant().toEpochMilli()
+        val end = eve.core.calendar.defaultEnd(begin, allDay)
+        return runCatching {
+            val id = app.calendar.insert(title, begin, end, allDay, place, rrule)
+            val line = eve.core.calendar.describe(eve.core.calendar.CalEvent(id, begin, end, title, allDay, place), zone)
+            app.calendarJournal.update { it.copy(changes = it.changes + eve.core.calendar.CalChange.Added(System.currentTimeMillis(), "추가: $line", id)) }
+            "캘린더에 넣었어: $line"
+        }.getOrNull()
+    }
+
+    private data class Quint(val title: String, val date: LocalDate, val time: LocalTime?, val place: String?, val rrule: String?)
 
     private fun calendar(title: String, date: LocalDate, time: LocalTime?, place: String?): Intent {
         val zone = ZoneId.systemDefault()
@@ -125,9 +164,7 @@ class CallActionActivity : Activity() {
         CallNotifier.cancel(this, id)
         if (p != null) {
             app.callFollowUps.remove(id)
-            val target = CallActions.intentFor(p.item)
-            val ok = target != null && runCatching { startActivity(target) }.isSuccess
-            if (!ok) Toast.makeText(this, "열 수 있는 앱이 없어요.", Toast.LENGTH_SHORT).show()
+            CallActions.run(this, p.item)?.let { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
         }
         finish()
     }
