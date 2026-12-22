@@ -125,7 +125,7 @@ object ToolCatalog {
         tool("calendar_add", "기본 캘린더에 일정을 바로 추가한다", listOf("title", "start"), mapOf(
             "title" to ("string" to "일정 제목"),
             "start" to ("string" to WHEN_DESC),
-            "end" to ("string" to "$WHEN_DESC. 없으면 1시간(종일은 하루)"),
+            "end" to ("string" to "$WHEN_DESC. 종일이면 마지막 날짜(포함). 없으면 1시간(종일은 하루)"),
             "place" to ("string" to "장소"),
             "repeat" to ("string" to "none|daily|weekly|monthly|yearly"),
         )),
@@ -133,7 +133,7 @@ object ToolCatalog {
             "ref" to ("string" to "calendar_list 결과의 [ ] 안 값"),
             "title" to ("string" to "새 제목"),
             "start" to ("string" to WHEN_DESC),
-            "end" to ("string" to WHEN_DESC),
+            "end" to ("string" to "$WHEN_DESC. 종일이면 마지막 날짜(포함)"),
             "place" to ("string" to "새 장소"),
             "scope" to ("string" to "반복 일정일 때 this(이번만)|all(전체)"),
         )),

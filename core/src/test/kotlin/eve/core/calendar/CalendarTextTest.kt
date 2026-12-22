@@ -69,4 +69,44 @@ class CalendarTextTest {
 
     @Test fun defaultEndAllDayOneDay() =
         assertEquals(allDayUtcMillis(LocalDate.of(2026, 12, 26)), defaultEnd(allDayUtcMillis(LocalDate.of(2026, 12, 25)), true))
+
+    @Test fun windowDropsNeighborAllDayAndMidnightEnd() {
+        val d22 = LocalDate.of(2026, 12, 22)
+        val yesterdayAllDay = ev(1, allDayUtcMillis(d22.minusDays(1)), allDayUtcMillis(d22), "어제", allDay = true)
+        val todayAllDay = ev(2, allDayUtcMillis(d22), allDayUtcMillis(d22.plusDays(1)), "오늘", allDay = true)
+        val tomorrowAllDay = ev(3, allDayUtcMillis(d22.plusDays(1)), allDayUtcMillis(d22.plusDays(2)), "내일", allDay = true)
+        val endsAtMidnight = ev(4, at(22, d = 21), at(0, d = 22))
+        val timedToday = ev(5, at(9, d = 22), at(10, d = 22))
+        val kept = inWindow(listOf(yesterdayAllDay, todayAllDay, tomorrowAllDay, endsAtMidnight, timedToday), d22, d22, zone)
+        assertEquals(listOf(2L, 5L), kept.map { it.eventId })
+        val ny = ZoneId.of("America/New_York")
+        assertEquals(listOf(2L), inWindow(listOf(yesterdayAllDay, todayAllDay, tomorrowAllDay), d22, d22, ny).map { it.eventId })
+    }
+
+    @Test fun timesSwitchTimedToAllDayUsesDefaultLength() {
+        val e = ev(1, at(14), at(15))
+        val day = allDayUtcMillis(LocalDate.of(2026, 12, 25))
+        assertEquals(day to allDayUtcMillis(LocalDate.of(2026, 12, 26)), newTimes(e, day, true, null))
+    }
+
+    @Test fun timesSwitchAllDayToTimedOneHour() {
+        val e = ev(1, allDayUtcMillis(LocalDate.of(2026, 12, 25)), allDayUtcMillis(LocalDate.of(2026, 12, 26)), allDay = true)
+        assertEquals(at(10) to at(11), newTimes(e, at(10), false, null))
+    }
+
+    @Test fun timesSameKindKeepsLength() {
+        val e = ev(1, at(14), at(16))
+        assertEquals(at(15) to at(17), newTimes(e, at(15), false, null))
+        assertEquals(e.begin to e.end, newTimes(e, null, null, null))
+    }
+
+    @Test fun allDayEndDateIsInclusive() {
+        assertEquals(allDayUtcMillis(LocalDate.of(2026, 12, 28)), storeEnd("2026-12-27", zone))
+        assertEquals(at(16), storeEnd("2026-12-25T16:00", zone))
+    }
+
+    @Test fun describesMultiDayAllDay() {
+        val e = ev(1, allDayUtcMillis(LocalDate.of(2026, 12, 25)), allDayUtcMillis(LocalDate.of(2026, 12, 28)), "휴가", allDay = true)
+        assertEquals("12/25(금)~12/27(일) 종일 휴가", describe(e, zone))
+    }
 }

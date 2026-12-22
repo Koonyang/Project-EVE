@@ -18,7 +18,10 @@ class NaverSearch(
     private val secret: String,
     private val base: String = "https://openapi.naver.com/v1/search",
 ) : WebSearch {
-    override suspend fun search(query: String, kind: SearchKind): List<SearchHit> {
+    override suspend fun search(query: String, kind: SearchKind): List<SearchHit> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { searchNow(query, kind) }
+
+    private suspend fun searchNow(query: String, kind: SearchKind): List<SearchHit> {
         val url = "$base/${kind.naverPath}.json".toHttpUrl().newBuilder()
             .addQueryParameter("query", query)
             .addQueryParameter("display", DISPLAY.toString())

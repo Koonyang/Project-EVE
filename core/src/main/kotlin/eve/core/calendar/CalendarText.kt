@@ -30,6 +30,42 @@ fun storeWhen(s: String, zone: ZoneId): Pair<Long, Boolean>? {
     return if (allDay) allDayUtcMillis(LocalDate.parse(s.trim())) to true else local to false
 }
 
+/** 끝 값 저장: 날짜만 주면 그날까지(포함) → 다음 날 UTC 자정. 시각이면 지역 시각. */
+fun storeEnd(s: String, zone: ZoneId): Long? {
+    val (v, allDay) = storeWhen(s, zone) ?: return null
+    return if (allDay) allDayUtcMillis(LocalDate.parse(s.trim()).plusDays(1)) else v
+}
+
+/**
+ * 수정 후 시작·끝. 끝이 없으면: 종일↔시간이 바뀌면 기본 길이(1시간/하루), 같으면 원래 길이 유지.
+ */
+fun newTimes(e: CalEvent, begin: Long?, allDay: Boolean?, end: Long?): Pair<Long, Long> {
+    val b = begin ?: e.begin
+    val ad = allDay ?: e.allDay
+    val en = end ?: when {
+        begin == null -> e.end
+        ad != e.allDay -> defaultEnd(b, ad)
+        else -> b + (e.end - e.begin)
+    }
+    return b to en
+}
+
+/**
+ * 조회 결과에서 요청한 날짜(from~to, 지역 날짜, 포함)에 실제로 걸친 것만.
+ * 종일은 UTC 날짜로, 시간 일정은 반열린 구간으로 본다(자정에 끝나는 일정·이웃 날 종일 일정 제외).
+ */
+fun inWindow(events: List<CalEvent>, from: LocalDate, to: LocalDate, zone: ZoneId): List<CalEvent> {
+    val fromMs = from.atStartOfDay(zone).toInstant().toEpochMilli()
+    val toMs = to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    return events.filter { e ->
+        if (e.allDay) {
+            val first = Instant.ofEpochMilli(e.begin).atZone(ZoneOffset.UTC).toLocalDate()
+            val endEx = Instant.ofEpochMilli(e.end).atZone(ZoneOffset.UTC).toLocalDate()
+            first <= to && endEx > from
+        } else e.begin < toMs && e.end > fromMs
+    }
+}
+
 /** 끝이 없을 때: 시간 일정은 1시간, 종일은 하루. */
 fun defaultEnd(begin: Long, allDay: Boolean): Long = begin + if (allDay) 24L * 3600 * 1000 else 3600L * 1000
 
@@ -41,7 +77,10 @@ fun overlaps(events: List<CalEvent>, begin: Long, end: Long): List<CalEvent> =
 fun describe(e: CalEvent, zone: ZoneId): String {
     val place = e.place?.takeIf { it.isNotBlank() }?.let { " @$it" }.orEmpty()
     return if (e.allDay) {
-        "${Instant.ofEpochMilli(e.begin).atZone(ZoneOffset.UTC).format(DAY)} 종일 ${e.title}$place"
+        val first = Instant.ofEpochMilli(e.begin).atZone(ZoneOffset.UTC)
+        val last = Instant.ofEpochMilli(e.end).atZone(ZoneOffset.UTC).minusDays(1)
+        val range = if (last.toLocalDate() > first.toLocalDate()) "${first.format(DAY)}~${last.format(DAY)}" else first.format(DAY)
+        "$range 종일 ${e.title}$place"
     } else {
         val b = Instant.ofEpochMilli(e.begin).atZone(zone)
         val en = Instant.ofEpochMilli(e.end).atZone(zone)

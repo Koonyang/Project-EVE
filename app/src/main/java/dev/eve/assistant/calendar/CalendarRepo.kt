@@ -84,7 +84,10 @@ class CalendarRepo(context: Context, private val settings: SecureSettings, priva
     fun writableCalendars(): List<Pair<Long, String>> = writable().map { it.id to it.name }
 
     /** 새 일정. 반환: 일정 번호. 쓸 캘린더가 없으면 예외. */
-    fun insert(title: String, begin: Long, end: Long, allDay: Boolean, place: String?, rrule: String?, calendarId: Long? = null): Long {
+    fun insert(
+        title: String, begin: Long, end: Long, allDay: Boolean, place: String?, rrule: String?,
+        calendarId: Long? = null, description: String? = null,
+    ): Long {
         val cal = calendarId ?: targetCalendar() ?: throw IllegalStateException("쓸 수 있는 캘린더가 없어요")
         val v = ContentValues().apply {
             put(Events.CALENDAR_ID, cal)
@@ -93,6 +96,7 @@ class CalendarRepo(context: Context, private val settings: SecureSettings, priva
             put(Events.ALL_DAY, if (allDay) 1 else 0)
             put(Events.EVENT_TIMEZONE, if (allDay) "UTC" else zone.id)
             place?.let { put(Events.EVENT_LOCATION, it) }
+            description?.let { put(Events.DESCRIPTION, it) }
             if (rrule != null) {
                 put(Events.RRULE, rrule)
                 put(Events.DURATION, duration(begin, end))
@@ -124,9 +128,8 @@ class CalendarRepo(context: Context, private val settings: SecureSettings, priva
     }
 
     fun update(e: CalEvent, title: String?, begin: Long?, end: Long?, allDay: Boolean?, place: String?, scope: CalScope?, now: Long): CalChange {
-        val newBegin = begin ?: e.begin
         val newAllDay = allDay ?: e.allDay
-        val newEnd = end ?: (if (begin != null) newBegin + (e.end - e.begin) else e.end)
+        val (newBegin, newEnd) = eve.core.calendar.newTimes(e, begin, allDay, end)
         val after = e.copy(title = title ?: e.title, begin = newBegin, end = newEnd, allDay = newAllDay, place = place ?: e.place)
         val summary = changeSummary(e, after, zone)
         if (e.rrule != null && scope == CalScope.THIS) {
@@ -188,7 +191,8 @@ class CalendarRepo(context: Context, private val settings: SecureSettings, priva
             is CalChange.ExceptionAdded -> deleteRow(c.exceptionId)
             is CalChange.Deleted -> {
                 val b = c.before
-                insert(b.title, b.begin, b.end, b.allDay, b.place, b.rrule, b.calendarId.takeIf { it > 0 })
+                // 알림 설정·참석자·지난 예외 회차는 복원하지 않는다(스냅숏 범위만).
+                insert(b.title, b.begin, b.end, b.allDay, b.place, b.rrule, b.calendarId.takeIf { it > 0 }, b.description)
                 true
             }
             is CalChange.Updated -> {
