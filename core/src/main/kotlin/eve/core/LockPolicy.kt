@@ -16,7 +16,7 @@ fun interface Unlocker {
 
 /** 설계 문서의 잠금 상태 규칙 표. */
 fun decide(action: Action, ctx: SecurityContext, isFavorite: Boolean): Decision {
-    val harmless = action is Action.SetAlarm || action is Action.SetTimer || action is Action.Calculate
+    val harmless = action is Action.SetAlarm || action is Action.SetTimer || action is Action.Calculate || action is Action.DeviceControl
     val contactAction = action is Action.SendSms || action is Action.Call
 
     if (!ctx.locked) return if (contactAction) Decision.CONFIRM else Decision.ALLOW

@@ -90,6 +90,8 @@ class AndroidActionExecutor(
         screenJob?.cancel()
     }
 
+    private val device = DeviceController(context)
+
     private val guard = ActionGuard(
         security = securityProvider,
         confirm = { title, detail -> gate.ask(title, detail) },
@@ -183,6 +185,8 @@ class AndroidActionExecutor(
         } ?: "기억 저장소 없음"
 
         is Action.LookAtScreen -> lookAtScreen()
+
+        is Action.DeviceControl -> device.run(action)
 
         is Action.Calculate -> eve.core.calc.Calc.eval(eve.core.calc.Calc.normalizeKoreanNumbers(action.expr))
             ?.let(eve.core.calc.Calc::format) ?: "계산할 수 없는 식: ${action.expr}"
