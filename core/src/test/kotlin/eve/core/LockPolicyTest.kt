@@ -23,6 +23,12 @@ class LockPolicyTest {
     @Test fun lockedDeviceControlAllowed() =
         assertEquals(ALLOW, decide(Action.DeviceControl(DeviceOp.FLASHLIGHT_ON, null, VolumeStream.MEDIA), noVoice, false))
 
+    @Test fun lockedCalendarNeedsVoice() {
+        val list = Action.CalendarList("2026-12-22", "2026-12-23")
+        assertEquals(REQUIRE_UNLOCK, decide(list, noVoice, false))
+        assertEquals(ALLOW, decide(list, voiceOnly, false))
+    }
+
     @Test fun unlockedSmsStillConfirms() = assertEquals(CONFIRM, decide(sms, unlocked, true))
     @Test fun unlockedOpenAllowed() = assertEquals(ALLOW, decide(open, unlocked, false))
 
