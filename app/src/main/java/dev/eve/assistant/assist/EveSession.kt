@@ -126,6 +126,7 @@ private fun SessionUi(controller: ChatController, voice: VoiceHelper, onClose: (
                     androidx.compose.material3.IconButton(onClick = onClose) { androidx.compose.material3.Icon(dev.eve.assistant.ui.EveIcons.Close, "닫기") }
                 }
                 ConfirmCard(controller.gate, Modifier.padding(bottom = 8.dp))
+                dev.eve.assistant.ui.CalendarCards(androidx.compose.ui.platform.LocalContext.current.applicationContext as dev.eve.assistant.EveApp, Modifier.padding(bottom = 8.dp))
                 ChatScreen(controller, Modifier.weight(1f), listening, voice::toggleMic)
             }
         }

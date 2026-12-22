@@ -85,6 +85,7 @@ class HandsFreeActivity : ComponentActivity() {
                     Column(Modifier.safeDrawingPadding().padding(16.dp)) {
                         Text(app.settings.assistantName, style = MaterialTheme.typography.titleLarge)
                         ConfirmCard(controller.gate, Modifier.padding(vertical = 8.dp))
+                        dev.eve.assistant.ui.CalendarCards(app, Modifier.padding(bottom = 8.dp))
                         ChatScreen(controller, Modifier.weight(1f), listening, voice::toggleMic)
                     }
                 }

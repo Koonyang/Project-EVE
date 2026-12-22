@@ -59,4 +59,14 @@ class CalendarTextTest {
         assertNull(repeatRule("none"))
         assertFailsWith<IllegalArgumentException> { repeatRule("hourly") }
     }
+
+    @Test fun storeWhenAllDayIsUtcMidnight() =
+        assertEquals(allDayUtcMillis(LocalDate.of(2026, 12, 25)) to true, storeWhen("2026-12-25", zone))
+
+    @Test fun storeWhenTimedIsLocal() = assertEquals(at(15) to false, storeWhen("2026-12-25T15:00", zone))
+
+    @Test fun defaultEndTimedOneHour() = assertEquals(at(16), defaultEnd(at(15), false))
+
+    @Test fun defaultEndAllDayOneDay() =
+        assertEquals(allDayUtcMillis(LocalDate.of(2026, 12, 26)), defaultEnd(allDayUtcMillis(LocalDate.of(2026, 12, 25)), true))
 }
