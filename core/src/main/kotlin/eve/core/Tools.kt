@@ -31,6 +31,14 @@ sealed interface Action {
     /** 지금 보고 있는 화면의 글자를 읽는다("이거 봐줘"). */
     data class LookAtScreen(val question: String?) : Action
     data class DeviceControl(val op: DeviceOp, val value: Int?, val stream: VolumeStream) : Action
+    /** from/to: YYYY-MM-DD (to 포함). */
+    data class CalendarList(val from: String, val to: String) : Action
+    data class CalendarAdd(val title: String, val start: String, val end: String?, val place: String?, val repeat: String?) : Action
+    data class CalendarUpdate(
+        val ref: String, val title: String?, val start: String?, val end: String?, val place: String?,
+        val scope: eve.core.calendar.CalScope?,
+    ) : Action
+    data class CalendarDelete(val ref: String, val scope: eve.core.calendar.CalScope?) : Action
 }
 
 object ToolCatalog {
@@ -49,6 +57,7 @@ object ToolCatalog {
             putJsonArray("required") { required.forEach { add(JsonPrimitive(it)) } }
         }))
 
+    private const val WHEN_DESC = "YYYY-MM-DD(종일) 또는 YYYY-MM-DDTHH:mm"
     private const val TO_DESC = "전화번호. 이름만 알면 먼저 find_contact로 번호를 찾을 것"
 
     val specs: List<ToolSpec> = listOf(
@@ -107,6 +116,29 @@ object ToolCatalog {
             "value" to ("integer" to "volume_set일 때 0-100%"),
             "stream" to ("string" to "media|ring, 기본 media. 벨소리면 ring"),
         )),
+        tool("calendar_list", "기간 안 일정을 본다. 수정·삭제 전에 반드시 이걸로 ref를 얻는다", listOf("from", "to"), mapOf(
+            "from" to ("string" to "시작 날짜 YYYY-MM-DD"),
+            "to" to ("string" to "끝 날짜 YYYY-MM-DD(포함)"),
+        )),
+        tool("calendar_add", "기본 캘린더에 일정을 바로 추가한다", listOf("title", "start"), mapOf(
+            "title" to ("string" to "일정 제목"),
+            "start" to ("string" to WHEN_DESC),
+            "end" to ("string" to "$WHEN_DESC. 없으면 1시간(종일은 하루)"),
+            "place" to ("string" to "장소"),
+            "repeat" to ("string" to "none|daily|weekly|monthly|yearly"),
+        )),
+        tool("calendar_update", "일정을 고친다. 바꿀 항목만 넣는다. 해당 일정이 여럿이면 짐작하지 말고 사용자에게 먼저 물어본다", listOf("ref"), mapOf(
+            "ref" to ("string" to "calendar_list 결과의 [ ] 안 값"),
+            "title" to ("string" to "새 제목"),
+            "start" to ("string" to WHEN_DESC),
+            "end" to ("string" to WHEN_DESC),
+            "place" to ("string" to "새 장소"),
+            "scope" to ("string" to "반복 일정일 때 this(이번만)|all(전체)"),
+        )),
+        tool("calendar_delete", "일정을 지운다. 해당 일정이 여럿이면 짐작하지 말고 사용자에게 먼저 물어본다", listOf("ref"), mapOf(
+            "ref" to ("string" to "calendar_list 결과의 [ ] 안 값"),
+            "scope" to ("string" to "반복 일정일 때 this(이번만)|all(전체)"),
+        )),
         tool("run_routine", "등록된 루틴을 실행한다. 시스템 프롬프트의 루틴 목록에 있는 이름만", listOf("name"), mapOf(
             "name" to ("string" to "루틴 이름"),
         )),
@@ -162,8 +194,38 @@ object ToolParser {
                 }
                 Action.DeviceControl(op, value.takeIf { op == DeviceOp.VOLUME_SET }, stream)
             }
+            "calendar_list" -> Action.CalendarList(o.date("from"), o.date("to"))
+            "calendar_add" -> Action.CalendarAdd(
+                o.str("title"), o.whenStr("start")!!, o.whenStr("end", optional = true), o.optStr("place"),
+                o.optStr("repeat")?.also { eve.core.calendar.repeatRule(it) },
+            )
+            "calendar_update" -> Action.CalendarUpdate(
+                o.ref(), o.optStr("title"), o.whenStr("start", optional = true), o.whenStr("end", optional = true),
+                o.optStr("place"), o.scope(),
+            )
+            "calendar_delete" -> Action.CalendarDelete(o.ref(), o.scope())
             else -> throw IllegalArgumentException("알 수 없는 도구: $name")
         }
+    }
+
+    private val UTC = java.time.ZoneOffset.UTC
+
+    private fun JsonObject.date(k: String): String =
+        str(k).also { require(it.length == 10 && eve.core.calendar.parseWhen(it, UTC) != null) { "$k 형식 오류(YYYY-MM-DD)" } }
+
+    private fun JsonObject.whenStr(k: String, optional: Boolean = false): String? {
+        val v = if (optional) optStr(k) ?: return null else str(k)
+        require(eve.core.calendar.parseWhen(v, UTC) != null) { "$k 형식 오류(YYYY-MM-DD 또는 YYYY-MM-DDTHH:mm)" }
+        return v
+    }
+
+    private fun JsonObject.ref(): String = str("ref").also { require(eve.core.calendar.parseRef(it) != null) { "ref 형식 오류. calendar_list로 먼저 찾을 것" } }
+
+    private fun JsonObject.scope(): eve.core.calendar.CalScope? = when (optStr("scope")?.lowercase()) {
+        null -> null
+        "this" -> eve.core.calendar.CalScope.THIS
+        "all" -> eve.core.calendar.CalScope.ALL
+        else -> throw IllegalArgumentException("scope는 this|all")
     }
 
     private fun JsonObject.int(k: String): Int =

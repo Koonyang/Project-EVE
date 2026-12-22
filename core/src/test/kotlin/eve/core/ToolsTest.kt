@@ -43,6 +43,27 @@ class ToolsTest {
     }
 
     @Test fun catalogHasAllTools() = assertEquals(
-        setOf("set_alarm", "set_timer", "find_contact", "send_sms", "call", "open_app", "search_in_app", "open_url", "run_routine", "operate_screen", "remember", "forget", "calculate", "recall_memory", "look_at_screen", "device_control"),
+        setOf("set_alarm", "set_timer", "find_contact", "send_sms", "call", "open_app", "search_in_app", "open_url", "run_routine", "operate_screen", "remember", "forget", "calculate", "recall_memory", "look_at_screen", "device_control", "calendar_list", "calendar_add", "calendar_update", "calendar_delete"),
         ToolCatalog.specs.map { it.function.name }.toSet())
+
+    @Test fun parsesCalendarAdd() =
+        assertEquals(Action.CalendarAdd("치과", "2026-12-28T10:00", null, null, null),
+            ToolParser.parse("calendar_add", """{"title":"치과","start":"2026-12-28T10:00"}""").getOrThrow())
+
+    @Test fun calendarAddRejectsBadStart() =
+        assertTrue(ToolParser.parse("calendar_add", """{"title":"치과","start":"내일"}""").isFailure)
+
+    @Test fun calendarAddRejectsBadRepeat() =
+        assertTrue(ToolParser.parse("calendar_add", """{"title":"x","start":"2026-12-28","repeat":"hourly"}""").isFailure)
+
+    @Test fun parsesCalendarDeleteScope() =
+        assertEquals(Action.CalendarDelete("1@2", eve.core.calendar.CalScope.THIS),
+            ToolParser.parse("calendar_delete", """{"ref":"1@2","scope":"this"}""").getOrThrow())
+
+    @Test fun calendarUpdateRejectsBadRef() =
+        assertTrue(ToolParser.parse("calendar_update", """{"ref":"회의","start":"2026-12-28T10:00"}""").isFailure)
+
+    @Test fun parsesCalendarList() =
+        assertEquals(Action.CalendarList("2026-12-22", "2026-12-28"),
+            ToolParser.parse("calendar_list", """{"from":"2026-12-22","to":"2026-12-28"}""").getOrThrow())
 }

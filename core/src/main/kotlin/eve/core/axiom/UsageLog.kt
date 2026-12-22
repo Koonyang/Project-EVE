@@ -20,6 +20,7 @@ fun usageEventFor(action: Action, at: Long): UsageEvent? = when (action) {
     is Action.RunRoutine -> UsageEvent(at, "run_routine", routine = action.name)
     is Action.OperateScreen -> UsageEvent(at, "operate_screen", app = action.app)
     is Action.DeviceControl -> UsageEvent(at, "device_control")
+    is Action.CalendarList, is Action.CalendarAdd, is Action.CalendarUpdate, is Action.CalendarDelete -> null
     is Action.Remember, is Action.Forget, is Action.RecallMemory, is Action.Calculate, is Action.LookAtScreen -> null
 }
 

@@ -20,6 +20,9 @@ class ConfirmGate {
     @Volatile private var deferred: CompletableDeferred<Boolean>? = null
     @Volatile private var visibleCount = 0
 
+    /** 확인 UI를 그릴 화면이 지금 하나라도 있는지. */
+    val uiVisible: Boolean get() = visibleCount > 0
+
     /** 확인 UI를 그리는 화면이 나타나면 true, 사라지면 false. 화면 수를 센다. */
     @Synchronized
     fun setUiVisible(visible: Boolean) {
