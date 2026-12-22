@@ -92,6 +92,28 @@ class AndroidActionExecutor(
 
     private val device = DeviceController(context)
 
+    private val webHttp by lazy {
+        okhttp3.OkHttpClient.Builder()
+            .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
+    private val pageReader by lazy { eve.core.web.PageReader(webHttp) }
+
+    /** 키가 있으면 네이버에서 직접 찾고, 없으면 검색 화면을 연다. */
+    private suspend fun webSearch(a: Action.WebSearch): String {
+        val s = (context.applicationContext as dev.eve.assistant.EveApp).settings
+        if (!s.naverConfigured) {
+            val opened = searchUrl("네이버", a.query)?.let { view(it) == null } ?: false
+            return (if (opened) "네이버 검색 화면을 열었어. " else "") + "설정 > 웹 검색에서 네이버 키를 넣으면 내가 직접 찾아줄 수 있어"
+        }
+        return try {
+            eve.core.web.formatHits(eve.core.web.NaverSearch(webHttp, s.naverId, s.naverSecret).search(a.query, a.kind))
+        } catch (e: eve.core.web.WebSearchException) {
+            e.message ?: "검색 실패"
+        }
+    }
+
     private val guard = ActionGuard(
         security = securityProvider,
         confirm = { title, detail -> gate.ask(title, detail) },
@@ -187,6 +209,10 @@ class AndroidActionExecutor(
         is Action.LookAtScreen -> lookAtScreen()
 
         is Action.DeviceControl -> device.run(action)
+
+        is Action.WebSearch -> webSearch(action)
+
+        is Action.ReadPage -> pageReader.read(action.url)
 
         is Action.CalendarList, is Action.CalendarAdd, is Action.CalendarUpdate, is Action.CalendarDelete ->
             (context.applicationContext as dev.eve.assistant.EveApp).calendarActions.run(action)
