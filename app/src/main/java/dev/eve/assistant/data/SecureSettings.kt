@@ -63,7 +63,6 @@ class SecureSettings(context: Context) {
     fun setAxiomMode(f: eve.core.axiom.AxiomFeature, m: eve.core.axiom.AxiomMode) =
         prefs.edit().putString("axiom_mode_${f.wire}", m.name).apply()
 
-    /** 루틴 제안용 사용 기록 수집. 기본 꺼짐. */
     /** 네이버 검색 API 키. API 키와 같은 방식으로 암호화. */
     var naverId: String
         get() = prefs.getString("naver_id", null)?.let { decrypt(it) }.orEmpty()
@@ -85,6 +84,7 @@ class SecureSettings(context: Context) {
         get() = prefs.getLong("calendar_seen_at", 0L)
         set(v) = prefs.edit().putLong("calendar_seen_at", v).apply()
 
+    /** 루틴 제안용 사용 기록 수집. 기본 꺼짐. */
     var usageLogEnabled: Boolean
         get() = prefs.getBoolean("usage_log", false)
         set(v) = prefs.edit().putBoolean("usage_log", v).apply()

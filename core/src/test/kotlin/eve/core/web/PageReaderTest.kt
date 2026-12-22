@@ -30,6 +30,19 @@ class PageReaderTest {
         assertTrue(isPublicAddress(InetAddress.getByName("2001:4860:4860::8888")))
     }
 
+    @Test fun blocksReservedRanges() {
+        for (a in listOf("198.18.0.1", "198.19.255.255", "240.0.0.1", "255.255.255.255", "64:ff9b:1::1"))
+            assertFalse(isPublicAddress(InetAddress.getByName(a)), a)
+        for (a in listOf("198.17.0.1", "198.20.0.1")) assertTrue(isPublicAddress(InetAddress.getByName(a)), a)
+    }
+
+    /** IPv6 전용 망에선 일반 사이트도 NAT64 주소로 잡힌다 → 안에 든 IPv4로 판정. */
+    @Test fun nat64JudgedByEmbeddedV4() {
+        assertFalse(isPublicAddress(InetAddress.getByName("64:ff9b::10.0.0.1")))
+        assertFalse(isPublicAddress(InetAddress.getByName("64:ff9b::127.0.0.1")))
+        assertTrue(isPublicAddress(InetAddress.getByName("64:ff9b::8.8.8.8")))
+    }
+
     @Test fun rejectsScheme() = runTest {
         assertEquals("http/https 주소만 읽을 수 있어요", reader.read("file:///etc/passwd"))
         assertEquals("http/https 주소만 읽을 수 있어요", reader.read("ftp://x"))

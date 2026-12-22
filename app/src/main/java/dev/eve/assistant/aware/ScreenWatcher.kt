@@ -67,7 +67,7 @@ class ScreenWatcher(private val svc: EveAccessibilityService) {
                 if (!s.screenAwareEnabled) return@launch
                 val day = LocalDate.parse(event.date).let { "${it.monthValue}월 ${it.dayOfMonth}일" }
                 bubble.show("'${event.title}' $day${event.time?.let { " $it" }.orEmpty()} 캘린더에 넣을까요?") {
-                    CallActions.run(svc, event)?.let { android.widget.Toast.makeText(svc, it, android.widget.Toast.LENGTH_SHORT).show() }
+                    CallActions.run(svc, event)
                 }
             } catch (e: CancellationException) {
                 throw e

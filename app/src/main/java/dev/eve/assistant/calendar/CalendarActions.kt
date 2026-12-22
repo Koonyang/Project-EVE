@@ -64,7 +64,7 @@ class CalendarActions(
         val id = repo.insert(a.title, begin, end, allDay, a.place, repeatRule(a.repeat))
         val added = CalEvent(id, begin, end, a.title, allDay, a.place)
         val line = describe(added, zone)
-        store.update { it.copy(changes = it.changes + CalChange.Added(clock(), "추가: $line", id)) }
+        store.record(CalChange.Added(clock(), "추가: $line", id))
         return "추가함: $line" + if (clash.isEmpty()) "" else "\n겹침: " + clash.joinToString(", ") { it.title }
     }
 
@@ -100,41 +100,50 @@ class CalendarActions(
                 if (withContext(Dispatchers.Main) { gate.ask(title, "$summary\n참석자에게 알림이 갈 수 있어요") }) apply(op, notify = false)
                 else "취소했어"
             WritePath.DEFER -> {
-                store.update { it.copy(pending = it.pending + pending) }
-                CalendarNotices.showDeferred(context, pending)
+                CalendarNotices.showDeferred(context, store.defer(pending))
                 "참석자가 있는 일정이라 화면 켜면 확인할게"
             }
         }
 
     private fun apply(op: () -> CalChange, notify: Boolean): String {
-        val change = op()
-        store.update { it.copy(changes = it.changes + change) }
+        val change = store.record(op())
         if (notify) CalendarNotices.showUndo(context, change)
         return change.summary
     }
 
-    /** 대기 중인 참석자 일정 변경을 사용자가 [처리]했을 때. */
-    fun applyPending(op: PendingCalOp): String {
-        store.update { it.copy(pending = it.pending.filterNot { p -> p.id == op.id }) }
-        if (!repo.hasWrite()) return CALENDAR_PERMISSION_MSG
-        val e = repo.get(op.target.ref) ?: return NOT_FOUND
+    /** 대기 중인 참석자 일정 변경을 사용자가 [처리]했을 때. 실패하면 대기 목록에 남겨 다시 할 수 있게 한다. */
+    @Synchronized fun applyPending(op: PendingCalOp): String {
+        if (store.state.value.pending.none { it.id == op.id }) return "이미 처리했어요"
+        if (!repo.hasWrite() || !repo.hasRead()) return CALENDAR_PERMISSION_MSG
         return runCatching {
+            val e = repo.get(op.target.ref)
+            if (e == null) {
+                dropPending(op)
+                return "그 일정이 이미 없어졌어요"
+            }
             val change = if (op.action == "delete") repo.delete(e, op.scope, clock()) else {
                 val begin = op.start?.let { storeWhen(it, zone) }
                 repo.update(e, op.title, begin?.first, op.end?.let { storeEnd(it, zone) }, begin?.second, op.place, op.scope, clock())
             }
-            store.update { it.copy(changes = it.changes + change) }
-            change.summary
+            dropPending(op)
+            store.record(change).summary
         }.getOrElse { it.message ?: "처리하지 못했어요" }
     }
 
-    fun dropPending(id: String) = store.update { it.copy(pending = it.pending.filterNot { p -> p.id == id }) }
+    /** 대기 항목과 그 알림을 없앤다. */
+    fun dropPending(op: PendingCalOp) {
+        store.update { it.copy(pending = it.pending.filterNot { p -> p.id == op.id }) }
+        CalendarNotices.cancel(context, op.at)
+    }
 
-    /** at으로 찾은 변경을 되돌리고 기록에서 뺀다. */
-    fun undo(at: Long): Boolean {
+    /** at으로 찾은 변경을 되돌리고 기록·알림에서 뺀다. */
+    @Synchronized fun undo(at: Long): Boolean {
         val c = store.state.value.changes.firstOrNull { it.at == at } ?: return false
-        val ok = repo.hasWrite() && repo.undo(c)
-        if (ok) store.update { it.copy(changes = it.changes.filterNot { x -> x.at == at }) }
+        val ok = repo.hasWrite() && repo.hasRead() && repo.undo(c)
+        if (ok) {
+            store.update { it.copy(changes = it.changes.filterNot { x -> x.at == at }) }
+            CalendarNotices.cancel(context, at)
+        }
         return ok
     }
 

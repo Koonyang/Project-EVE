@@ -3,7 +3,9 @@ package dev.eve.assistant.calendar
 import android.content.Context
 import dev.eve.assistant.data.SecureSettings
 import eve.core.EveJson
+import eve.core.calendar.CalChange
 import eve.core.calendar.CalendarJournal
+import eve.core.calendar.PendingCalOp
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +23,11 @@ class CalendarJournalStore(context: Context, private val settings: SecureSetting
         return runCatching { EveJson.decodeFromString(CalendarJournal.serializer(), json) }.getOrDefault(CalendarJournal())
             .pruned(System.currentTimeMillis())
     }
+
+    /** 변경 기록. 반환된 변경의 at이 되돌리기·알림의 열쇠. */
+    @Synchronized fun record(c: CalChange): CalChange = _state.value.record(c).let { (j, saved) -> update { j }; saved }
+
+    @Synchronized fun defer(op: PendingCalOp): PendingCalOp = _state.value.defer(op).let { (j, saved) -> update { j }; saved }
 
     @Synchronized fun update(f: (CalendarJournal) -> CalendarJournal): CalendarJournal {
         val next = f(_state.value).pruned(System.currentTimeMillis())
