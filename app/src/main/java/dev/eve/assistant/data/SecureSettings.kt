@@ -64,6 +64,16 @@ class SecureSettings(context: Context) {
         prefs.edit().putString("axiom_mode_${f.wire}", m.name).apply()
 
     /** 루틴 제안용 사용 기록 수집. 기본 꺼짐. */
+    /** 빌레가 일정을 넣을 캘린더. -1이면 자동(주 계정 캘린더). */
+    var calendarId: Long
+        get() = prefs.getLong("calendar_id", -1L)
+        set(v) = prefs.edit().putLong("calendar_id", v).apply()
+
+    /** 채팅 화면의 '빌레가 바꾼 일정' 카드를 마지막으로 확인한 시각. */
+    var calendarSeenAt: Long
+        get() = prefs.getLong("calendar_seen_at", 0L)
+        set(v) = prefs.edit().putLong("calendar_seen_at", v).apply()
+
     var usageLogEnabled: Boolean
         get() = prefs.getBoolean("usage_log", false)
         set(v) = prefs.edit().putBoolean("usage_log", v).apply()

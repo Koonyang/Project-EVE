@@ -188,6 +188,9 @@ class AndroidActionExecutor(
 
         is Action.DeviceControl -> device.run(action)
 
+        is Action.CalendarList, is Action.CalendarAdd, is Action.CalendarUpdate, is Action.CalendarDelete ->
+            (context.applicationContext as dev.eve.assistant.EveApp).calendarActions.run(action)
+
         is Action.Calculate -> eve.core.calc.Calc.eval(eve.core.calc.Calc.normalizeKoreanNumbers(action.expr))
             ?.let(eve.core.calc.Calc::format) ?: "계산할 수 없는 식: ${action.expr}"
 

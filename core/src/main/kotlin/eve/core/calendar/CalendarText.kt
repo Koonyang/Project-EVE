@@ -24,6 +24,15 @@ fun parseWhen(s: String, zone: ZoneId): Pair<Long, Boolean>? {
 /** 종일 일정 저장값: 그 날짜의 UTC 자정(CalendarContract 규약). */
 fun allDayUtcMillis(date: LocalDate): Long = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
+/** 캘린더에 저장할 값: 종일은 UTC 자정, 시간 일정은 지역 시각. */
+fun storeWhen(s: String, zone: ZoneId): Pair<Long, Boolean>? {
+    val (local, allDay) = parseWhen(s, zone) ?: return null
+    return if (allDay) allDayUtcMillis(LocalDate.parse(s.trim())) to true else local to false
+}
+
+/** 끝이 없을 때: 시간 일정은 1시간, 종일은 하루. */
+fun defaultEnd(begin: Long, allDay: Boolean): Long = begin + if (allDay) 24L * 3600 * 1000 else 3600L * 1000
+
 /** 시간 일정끼리 겹치는 것(반열린 구간). 종일 일정은 겹침으로 치지 않는다. */
 fun overlaps(events: List<CalEvent>, begin: Long, end: Long): List<CalEvent> =
     events.filter { !it.allDay && it.begin < end && begin < it.end }

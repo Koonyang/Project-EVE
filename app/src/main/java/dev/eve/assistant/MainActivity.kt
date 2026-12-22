@@ -145,6 +145,7 @@ class MainActivity : ComponentActivity() {
                                     UpdateBanner(app)
                                     Column(Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
                                         ConfirmCard(controller.gate, Modifier.padding(bottom = 8.dp))
+                                        dev.eve.assistant.ui.CalendarCards(app, Modifier.padding(bottom = 8.dp))
                                         val listening by voice.listening.collectAsState()
                                         ChatScreen(controller, Modifier.weight(1f), listening, voice::toggleMic,
                                             axiom = app.axiom, onOpenRoutine = { screen = Screen.Routine })
