@@ -13,8 +13,10 @@ import eve.core.calendar.changeSummary
 import eve.core.calendar.defaultEnd
 import eve.core.calendar.describe
 import eve.core.calendar.formatEvents
+import eve.core.calendar.inWindow
+import eve.core.calendar.newTimes
+import eve.core.calendar.storeEnd
 import eve.core.calendar.overlaps
-import eve.core.calendar.parseWhen
 import eve.core.calendar.ref
 import eve.core.calendar.repeatRule
 import eve.core.calendar.storeWhen
@@ -46,14 +48,17 @@ class CalendarActions(
     }
 
     private fun list(a: Action.CalendarList): String {
-        val from = parseWhen(a.from, zone)?.first ?: return "from 형식 오류"
-        val to = (parseWhen(a.to, zone)?.first ?: return "to 형식 오류") + DAY_MS
-        return formatEvents(repo.list(from, to), zone)
+        val fromDate = runCatching { java.time.LocalDate.parse(a.from) }.getOrNull() ?: return "from 형식 오류"
+        val toDate = runCatching { java.time.LocalDate.parse(a.to) }.getOrNull() ?: return "to 형식 오류"
+        // 종일 일정은 UTC 자정에 저장돼 있어 앞뒤로 하루씩 넓혀 받은 뒤 날짜로 거른다.
+        val from = fromDate.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val to = toDate.plusDays(2).atStartOfDay(zone).toInstant().toEpochMilli()
+        return formatEvents(inWindow(repo.list(from, to), fromDate, toDate, zone), zone)
     }
 
     private fun add(a: Action.CalendarAdd): String {
         val (begin, allDay) = storeWhen(a.start, zone) ?: return "start 형식 오류"
-        val end = a.end?.let { storeWhen(it, zone)?.first ?: return "end 형식 오류" } ?: defaultEnd(begin, allDay)
+        val end = a.end?.let { storeEnd(it, zone) ?: return "end 형식 오류" } ?: defaultEnd(begin, allDay)
         if (end <= begin) return "끝이 시작보다 빨라요"
         val clash = if (allDay || !repo.hasRead()) emptyList() else overlaps(repo.list(begin, end), begin, end)
         val id = repo.insert(a.title, begin, end, allDay, a.place, repeatRule(a.repeat))
@@ -66,10 +71,10 @@ class CalendarActions(
     private suspend fun update(a: Action.CalendarUpdate): String {
         val e = repo.get(a.ref) ?: return NOT_FOUND
         val begin = a.start?.let { storeWhen(it, zone) ?: return "start 형식 오류" }
-        val end = a.end?.let { storeWhen(it, zone)?.first ?: return "end 형식 오류" }
+        val end = a.end?.let { storeEnd(it, zone) ?: return "end 형식 오류" }
+        val (newBegin, newEnd) = newTimes(e, begin?.first, begin?.second, end)
         val after = e.copy(
-            title = a.title ?: e.title, begin = begin?.first ?: e.begin,
-            end = end ?: (begin?.first?.let { it + (e.end - e.begin) } ?: e.end),
+            title = a.title ?: e.title, begin = newBegin, end = newEnd,
             allDay = begin?.second ?: e.allDay, place = a.place ?: e.place,
         )
         if (after.end <= after.begin) return "끝이 시작보다 빨라요"
@@ -116,7 +121,7 @@ class CalendarActions(
         return runCatching {
             val change = if (op.action == "delete") repo.delete(e, op.scope, clock()) else {
                 val begin = op.start?.let { storeWhen(it, zone) }
-                repo.update(e, op.title, begin?.first, op.end?.let { storeWhen(it, zone)?.first }, begin?.second, op.place, op.scope, clock())
+                repo.update(e, op.title, begin?.first, op.end?.let { storeEnd(it, zone) }, begin?.second, op.place, op.scope, clock())
             }
             store.update { it.copy(changes = it.changes + change) }
             change.summary
@@ -134,7 +139,6 @@ class CalendarActions(
     }
 
     private companion object {
-        const val DAY_MS = 24L * 3600 * 1000
         const val NOT_FOUND = "그 일정을 못 찾았어. calendar_list로 다시 확인해"
     }
 }

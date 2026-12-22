@@ -30,6 +30,8 @@ import kotlinx.coroutines.withContext
 /** 빌레가 바꾼 일정(아직 확인 안 한 것)과 참석자 일정 대기 목록. */
 @Composable
 fun CalendarCards(app: EveApp, modifier: Modifier = Modifier) {
+    // 잠금 화면(핸즈프리·비서 창)에서는 일정 내용·처리 버튼을 보이지 않는다.
+    if (LocalContext.current.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return
     val journal by app.calendarJournal.state.collectAsState()
     var seenAt by remember { mutableLongStateOf(app.settings.calendarSeenAt) }
     val ctx = LocalContext.current

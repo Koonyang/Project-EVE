@@ -51,6 +51,8 @@ class PageReader(
     // 프록시를 타면 대상 주소를 프록시가 풀어서 DNS 검사를 건너뛴다 → 직접 연결만.
     private val client = http.newBuilder()
         .proxy(java.net.Proxy.NO_PROXY)
+        // 조금씩 흘려보내는 페이지에 오래 묶이지 않게 전체 시간 제한.
+        .callTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
         .dns(object : Dns {
             override fun lookup(hostname: String): List<InetAddress> {
                 val all = Dns.SYSTEM.lookup(hostname)
@@ -66,7 +68,10 @@ class PageReader(
         }
         .build()
 
-    suspend fun read(url: String): String {
+    /** 본문 읽기는 소켓 IO라 IO 스레드에서(안드로이드 메인 스레드에서 불려도). */
+    suspend fun read(url: String): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { readNow(url) }
+
+    private suspend fun readNow(url: String): String {
         val u = url.trim().toHttpUrlOrNull()
         if (u == null || (u.scheme != "http" && u.scheme != "https")) return "http/https 주소만 읽을 수 있어요"
         val req = Request.Builder().url(u).header("User-Agent", WEB_UA).header("Accept", "text/html,text/plain;q=0.9").build()
