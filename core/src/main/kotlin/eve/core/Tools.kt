@@ -40,6 +40,7 @@ sealed interface Action {
     ) : Action
     data class CalendarDelete(val ref: String, val scope: eve.core.calendar.CalScope?) : Action
     data class WebSearch(val query: String, val kind: eve.core.web.SearchKind) : Action
+    data class ReadPage(val url: String) : Action
 }
 
 object ToolCatalog {
@@ -144,6 +145,9 @@ object ToolCatalog {
             "query" to ("string" to "검색어"),
             "kind" to ("string" to "web|news|blog|local, 기본 web. 가게·장소는 local"),
         )),
+        tool("read_page", "웹페이지 본문을 읽는다. web_search 결과 링크를 더 자세히 볼 때", listOf("url"), mapOf(
+            "url" to ("string" to "http(s):// 주소"),
+        )),
         tool("run_routine", "등록된 루틴을 실행한다. 시스템 프롬프트의 루틴 목록에 있는 이름만", listOf("name"), mapOf(
             "name" to ("string" to "루틴 이름"),
         )),
@@ -209,6 +213,9 @@ object ToolParser {
                 o.optStr("place"), o.scope(),
             )
             "calendar_delete" -> Action.CalendarDelete(o.ref(), o.scope())
+            "read_page" -> Action.ReadPage(o.str("url").also {
+                require(Regex("^https?://\\S+$", RegexOption.IGNORE_CASE).matches(it)) { "url 형식 오류(http/https)" }
+            })
             "web_search" -> Action.WebSearch(o.str("query"), o.optStr("kind")?.lowercase()?.let { k ->
                 eve.core.web.SearchKind.entries.firstOrNull { it.wire == k } ?: throw IllegalArgumentException("kind는 web|news|blog|local")
             } ?: eve.core.web.SearchKind.WEB)
