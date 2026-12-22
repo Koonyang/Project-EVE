@@ -115,10 +115,56 @@ class VoiceGateTest {
         assertFalse(g.open)
     }
 
+    @Test fun `calm only after a second of quiet`() {
+        val g = VoiceGate()
+        repeat(11) { g.feed(noise(30, it)) }
+        assertFalse(g.calm)
+        g.feed(noise(30, 11))
+        assertTrue(g.calm)
+        g.feed(tone(3000.0))
+        assertFalse(g.calm)
+        repeat(12) { g.feed(noise(30, 20 + it)) }
+        assertTrue(g.calm)
+    }
+
     @Test fun matcherIgnoresWhenNotAllowed() {
         val t = floatArrayOf(1f, 0f, 0f)
         val m = WakeMatcher(listOf(t))
         repeat(5) { assertFalse(m.feed(t, allowed = false)) }
         assertFalse(m.feed(t)); assertTrue(m.feed(t))
+    }
+}
+
+class ChunkBacklogTest {
+    private fun chunk(i: Int) = ShortArray(4) { (i * 4 + it).toShort() }
+    private fun input(i: Int) = FloatArray(6) { maxOf(0, i * 4 - 2 + it).toFloat() }
+    private fun check(expected: List<Int>, actual: List<FloatArray>) =
+        assertEquals(expected.map { input(it).toList() }, actual.map { it.toList() })
+
+    @Test fun `drained every chunk carries previous context`() {
+        val b = ChunkBacklog(keep = 3, context = 2)
+        for (i in 0 until 5) { b.add(chunk(i)); check(listOf(i), b.drain()) }
+    }
+
+    @Test fun `quiet stretch keeps only recent chunks with right context`() {
+        val b = ChunkBacklog(keep = 3, context = 2)
+        for (i in 0 until 8) b.add(chunk(i))
+        check(listOf(5, 6, 7), b.drain())
+        assertTrue(b.drain().isEmpty())
+        b.add(chunk(8))
+        check(listOf(8), b.drain())
+    }
+
+    @Test fun `caller may reuse its buffer`() {
+        val b = ChunkBacklog(keep = 3, context = 2)
+        val buf = ShortArray(4)
+        for (i in 0 until 3) { chunk(i).copyInto(buf); b.add(buf) }
+        check(listOf(0, 1, 2), b.drain())
+    }
+
+    @Test fun `reset forgets audio`() {
+        val b = ChunkBacklog(keep = 3, context = 2)
+        b.add(chunk(5)); b.reset(); b.add(chunk(0))
+        check(listOf(0), b.drain())
     }
 }

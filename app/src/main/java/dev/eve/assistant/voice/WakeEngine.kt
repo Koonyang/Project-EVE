@@ -4,6 +4,7 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.content.Context
+import eve.core.voice.ChunkBacklog
 import eve.core.voice.WakeMatcher
 import java.nio.FloatBuffer
 import kotlin.math.sqrt
@@ -15,32 +16,30 @@ import kotlin.math.sqrt
  */
 class WakeEngine(context: Context, private val matcher: WakeMatcher?) : AutoCloseable {
     private val env = OrtEnvironment.getEnvironment()
-    private val mel = env.createSession(context.assets.open("melspectrogram.onnx").readBytes(), OrtSession.SessionOptions())
-    private val emb = env.createSession(context.assets.open("embedding_model.onnx").readBytes(), OrtSession.SessionOptions())
+    private val mel = env.createSession(context.assets.open("melspectrogram.onnx").readBytes(), singleThread())
+    private val emb = env.createSession(context.assets.open("embedding_model.onnx").readBytes(), singleThread())
     private val melIn = mel.inputNames.first()
     private val embIn = emb.inputNames.first()
 
-    private val prev = ShortArray(CONTEXT)
+    private val backlog = ChunkBacklog(KEEP_CHUNKS, CONTEXT)
     private val melFrames = ArrayDeque<FloatArray>()
 
     /** 1280샘플 청크를 처리하고, 호출어가 감지되면 true. [allowed]=false면(말소리 아님) 감지하지 않는다. */
     fun process(chunk: ShortArray, allowed: Boolean = true): Boolean {
-        val input = FloatArray(CONTEXT + chunk.size)
-        for (i in 0 until CONTEXT) input[i] = prev[i].toFloat()
-        for (i in chunk.indices) input[CONTEXT + i] = chunk[i].toFloat()
-        chunk.copyInto(prev, 0, chunk.size - CONTEXT, chunk.size)
-        for (f in melspec(input)) {
+        backlog.add(chunk)
+        if (matcher == null) return false
+        // 말소리가 아니면 어차피 감지하지 않으니 소리만 쌓고 모델은 하나도 돌리지 않는다(배터리).
+        if (!allowed) { matcher.skip(); return false }
+        for (input in backlog.drain()) for (f in melspec(input)) {
             melFrames.addLast(f)
             if (melFrames.size > WINDOW) melFrames.removeFirst()
         }
-        if (melFrames.size < WINDOW || matcher == null) return false
-        // 말소리가 아니면 어차피 감지하지 않으니 무거운 임베딩 모델을 돌리지 않는다(배터리).
-        if (!allowed) { matcher.skip(); return false }
+        if (melFrames.size < WINDOW) return false
         return matcher.feed(embed(melFrames.toList()), allowed)
     }
 
     fun reset() {
-        prev.fill(0)
+        backlog.reset()
         melFrames.clear()
         matcher?.reset()
     }
@@ -96,5 +95,16 @@ class WakeEngine(context: Context, private val matcher: WakeMatcher?) : AutoClos
         private const val BINS = 32
         private const val HOP = 160
         private const val STRIDE = 8
+        /** 창 하나(76프레임)를 다시 채우는 데 필요한 청크 수(청크당 8프레임). */
+        private const val KEEP_CHUNKS = 10
+
+        /**
+         * 기본 설정은 코어 수만큼 스레드를 만들고 일이 없어도 헛돌며 기다린다(스핀).
+         * 80ms마다 도는 작은 모델에선 그게 배터리 대부분을 먹어서 한 스레드로만 돌린다.
+         */
+        private fun singleThread() = OrtSession.SessionOptions().apply {
+            setIntraOpNumThreads(1)
+            setInterOpNumThreads(1)
+        }
     }
 }

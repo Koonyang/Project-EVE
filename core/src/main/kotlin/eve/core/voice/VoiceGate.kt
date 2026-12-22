@@ -18,6 +18,10 @@ class VoiceGate(
 ) {
     private var floor = -1f
     private val recent = ArrayDeque<Boolean>()
+    private var quiet = 0
+
+    /** 1초쯤 큰 소리가 없었는지. 이때는 마이크를 띄엄띄엄 읽어도 된다(배터리). */
+    val calm: Boolean get() = quiet >= CALM_CHUNKS
 
     /** 마지막 청크가 유성음 말소리였는지. */
     var lastVoiced = false
@@ -27,6 +31,7 @@ class VoiceGate(
         val rms = rms(chunk)
         if (floor < 0f) floor = rms
         val loud = rms >= maxOf(minRms, floor * snr)
+        quiet = if (loud) 0 else minOf(quiet + 1, CALM_CHUNKS)
         lastVoiced = loud && periodicity(chunk) >= minPeriodicity
         // 소음 바닥: 내려갈 땐 빨리, 올라갈 땐(말소리 포함) 천천히.
         floor = if (rms < floor) floor * 0.8f + rms * 0.2f else floor * 0.995f + rms * 0.005f
@@ -42,6 +47,7 @@ class VoiceGate(
 
     fun reset() {
         recent.clear()
+        quiet = 0
         lastVoiced = false
     }
 
@@ -68,5 +74,9 @@ class VoiceGate(
             if (e1 > 0 && e2 > 0) best = maxOf(best, num / sqrt(e1 * e2))
         }
         return best.toFloat()
+    }
+
+    private companion object {
+        const val CALM_CHUNKS = 12
     }
 }

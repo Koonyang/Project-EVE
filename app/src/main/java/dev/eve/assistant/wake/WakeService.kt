@@ -251,10 +251,13 @@ class WakeService : Service() {
         if (on == dropSensorOn) return
         val sm = getSystemService(SensorManager::class.java) ?: return
         if (on) {
+            // 값은 센서 쪽에 모았다가 몇 초마다 한꺼번에 받는다. 매번 받으면 초당 50번 깨어나 폰이 잠들지 못한다.
             // 화면이 꺼져도 깨워서 받는 센서가 있으면 그걸 쓴다.
             val sensor = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER, true)
                 ?: sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
-            dropSensorOn = sm.registerListener(dropListener, sensor, SensorManager.SENSOR_DELAY_GAME)
+            dropSensorOn = sm.registerListener(
+                dropListener, sensor, SensorManager.SENSOR_DELAY_GAME, DROP_REPORT_LATENCY_US,
+            )
         } else {
             sm.unregisterListener(dropListener)
             dropSensorOn = false
@@ -323,10 +326,19 @@ class WakeService : Service() {
                 rec.startRecording()
                 val chunk = ShortArray(WakeEngine.CHUNK)
                 while (kotlin.coroutines.coroutineContext.isActive) {
-                    if (!readChunk(rec, chunk)) return null
-                    for (v in chunk) { ring[ringPos] = v; ringPos = (ringPos + 1) % ring.size }
-                    val voiced = gate.feed(chunk)
-                    if (engine.process(chunk, voiced)) {
+                    // 조용할 땐 CPU를 재워 두고 0.24초 치를 몰아서 읽는다(녹음 버퍼는 0.5초 이상).
+                    // 쉬는 시간이 읽는 양보다 짧아서 밀리지 않는다.
+                    val calm = gate.calm
+                    if (calm) delay(CALM_SLEEP_MS)
+                    var hit = false
+                    repeat(if (calm) CALM_BATCH else 1) {
+                        if (!readChunk(rec, chunk)) return null
+                        for (v in chunk) { ring[ringPos] = v; ringPos = (ringPos + 1) % ring.size }
+                        val voiced = gate.feed(chunk)
+                        // 호출 뒤에 같이 읽힌 소리도 clip에 들어가도록 묶음은 끝까지 읽는다.
+                        if (!hit) hit = engine.process(chunk, voiced)
+                    }
+                    if (hit) {
                         val len = SAMPLE_RATE * 3 / 2
                         val clip = ShortArray(len) { ring[(ringPos - len + it + ring.size) % ring.size] }
                         // 녹음 넘겨받기(EXTRA_AUDIO_SOURCE)는 안드로이드 13부터.
@@ -597,6 +609,9 @@ class WakeService : Service() {
         private const val ACCENT = 0xFFC9A24A.toInt()
         const val ALERT_ID = 11
         private const val MAX_TURNS = 5
+        private const val CALM_BATCH = 3
+        private const val CALM_SLEEP_MS = 200L
+        private const val DROP_REPORT_LATENCY_US = 5_000_000
         private const val ACTION_RESUME = "dev.eve.assistant.RESUME_WAKE"
         private const val ACTION_TICK = "dev.eve.assistant.WAKE_TICK"
 
