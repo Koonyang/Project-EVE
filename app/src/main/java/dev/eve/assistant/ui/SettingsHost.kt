@@ -36,6 +36,7 @@ private val MENU = listOf(
     MenuItem("엑시옴", "분석 서버 연결, 기능별 사용 단계, 사용 기록"),
     MenuItem("통화 후 할 일", "통화 내용에서 생일·약속·이동을 찾아 제안"),
     MenuItem("알림·화면 인식", "문자 광고 차단, 일정 캘린더 등록 제안"),
+    MenuItem("캘린더", "권한, 빌레가 일정을 넣을 기본 캘린더"),
 )
 
 /** 상단 ← 제목 줄. */
@@ -86,6 +87,7 @@ fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit
             7 -> AxiomSettings(app, content)
             8 -> CallSettings(app, content)
             9 -> AwareSettings(app, content)
+            10 -> CalendarSettings(app, content)
             else -> UpdateScreen(app, content)
         }
     }

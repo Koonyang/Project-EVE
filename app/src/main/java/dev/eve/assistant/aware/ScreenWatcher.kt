@@ -1,7 +1,6 @@
 package dev.eve.assistant.aware
 
 import android.app.KeyguardManager
-import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import dev.eve.assistant.EveApp
@@ -68,9 +67,7 @@ class ScreenWatcher(private val svc: EveAccessibilityService) {
                 if (!s.screenAwareEnabled) return@launch
                 val day = LocalDate.parse(event.date).let { "${it.monthValue}월 ${it.dayOfMonth}일" }
                 bubble.show("'${event.title}' $day${event.time?.let { " $it" }.orEmpty()} 캘린더에 넣을까요?") {
-                    CallActions.intentFor(event)?.let { i ->
-                        runCatching { svc.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    }
+                    CallActions.run(svc, event)?.let { android.widget.Toast.makeText(svc, it, android.widget.Toast.LENGTH_SHORT).show() }
                 }
             } catch (e: CancellationException) {
                 throw e
