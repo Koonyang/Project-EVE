@@ -1,0 +1,73 @@
+package eve.core.travel
+
+import eve.core.EveJson
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.jupiter.api.Test
+
+class TmapTransitTest {
+    private val seoul = ZoneId.of("Asia/Seoul")
+    private val from = GeoPoint(37.5, 127.1)
+    private val to = GeoPoint(37.6, 126.9)
+    private lateinit var server: MockWebServer
+    private lateinit var tmap: TmapTransit
+
+    @BeforeTest fun up() {
+        server = MockWebServer().also { it.start() }
+        tmap = TmapTransit(OkHttpClient(), "secret-key", server.url("").toString().trimEnd('/'), seoul)
+    }
+
+    @AfterTest fun down() = server.shutdown()
+
+    private val ok = """{"metaData":{"extra":1,"plan":{"itineraries":[{"totalTime":2510,"transferCount":1,"fare":{},
+        "legs":[{"mode":"WALK"},{"mode":"SUBWAY","route":"수도권2호선"},{"mode":"BUS","route":"간선:146"}]}]}}}"""
+
+    @Test fun requestAndParse() = runTest {
+        server.enqueue(MockResponse().setBody(ok))
+        val at = LocalDateTime.of(2026, 12, 23, 14, 8).atZone(seoul).toInstant().toEpochMilli()
+        assertEquals(TransitRoute(42, 1, listOf("수도권2호선", "간선:146")), tmap.route(from, to, at))
+        val r = server.takeRequest()
+        assertEquals("POST /transit/routes", "${r.method} ${r.path}")
+        assertEquals("secret-key", r.getHeader("appKey"))
+        val b = EveJson.parseToJsonElement(r.body.readUtf8()).jsonObject.mapValues { it.value.jsonPrimitive.content }
+        assertEquals(
+            mapOf("startX" to "127.1", "startY" to "37.5", "endX" to "126.9", "endY" to "37.6",
+                "count" to "1", "lang" to "0", "format" to "json", "searchDttm" to "202612231408"), b)
+    }
+
+    @Test fun noDepartTimeOmitsField() = runTest {
+        server.enqueue(MockResponse().setBody(ok))
+        tmap.route(from, to)
+        assertFalse("searchDttm" in server.takeRequest().body.readUtf8())
+    }
+
+    @Test fun errors() = runTest {
+        suspend fun check(want: TravelError, r: MockResponse) {
+            server.enqueue(r)
+            val e = assertFailsWith<TravelException> { tmap.route(from, to) }
+            assertEquals(want, e.error)
+            listOf("127.1", "37.5", "secret").forEach { assertFalse(it in e.message.orEmpty()) }
+        }
+        check(TravelError.NO_ROUTE, MockResponse().setBody("""{"result":{"status":14,"message":"검색결과가 없습니다"}}"""))
+        check(TravelError.NO_ROUTE, MockResponse().setBody("""{"metaData":{"plan":{"itineraries":[]}}}"""))
+        check(TravelError.KEY, MockResponse().setResponseCode(401))
+        check(TravelError.KEY, MockResponse().setResponseCode(403))
+        check(TravelError.QUOTA, MockResponse().setResponseCode(429))
+        check(TravelError.SERVER, MockResponse().setResponseCode(502))
+        check(TravelError.SERVER, MockResponse().setBody("<html>"))
+        check(TravelError.SERVER, MockResponse().setBody("""{"metaData":{"plan":{"itineraries":[{"legs":[]}]}}}"""))
+        check(TravelError.NETWORK, MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+    }
+}
