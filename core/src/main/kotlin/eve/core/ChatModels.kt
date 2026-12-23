@@ -40,7 +40,13 @@ data class ToolSpec(val type: String = "function", val function: FunctionSpec)
 data class FunctionSpec(val name: String, val description: String, val parameters: JsonObject)
 
 @Serializable
-data class ChatRequest(val model: String, val messages: List<ChatMessage>, val tools: List<ToolSpec>? = null)
+data class ChatRequest(
+    val model: String,
+    val messages: List<ChatMessage>,
+    val tools: List<ToolSpec>? = null,
+    /** low|medium|high. null이면 보내지 않는다(모델 기본값). */
+    @SerialName("reasoning_effort") val reasoningEffort: String? = null,
+)
 
 @Serializable
 data class ChatResponse(val choices: List<Choice>)

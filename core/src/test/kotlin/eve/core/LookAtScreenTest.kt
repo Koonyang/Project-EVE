@@ -30,7 +30,8 @@ class LookAtScreenTest {
 
     @Test fun scrubbedEvenWhenTooManySteps() = runTest {
         val history = mutableListOf<ChatMessage>()
-        val c = FakeClient(*Array(5) { toolCall("look_at_screen", "{}") })
+        // 한도(10번)까지 도구만 부르고 마무리 답도 비어 있는 경우
+        val c = FakeClient(*Array(10) { toolCall("look_at_screen", "{}") }, ChatMessage("assistant", ""))
         Agent(c, { "<화면>비밀</화면>" }, screenAware = true).run(history, "봐")
         assertTrue(history.none { it.content?.contains("비밀") == true })
     }

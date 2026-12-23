@@ -30,6 +30,11 @@ class SecureSettings(context: Context) {
         get() = prefs.getString("fallback_model", null).orEmpty()
         set(v) = prefs.edit().putString("fallback_model", v.trim()).apply()
 
+    /** 대화할 때 추론형 모델의 생각 강도. */
+    var thinkingEffort: eve.core.ThinkingEffort
+        get() = eve.core.ThinkingEffort.of(prefs.getString("thinking_effort", null))
+        set(v) = prefs.edit().putString("thinking_effort", v.name).apply()
+
     var ttsEnabled: Boolean
         get() = prefs.getBoolean("tts", true)
         set(v) = prefs.edit().putBoolean("tts", v).apply()

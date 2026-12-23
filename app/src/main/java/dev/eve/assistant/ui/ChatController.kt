@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class UiMessage(val fromUser: Boolean, val text: String, val isError: Boolean = false)
+data class UiMessage(val fromUser: Boolean, val text: String, val isError: Boolean = false, val note: String? = null)
 
 /** 앱 화면과 어시스턴트 세션이 함께 쓰는 대화 상태. 대화는 메모리에만 둔다. */
 class ChatController(
@@ -112,8 +112,8 @@ class ChatController(
     private var job: Job? = null
 
     /** 요청마다 새로 만든다. 과부하로 예비 모델에 넘어가면 몇 분간(FallbackHold) 예비 모델을 바로 쓴다. */
-    private fun newChatClient() =
-        eve.core.chatClientFor(settings.baseUrl, settings.apiKey, settings.model, settings.fallbackModel)
+    private fun newChatClient(effort: eve.core.ThinkingEffort = eve.core.ThinkingEffort.AUTO) =
+        eve.core.chatClientFor(settings.baseUrl, settings.apiKey, settings.model, settings.fallbackModel, effort = effort)
 
     /** 음성으로 받은 말. 다른 후보까지 AI에 알려 잘못 들린 말을 바로잡게 한다. */
     fun send(heard: eve.core.voice.Heard) = send(heard.text, heard.note())
@@ -146,7 +146,8 @@ class ChatController(
             val mark = history.size
             val fixNote = eve.core.memory.Corrections.noteFor(history, t)
             try {
-                val agent = Agent(newChatClient(), loggedExecutor,
+                val client = newChatClient(settings.thinkingEffort)
+                val agent = Agent(client, loggedExecutor,
                     name = settings.assistantName, routines = routineSummary(routines.routines.value),
                     screenAgent = settings.screenAgentEnabled &&
                         dev.eve.assistant.access.EveAccessibilityService.isEnabled(appContext),
@@ -164,7 +165,7 @@ class ChatController(
                 if (fixNote != null && canSeeMemories() &&
                     !eve.core.memory.Corrections.savedIn(history.drop(history.indexOfLast { it.role == "user" }.coerceAtLeast(0)))
                 ) memory.add(fixNote, eve.core.memory.MemoryTopic.CORRECTIONS)
-                add(out)
+                add(out, note = client.fallbackNote())
                 onReply?.invoke(out)
             } catch (e: CancellationException) {
                 rollback(mark)
@@ -228,7 +229,7 @@ class ChatController(
         while (history.size > size) history.removeAt(history.lastIndex)
     }
 
-    private fun add(text: String, error: Boolean = false) {
-        _messages.update { it + UiMessage(false, text, error) }
+    private fun add(text: String, error: Boolean = false, note: String? = null) {
+        _messages.update { it + UiMessage(false, text, error, note) }
     }
 }

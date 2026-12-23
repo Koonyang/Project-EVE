@@ -47,6 +47,9 @@ class FallbackChatClient(
     @Volatile var usingFallback = false
         private set
 
+    /** 예비 모델이 답했으면 화면에 보여 줄 안내, 아니면 null. */
+    fun fallbackNote(): String? = if (usingFallback) "과부하로 예비 모델($fallbackName)이 답했어요" else null
+
     override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage {
         if (fallback != null && (usingFallback || hold.active())) {
             usingFallback = true
@@ -87,9 +90,10 @@ fun chatClientFor(
     fallbackModel: String,
     hold: FallbackHold = FallbackHold.shared,
     log: (String) -> Unit = { ChatLog.sink(it) },
+    effort: ThinkingEffort = ThinkingEffort.AUTO,
 ): FallbackChatClient {
-    val primary = OpenAiChatClient(baseUrl, apiKey, model)
+    val primary = OpenAiChatClient(baseUrl, apiKey, model, effort = effort)
     val fbName = fallbackModel.trim().takeIf { it.isNotEmpty() && it != model.trim() }
-    val fb = fbName?.let { OpenAiChatClient(baseUrl, apiKey, it) }
+    val fb = fbName?.let { OpenAiChatClient(baseUrl, apiKey, it, effort = effort) }
     return FallbackChatClient(primary, fb, hold, log, model.trim(), fbName ?: "-")
 }

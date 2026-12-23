@@ -76,7 +76,38 @@ class AgentTest {
         val client = FakeClient().apply { repeatLast = toolCall("c", "open_app", """{"name":"a"}""") }
         val out = Agent(client, { "ok" }).run(mutableListOf(), "loop")
         assertEquals(TOO_MANY_STEPS, out)
-        assertEquals(5, client.calls)
+        assertEquals(11, client.calls) // 도구 10번 + 마무리 1번
+    }
+
+    @Test fun wrapsUpWithFindingsAtStepLimit() = runTest {
+        val sent = mutableListOf<Pair<List<ChatMessage>, Int>>()
+        val client = object : ChatClient {
+            override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage {
+                sent += messages to tools.size
+                return if (tools.isEmpty()) ChatMessage("assistant", "여기까지 찾았어요")
+                else toolCall("c${sent.size}", "web_search", """{"query":"a"}""")
+            }
+        }
+        val history = mutableListOf<ChatMessage>()
+        assertEquals("여기까지 찾았어요", Agent(client, { "결과" }, maxSteps = 2).run(history, "찾아줘"))
+        assertEquals(3, sent.size)
+        assertTrue(sent.last().first[0].content!!.contains(WRAP_UP_HINT))
+        assertTrue(!history[0].content!!.contains(WRAP_UP_HINT))
+        assertEquals("여기까지 찾았어요", history.last().content)
+    }
+
+    @Test fun wrapUpFailureFallsBackToNotice() = runTest {
+        val client = object : ChatClient {
+            override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage =
+                if (tools.isEmpty()) throw ChatApiException("한도", code = 429)
+                else toolCall("c", "open_app", """{"name":"a"}""")
+        }
+        assertEquals(TOO_MANY_STEPS, Agent(client, { "ok" }, maxSteps = 1).run(mutableListOf(), "x"))
+    }
+
+    @Test fun promptSendsLiveQuestionsToWebSearch() {
+        val line = systemPrompt(ZonedDateTime.now(), Locale.KOREA).lines().single { it.contains("날씨, 뉴스") }
+        assertTrue(line.contains("web_search로 직접 찾아서"))
     }
 
     @Test fun keepsSingleSystemMessageAcrossTurns() = runTest {

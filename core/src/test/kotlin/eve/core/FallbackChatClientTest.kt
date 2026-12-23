@@ -32,6 +32,15 @@ class FallbackChatClientTest {
         assertTrue(c.usingFallback)
     }
 
+    @Test fun notesOnlyWhenFallbackAnswered() = runTest {
+        val ok = FallbackChatClient(Fake("p"), Fake("f"), FallbackHold(), fallbackName = "fm")
+        ok.complete(msgs, emptyList())
+        assertEquals(null, ok.fallbackNote())
+        val over = FallbackChatClient(Fake("p", 503), Fake("f"), FallbackHold(), fallbackName = "fm")
+        over.complete(msgs, emptyList())
+        assertTrue(over.fallbackNote()!!.contains("fm"))
+    }
+
     @Test fun otherErrorsAreNotRetried() = runTest {
         val p = Fake("p", 401); val f = Fake("f")
         assertFailsWith<ChatApiException> { FallbackChatClient(p, f, FallbackHold()).complete(msgs, emptyList()) }

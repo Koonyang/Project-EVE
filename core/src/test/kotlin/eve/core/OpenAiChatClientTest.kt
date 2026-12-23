@@ -32,6 +32,32 @@ class OpenAiChatClientTest {
         assertEquals("안녕", reply.content)
     }
 
+    private fun thinking(model: String) =
+        OpenAiChatClient(server.url("/v1").toString(), "k", model, effort = ThinkingEffort.HIGH)
+
+    @Test fun effortSentOnlyWhenChosen() = runTest {
+        repeat(2) { server.enqueue(MockResponse().setBody(ok)) }
+        client().complete(msgs, emptyList())
+        assertTrue(!server.takeRequest().body.readUtf8().contains("reasoning_effort"))
+        thinking("m").complete(msgs, emptyList())
+        assertTrue(server.takeRequest().body.readUtf8().contains("\"reasoning_effort\":\"high\""))
+    }
+
+    @Test fun unsupportedEffortIsDroppedAndRemembered() = runTest {
+        server.enqueue(MockResponse().setResponseCode(400).setBody("{}"))
+        repeat(2) { server.enqueue(MockResponse().setBody(ok)) }
+        assertEquals("안녕", thinking("old").complete(msgs, emptyList()).content)
+        thinking("old").complete(msgs, emptyList())
+        assertEquals(3, server.requestCount)
+        assertEquals(listOf(true, false, false), List(3) { server.takeRequest().body.readUtf8().contains("reasoning_effort") })
+    }
+
+    @Test fun effortNotDroppedOnOtherErrors() = runTest {
+        server.enqueue(MockResponse().setResponseCode(503).setBody("{}"))
+        assertFailsWith<ChatApiException> { thinking("busy").complete(msgs, emptyList()) }
+        assertEquals(1, server.requestCount)
+    }
+
     @Test fun trailingSlashNormalized() = runTest {
         server.enqueue(MockResponse().setBody(ok))
         client(server.url("/v1/").toString() + "  ").complete(msgs, emptyList())

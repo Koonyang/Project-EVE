@@ -32,11 +32,21 @@ class ChatApiException(
 
 fun normalizeBaseUrl(url: String): String = url.trim().trimEnd('/')
 
+/** 추론형 모델의 생각 강도. AUTO면 요청에 넣지 않아 모델 기본값을 따른다. */
+enum class ThinkingEffort(val wire: String?, val label: String) {
+    AUTO(null, "모델 기본"), LOW("low", "낮음"), MEDIUM("medium", "보통"), HIGH("high", "높음");
+
+    companion object {
+        fun of(name: String?): ThinkingEffort = entries.firstOrNull { it.name == name } ?: AUTO
+    }
+}
+
 class OpenAiChatClient(
     baseUrl: String,
     private val apiKey: String,
     private val model: String,
     private val http: OkHttpClient = DEFAULT_HTTP,
+    private val effort: ThinkingEffort = ThinkingEffort.AUTO,
 ) : ChatClient {
     companion object {
         /** 공유 클라이언트. 추론형 모델은 응답이 느려 읽기 제한을 넉넉히 둔다. */
@@ -45,13 +55,37 @@ class OpenAiChatClient(
             .readTimeout(java.time.Duration.ofSeconds(90))
             .eventListenerFactory { call -> if (call.request().url.encodedPath.endsWith("/chat/completions")) ChatTimingListener() else okhttp3.EventListener.NONE }
             .build()
+
+        /** 생각 강도를 받지 않는다고 확인된 '주소 모델 강도'. 매번 거절당하고 다시 보내지 않게 앱이 떠 있는 동안 기억한다. */
+        private val effortRejected: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+        private val REJECT_CODES = setOf(400, 422)
     }
 
     private val endpoint = normalizeBaseUrl(baseUrl) + "/chat/completions"
 
-    override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage =
+    /** '높음'은 답이 늦게 시작되므로 더 기다린다(연결 풀은 공유). */
+    private val client: OkHttpClient =
+        if (effort == ThinkingEffort.HIGH) http.newBuilder().readTimeout(java.time.Duration.ofSeconds(180)).build() else http
+
+    /** 생각 강도를 지원하지 않는 모델이면(400/422) 빼고 한 번 다시 보낸다. */
+    override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage {
+        val key = "$endpoint $model ${effort.wire}"
+        if (effort.wire == null || key in effortRejected) return send(messages, tools, null)
+        return try {
+            send(messages, tools, effort.wire)
+        } catch (e: ChatApiException) {
+            if (e.code !in REJECT_CODES) throw e
+            // 다른 이유의 400이면 아래도 실패하므로, 빼고 성공했을 때만 기억한다.
+            send(messages, tools, null).also {
+                effortRejected += key
+                ChatLog.sink("$model: 생각 강도(${effort.wire}) 미지원, 빼고 보냄")
+            }
+        }
+    }
+
+    private suspend fun send(messages: List<ChatMessage>, tools: List<ToolSpec>, effortWire: String?): ChatMessage =
         withContext(Dispatchers.IO) {
-            val body = requestBody(ChatRequest(model, messages, tools.ifEmpty { null }))
+            val body = requestBody(ChatRequest(model, messages, tools.ifEmpty { null }, effortWire))
             ChatLog.sink("요청 $model: ${body.length / 1024}KB, 메시지 ${messages.size}개, 도구 ${tools.size}개")
             val request = try {
                 Request.Builder()
@@ -63,7 +97,7 @@ class OpenAiChatClient(
                 throw ChatApiException("서버 주소(Base URL)가 올바르지 않아요.", e)
             }
             val (code, text, retryAfter) = try {
-                awaitCall(http.newCall(request))
+                awaitCall(client.newCall(request))
             } catch (e: java.net.SocketTimeoutException) {
                 throw ChatApiException("AI 응답 시간이 너무 오래 걸려요. 잠시 후 다시 시도해 주세요.", e)
             } catch (e: IOException) {

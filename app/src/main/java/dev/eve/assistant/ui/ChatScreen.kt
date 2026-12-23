@@ -125,6 +125,7 @@ private fun Message(m: UiMessage) {
                 )
             }
         }
+        m.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = EveColors.SubText) }
         CopyButton(m.text)
     }
 }

@@ -164,6 +164,7 @@ fun PresetSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
     var model by remember { mutableStateOf(settings.model) }
     var fallbackModel by remember { mutableStateOf(settings.fallbackModel) }
     var apiKey by remember { mutableStateOf(settings.apiKey) }
+    var effort by remember { mutableStateOf(settings.thinkingEffort) }
 
     SectionColumn(modifier) {
         Text("AI 서비스 프리셋")
@@ -184,8 +185,17 @@ fun PresetSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
         OutlinedTextField(apiKey, { apiKey = it }, Modifier.fillMaxWidth(),
             label = { Text("API 키") }, singleLine = true,
             visualTransformation = PasswordVisualTransformation())
+        Text("생각 강도")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            eve.core.ThinkingEffort.entries.forEach { e ->
+                androidx.compose.material3.FilterChip(selected = effort == e, onClick = { effort = e }, label = { Text(e.label) })
+            }
+        }
+        Text("대화할 때만 써요. 높을수록 똑똑해지지만 느리고 토큰을 더 써요. 지원하지 않는 모델이면 자동으로 빼고 보내요.",
+            style = MaterialTheme.typography.bodySmall)
         EveButton(onClick = {
             settings.baseUrl = baseUrl
+            settings.thinkingEffort = effort
             settings.model = model
             settings.fallbackModel = fallbackModel
             eve.core.FallbackHold.shared.reset() // 모델을 바꿨으면 원래 모델부터 다시 시도

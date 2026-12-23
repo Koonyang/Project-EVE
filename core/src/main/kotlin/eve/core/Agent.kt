@@ -10,6 +10,10 @@ const val CORRECTION_HINT = "방금 사용자 말은 네 직전 답을 고치는
 /** look_at_screen 결과는 그 답에만 쓰고 대화 기록에서는 이것으로 바꾼다. */
 const val SCREEN_SCRUBBED = "[화면 내용 생략]"
 
+/** 도구 호출 한도를 다 썼을 때, 도구 없이 마지막 답을 받으려고 붙이는 안내. */
+const val WRAP_UP_HINT = "도구를 더 쓸 수 없어. 지금까지 도구 결과로 알아낸 것만으로 사용자에게 답해. " +
+    "끝내지 못한 일이 있으면 무엇이 남았는지 솔직하게 말해."
+
 const val TOO_MANY_STEPS = "작업이 너무 길어져 중단했어요."
 
 fun interface ActionExecutor {
@@ -19,7 +23,7 @@ fun interface ActionExecutor {
 class Agent(
     private val client: ChatClient,
     private val executor: ActionExecutor,
-    private val maxSteps: Int = 5,
+    private val maxSteps: Int = 10,
     private val clock: () -> ZonedDateTime = { ZonedDateTime.now() },
     private val locale: Locale = Locale.getDefault(),
     private val name: String = DEFAULT_NAME,
@@ -98,7 +102,22 @@ class Agent(
                 return terminal
             }
         }
-        return TOO_MANY_STEPS
+        val out = wrapUp(history)
+        history += ChatMessage("assistant", out)
+        return out
+    }
+
+    /** 한도까지 도구만 불렀을 때 알아낸 내용으로 답하게 한다. 이것도 안 되면 중단 안내. */
+    private suspend fun wrapUp(history: List<ChatMessage>): String {
+        ChatLog.sink("도구 한도 도달, 마무리 답 요청")
+        val messages = history.mapIndexed { i, m ->
+            if (i == 0) m.copy(content = m.content.orEmpty() + "\n\n$WRAP_UP_HINT") else m
+        }
+        return try {
+            client.complete(messages, emptyList()).content?.takeIf { it.isNotBlank() } ?: TOO_MANY_STEPS
+        } catch (e: ChatApiException) {
+            TOO_MANY_STEPS
+        }
     }
 }
 
