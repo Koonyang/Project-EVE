@@ -23,6 +23,11 @@ class DepartureTextTest {
         assertEquals("'강남역'이 어딘지 모르겠어", unknownPlaceNotice(trip).title)
     }
 
+    @Test fun directionLinks() {
+        assertEquals("nmap://route/public?dlat=37.4979&dlng=127.0276&dname=%EA%B0%95%EB%82%A8%20%EC%97%AD&appname=dev.eve.assistant", directionsAppUrl(GANGNAM, "강남 역"))
+        assertEquals("https://map.naver.com/p/search/%EA%B0%95%EB%82%A8%20%EC%97%AD", directionsWebUrl("강남 역"))
+    }
+
     @Test fun noLinesNoDangling() = assertEquals("강남역 15:00 약속 · 42분",
         departureNotice(trip.copy(route = TransitRoute(42, 0, emptyList())), NoticeKind.SOON, at(14), 10, SEOUL).text)
 }

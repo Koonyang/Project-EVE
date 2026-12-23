@@ -38,6 +38,7 @@ private val MENU = listOf(
     MenuItem("알림·화면 인식", "문자 광고 차단, 일정 캘린더 등록 제안"),
     MenuItem("캘린더", "권한, 빌레가 일정을 넣을 기본 캘린더"),
     MenuItem("웹 검색", "네이버 검색 키, 빌레가 직접 찾아 읽기"),
+    MenuItem("출발 알림", "대중교통으로 나갈 시각 알려주기"),
 )
 
 /** 상단 ← 제목 줄. */
@@ -90,6 +91,7 @@ fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit
             9 -> AwareSettings(app, content)
             10 -> CalendarSettings(app, content)
             11 -> WebSearchSettings(app.settings, content)
+            12 -> DepartureSettings(app, content)
             else -> UpdateScreen(app, content)
         }
     }

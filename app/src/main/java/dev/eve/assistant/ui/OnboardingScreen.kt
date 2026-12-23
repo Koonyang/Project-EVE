@@ -78,7 +78,7 @@ fun OnboardingScreen(modifier: Modifier = Modifier) {
     }
 }
 
-private fun openAppInfo(ctx: Context) {
+internal fun openAppInfo(ctx: Context) {
     ctx.startActivity(
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

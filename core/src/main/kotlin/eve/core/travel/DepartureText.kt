@@ -66,3 +66,11 @@ fun unknownPlaceNotice(t: Trip): DepartureNotice {
     val josa = if (last in '가'..'힣' && (last - '가') % 28 != 0) "이" else "가"
     return DepartureNotice(t.key, NoticeKind.UNKNOWN_PLACE, "'${t.placeText}'$josa 어딘지 모르겠어", "정확한 장소를 알려줘", null, null)
 }
+
+private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+
+/** 네이버지도 앱의 대중교통 길찾기(출발지는 현재 위치). */
+fun directionsAppUrl(to: GeoPoint, name: String): String =
+    "nmap://route/public?dlat=${to.lat}&dlng=${to.lng}&dname=${enc(name)}&appname=dev.eve.assistant"
+
+fun directionsWebUrl(name: String): String = "https://map.naver.com/p/search/${enc(name)}"

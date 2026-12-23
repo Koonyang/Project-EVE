@@ -74,6 +74,25 @@ class SecureSettings(context: Context) {
 
     val naverConfigured: Boolean get() = naverId.isNotBlank() && naverSecret.isNotBlank()
 
+    /** 장소가 있는 일정의 출발 알림. 기본 꺼짐, 위치 전송 안내를 보고 켜야 한다. */
+    var departureEnabled: Boolean
+        get() = prefs.getBoolean("departure", false)
+        set(v) = prefs.edit().putBoolean("departure", v).apply()
+
+    /** 약속에 몇 분 일찍 도착할지. */
+    var departureBufferMin: Int
+        get() = prefs.getInt("departure_buffer", 10)
+        set(v) = prefs.edit().putInt("departure_buffer", v).apply()
+
+    /** TMAP 대중교통 앱 키. API 키와 같은 방식으로 암호화. */
+    var tmapKey: String
+        get() = prefs.getString("tmap_key", null)?.let { decrypt(it) }.orEmpty()
+        set(v) = prefs.edit().putString("tmap_key", encrypt(v.trim())).apply()
+
+    var tmapDailyLimit: Int
+        get() = prefs.getInt("tmap_limit", 10)
+        set(v) = prefs.edit().putInt("tmap_limit", v).apply()
+
     /** 빌레가 일정을 넣을 캘린더. -1이면 자동(주 계정 캘린더). */
     var calendarId: Long
         get() = prefs.getLong("calendar_id", -1L)
