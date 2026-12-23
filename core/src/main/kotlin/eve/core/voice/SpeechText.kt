@@ -13,7 +13,7 @@ fun cleanForSpeech(text: String): String = text
 
 /** 긴 글을 문장 경계에서 maxLen 이하 조각으로 나눈다(첫 조각을 빨리 말하기 위해). */
 fun splitForSpeech(text: String, maxLen: Int = 200): List<String> {
-    val sentences = Regex("[^.!?。…\\n]+[.!?。…]*\\s*|\\n+").findAll(text)
+    val sentences = Regex("[^.!?。！？…\\n]+[.!?。！？…]*\\s*|\\n+").findAll(text)
         .map { it.value.trim() }.filter { it.isNotEmpty() }.toList()
     val out = mutableListOf<String>()
     val cur = StringBuilder()

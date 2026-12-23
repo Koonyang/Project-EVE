@@ -25,4 +25,8 @@ class SpeechTextTest {
         assertTrue(parts.all { it.length <= 50 })
         assertEquals(long.replace(" ", ""), parts.joinToString("").replace(" ", ""))
     }
+
+    @Test fun splitsFullWidth() {
+        assertEquals(listOf("すごい！", "本当？", "はい。"), splitForSpeech("すごい！本当？はい。", maxLen = 5))
+    }
 }
