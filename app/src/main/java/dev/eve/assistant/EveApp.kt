@@ -26,6 +26,7 @@ class EveApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        dev.eve.assistant.voice.Speaker.clearLeftovers(this)
         eve.core.ChatLog.sink = { android.util.Log.i("EveChat", it) }
         dev.eve.assistant.axiom.scheduleAxiomSync(this, settings.axiomConfigured)
         if (settings.callFollowUpEnabled) dev.eve.assistant.call.scheduleCallWatch(this)

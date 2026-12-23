@@ -5,7 +5,7 @@ import java.io.IOException
 
 enum class Side { ME, OTHER }
 enum class Phase { IDLE, PREPARING, LISTENING, TRANSLATING, SPEAKING }
-enum class InterpretError { NOT_HEARD, NETWORK, QUOTA, FAILED }
+enum class InterpretError { NOT_HEARD, CANNOT_LISTEN, NETWORK, QUOTA, FAILED }
 
 /**
  * 통역 화면의 차례. [job]은 새로 시작하거나 멈출 때마다 늘어나고, 옛 번호로 온 결과는 무시한다
@@ -49,8 +49,13 @@ data class InterpretState(
 
     fun spoken(job: Int) = on(job, Phase.SPEAKING) { copy(phase = Phase.IDLE) }
 
+    /** 인식 실패. 결과를 준 뒤에 온 오류는 진행 중인 번역·읽기를 망치지 않게 무시한다. */
+    fun misheard(job: Int, e: InterpretError) =
+        on(job, Phase.PREPARING, Phase.LISTENING) { copy(phase = Phase.IDLE, error = e) }
+
+    /** 번역 실패. */
     fun fail(job: Int, e: InterpretError) =
-        if (phase == Phase.IDLE) this else on(job, phase) { copy(phase = Phase.IDLE, error = e, editing = null) }
+        on(job, Phase.TRANSLATING) { copy(phase = Phase.IDLE, error = e, editing = null) }
 
     /** 내 마지막 말을 고쳐 다시 번역한다. */
     fun edit(text: String): InterpretState {
@@ -69,11 +74,12 @@ data class InterpretState(
         if (job == this.job && phase in phases) change() else this
 }
 
-/** SpeechRecognizer.ERROR_* 값 → 화면에 보일 오류. */
+/** SpeechRecognizer.ERROR_* 값(인식기가 없으면 -1) → 화면에 보일 오류. */
 fun recognizerFailure(error: Int): InterpretError = when (error) {
     1, 2 -> InterpretError.NETWORK
-    6, 7 -> InterpretError.NOT_HEARD
-    else -> InterpretError.FAILED
+    // 권한 없음, 언어 미지원·모델 없음, 인식기 없음: 다시 눌러도 안 된다.
+    -1, 9, 12, 13 -> InterpretError.CANNOT_LISTEN
+    else -> InterpretError.NOT_HEARD
 }
 
 fun translateFailure(e: Throwable): InterpretError = when {

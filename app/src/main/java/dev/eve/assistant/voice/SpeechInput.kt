@@ -20,6 +20,7 @@ import androidx.annotation.RequiresApi
 import android.speech.SpeechRecognizer
 import dev.eve.assistant.EveApp
 import eve.core.voice.Heard
+import eve.core.voice.RecognizerFailures
 import eve.core.voice.heardFrom
 import eve.core.voice.isRecognizerFault
 import eve.core.voice.recognizerOrder
@@ -53,7 +54,7 @@ class SpeechInput(private val context: Context) {
                 ?: onFail("마이크 권한이 없어요. EVE 앱의 '시작하기'에서 허용해 주세요.")
             return
         }
-        listenWith(orderedRecognizers(), language, onHeard, onReady) { error ->
+        listenWith(orderedRecognizers(language), language, onHeard, onReady) { error ->
             onError?.invoke(error) ?: onFail(if (error == NO_RECOGNIZER) "이 폰에서 쓸 수 있는 음성 인식기가 없어요." else message(error))
         }
     }
@@ -69,8 +70,8 @@ class SpeechInput(private val context: Context) {
         Log.i("SpeechInput", "listening with ${target?.packageName ?: "on-device"}")
         recognizer = r
         var ready = false
-        r.setRecognitionListener(listener(onHeard, { error ->
-            if (target != null && isRecognizerFault(error)) failedAt[target.packageName] = SystemClock.elapsedRealtime()
+        r.setRecognitionListener(listener(r, onHeard, { error ->
+            if (target != null && isRecognizerFault(error)) failures.mark(target.packageName, language, SystemClock.elapsedRealtime())
             if (!ready && isRecognizerFault(error) && queue.size > 1) {
                 stop()
                 listenWith(queue.drop(1), language, onHeard, onReady, onError)
@@ -157,7 +158,7 @@ class SpeechInput(private val context: Context) {
         val r = (if (onDevice) runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }.getOrNull() else null)
             ?: create() ?: run { done(null); return@suspendCancellableCoroutine }
         recognizer = r
-        r.setRecognitionListener(listener({ done(it.text) }, { done(null) }))
+        r.setRecognitionListener(listener(r, { done(it.text) }, { done(null) }))
         val (read, write) = ParcelFileDescriptor.createPipe()
         source = read
         thread(isDaemon = true, name = "eve-pcm-pipe") {
@@ -185,17 +186,27 @@ class SpeechInput(private val context: Context) {
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
         .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
 
-    private fun listener(onHeard: (Heard) -> Unit, onError: (Int) -> Unit, onReady: (() -> Unit)? = null) = object : RecognitionListener {
+    /** [r]이 아직 쓰는 인식기일 때 첫 결과나 오류 하나만 받는다. 멈춘 뒤나 결과 뒤에 늦게 온 건 버린다. */
+    private fun listener(
+        r: SpeechRecognizer, onHeard: (Heard) -> Unit, onError: (Int) -> Unit, onReady: (() -> Unit)? = null,
+    ) = object : RecognitionListener {
+            private var finished = false
+            private fun finish(block: () -> Unit) {
+                if (finished || recognizer !== r) return
+                finished = true
+                block()
+            }
+
             override fun onResults(results: Bundle?) {
                 val heard = heardFrom(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION))
-                if (heard == null) onError(SpeechRecognizer.ERROR_NO_MATCH) else onHeard(heard)
+                finish { if (heard == null) onError(SpeechRecognizer.ERROR_NO_MATCH) else onHeard(heard) }
             }
 
             override fun onError(error: Int) {
                 Log.w("SpeechInput", "recognizer error $error")
-                onError(error)
+                finish { onError(error) }
             }
-            override fun onReadyForSpeech(params: Bundle?) { onReady?.invoke() }
+            override fun onReadyForSpeech(params: Bundle?) { if (!finished && recognizer === r) onReady?.invoke() }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
@@ -212,7 +223,7 @@ class SpeechInput(private val context: Context) {
     }
 
     private fun create(): SpeechRecognizer? {
-        orderedRecognizers().firstOrNull()?.let { return SpeechRecognizer.createSpeechRecognizer(context, it) }
+        orderedRecognizers(KOREAN).firstOrNull()?.let { return SpeechRecognizer.createSpeechRecognizer(context, it) }
         return createOnDevice()
     }
 
@@ -223,10 +234,10 @@ class SpeechInput(private val context: Context) {
         return null
     }
 
-    private fun orderedRecognizers(): List<ComponentName> {
+    private fun orderedRecognizers(language: String): List<ComponentName> {
         val services = installedRecognizers(context)
         val chosen = (context.applicationContext as EveApp).settings.recognizerPackage
-        return recognizerOrder(services.map { it.packageName }, chosen, failedAt, SystemClock.elapsedRealtime())
+        return recognizerOrder(services.map { it.packageName }, chosen, failures.of(language), SystemClock.elapsedRealtime())
             .map { pkg -> services.first { it.packageName == pkg } }
     }
 
@@ -248,8 +259,8 @@ class SpeechInput(private val context: Context) {
             .map { ComponentName(it.serviceInfo.packageName, it.serviceInfo.name) }
             .filter { it.packageName != context.packageName }
 
-        /** 인식기별 마지막 오류 시각(메인 스레드에서만 쓴다). */
-        private val failedAt = mutableMapOf<String, Long>()
+        /** 메인 스레드에서만 쓴다. */
+        private val failures = RecognizerFailures()
         /** 기기 내 한국어 인식 가능 여부(확인되면 프로세스 동안 기억). */
         @Volatile private var onDeviceKo: Boolean? = null
         /** 기기 내 인식기에 넘긴 녹음을 연달아 못 알아들은 횟수. */

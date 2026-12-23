@@ -64,7 +64,9 @@ import eve.core.wakeStatusText
 import eve.core.voice.SpeakerVerifier
 import eve.core.voice.VoiceGate
 import eve.core.voice.WakeMatcher
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -295,26 +297,34 @@ class WakeService : Service() {
         if (templates.isEmpty()) return
         val threshold = app.settings.wakeThreshold
         listenJob = scope.launch {
-            val hit = withContext(Dispatchers.IO) { listenForWake(templates, threshold) }
-            listenJob = null
-            if (hit != null) {
-                micError = false
-                // 이불 소리·영상 소리 등에 반응하지 않게: 목소리를 등록했으면 항상 내 목소리일 때만 받는다.
-                // 등록 안 했으면 영상·음악이 나오는 중일 때만 거른다(그땐 확인할 방법이 없어 무조건 거름).
-                val mustVerify = Enrollment.loadSpeaker(this@WakeService) != null || playbackActive()
-                if (mustVerify && !withContext(Dispatchers.Default) { verifyVoice(hit.clip) }) {
-                    Log.i(TAG, "wake ignored: not owner's voice")
-                    hit.rec?.let { runCatching { it.stop() }; it.release(); micUsers.update { n -> n - 1 } }
+            // 넘겨주기 전에 취소되면(호출 순간 화면을 여는 등) 마이크가 열린 채 남지 않게 여기서 닫는다.
+            var opened: WakeMic? = null
+            var handedOver = false
+            try {
+                val hit = withContext(Dispatchers.IO) { listenForWake(templates, threshold) { opened = it } }
+                listenJob = null
+                if (hit != null) {
+                    micError = false
+                    // 이불 소리·영상 소리 등에 반응하지 않게: 목소리를 등록했으면 항상 내 목소리일 때만 받는다.
+                    // 등록 안 했으면 영상·음악이 나오는 중일 때만 거른다(그땐 확인할 방법이 없어 무조건 거름).
+                    val mustVerify = Enrollment.loadSpeaker(this@WakeService) != null || playbackActive()
+                    if (mustVerify && !withContext(Dispatchers.Default) { verifyVoice(hit.clip) }) {
+                        Log.i(TAG, "wake ignored: not owner's voice")
+                        opened?.release()
+                        reevaluate()
+                        return@launch
+                    }
+                    handedOver = true
+                    onWake(hit)
+                } else {
+                    // 취소가 아니라 녹음 실패(다른 앱이 마이크 사용 등): 잠시 후 재시도
+                    micError = true
                     reevaluate()
-                    return@launch
+                    delay(5_000)
+                    reevaluate()
                 }
-                onWake(hit)
-            } else {
-                // 취소가 아니라 녹음 실패(다른 앱이 마이크 사용 등): 잠시 후 재시도
-                micError = true
-                reevaluate()
-                delay(5_000)
-                reevaluate()
+            } finally {
+                if (!handedOver) opened?.release()
             }
         }
     }
@@ -325,17 +335,17 @@ class WakeService : Service() {
     }
 
     /** 호출 순간 최근 1.5초 오디오. 이어 말하기를 받을 수 있으면 녹음기를 닫지 않고 넘긴다. */
-    private class Hit(val clip: ShortArray, val rec: AudioRecord?, val gate: VoiceGate)
+    private class Hit(val clip: ShortArray, val mic: WakeMic?, val gate: VoiceGate)
 
     /** 호출어가 들리면 [Hit]을, 녹음 실패면 null을 돌려준다. 숨소리 등 말소리가 아닌 소리는 [VoiceGate]가 거른다. */
-    private suspend fun listenForWake(templates: List<FloatArray>, threshold: Float): Hit? {
+    private suspend fun listenForWake(templates: List<FloatArray>, threshold: Float, onOpen: (WakeMic) -> Unit): Hit? {
         val ring = ShortArray(SAMPLE_RATE * 2)
         var ringPos = 0
         val rec = newAudioRecord()
         val aec = attachEchoCanceler(rec)
         val gate = VoiceGate()
         var keep = false
-        micUsers.update { it + 1 }
+        val mic = WakeMic(rec).also(onOpen)
         try {
             WakeEngine(this, WakeMatcher(templates, threshold)).use { engine ->
                 rec.startRecording()
@@ -357,18 +367,14 @@ class WakeService : Service() {
                         val len = SAMPLE_RATE * 3 / 2
                         val clip = ShortArray(len) { ring[(ringPos - len + it + ring.size) % ring.size] }
                         // 녹음 넘겨받기(EXTRA_AUDIO_SOURCE)는 안드로이드 13부터.
-                        keep = Build.VERSION.SDK_INT >= 33 && kotlin.coroutines.coroutineContext.isActive
-                        return Hit(clip, if (keep) rec else null, gate)
+                        keep = Build.VERSION.SDK_INT >= 33
+                        return Hit(clip, if (keep) mic else null, gate)
                     }
                 }
             }
         } finally {
             runCatching { aec?.release() }
-            if (!keep) {
-                runCatching { rec.stop() }
-                rec.release()
-                micUsers.update { it - 1 }
-            }
+            if (!keep) mic.release()
         }
         return null
     }
@@ -423,8 +429,8 @@ class WakeService : Service() {
         // 목소리 인증이 끝나기 전엔 인증 안 된 상태.
         app.controller.security = SecurityContext(locked = locked, voiceVerified = false, rulesEnabled = s.lockRulesEnabled)
         getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE))
-        val rec = hit.rec
-        if (rec == null) {
+        val mic = hit.mic
+        if (mic == null) {
             // 안드로이드 12 이하: 녹음을 인식기에 넘길 수 없어 예전처럼 핸즈프리 화면으로.
             scope.launch {
                 val ok = withContext(Dispatchers.Default) { verifyVoice(hit.clip) }
@@ -434,7 +440,8 @@ class WakeService : Service() {
             reevaluate()
             return
         }
-        session = scope.launch { runSession(hit, rec, locked) }
+        // 바로 시작해야 그 사이 취소돼도 runSession이 마이크와 상태를 정리한다.
+        session = scope.launch(start = CoroutineStart.UNDISPATCHED) { runSession(hit, mic, locked) }.takeIf { it.isActive }
         reevaluate()
     }
 
@@ -442,14 +449,14 @@ class WakeService : Service() {
      * 화면을 띄우지 않고 목소리로만 대화한다. 호출되면 진동만 하고 바로 듣는다("빌레, 불 켜줘"도, "빌레" … "불 켜줘"도 됨).
      * 답변 뒤 4초 안에 더 말하면 이어서 대화.
      */
-    private suspend fun runSession(hit: Hit, rec: AudioRecord, locked: Boolean) = coroutineScope {
+    private suspend fun runSession(hit: Hit, wakeMic: WakeMic, locked: Boolean) = coroutineScope {
         val s = app.settings
         val c = app.controller
         val speaker = Speaker(this@WakeService, s)
         val input = SpeechInput(this@WakeService)
         val bubble = WakeBubble { session?.cancel() }
         // 호출 때 연 마이크를 대화 내내 열어 둔다. 마이크를 새로 여는 동안 한 첫마디가 잘리지 않게.
-        val mic = LiveMic(rec) { micUsers.update { it - 1 } }
+        val mic = LiveMic(wakeMic)
         // 녹음을 넘겨 인식할 수 있는지 미리 알아 둔다(시스템 인식기 확인은 최대 2초라 나중에 하면 늦다).
         val pcmCapable = async { OfflineAsr.isInstalled(this@WakeService) || input.canRecognizeOnDevice() }
         val savedReply = c.onReply
@@ -637,8 +644,8 @@ class WakeService : Service() {
 
         /** 마이크를 써야 해서 이름 호출 대기를 쉬게 하는 화면들(어시스턴트 창, 통역). */
         private val micHolders = MutableStateFlow<Set<String>>(emptySet())
-        /** 이름 호출(대기·대화)이 열어 둔 마이크 수. */
-        private val micUsers = MutableStateFlow(0)
+        /** 이름 호출(대기·대화)이 열어 둔 마이크 수. [WakeMic]만 바꾼다. */
+        internal val micUsers = MutableStateFlow(0)
 
         fun holdMic(who: String, on: Boolean) = micHolders.update { if (on) it + who else it - who }
 
@@ -671,6 +678,19 @@ class WakeService : Service() {
     }
 }
 
+/** 이름 호출이 연 녹음기. [release]는 여러 번 불러도 한 번만 닫는다. */
+private class WakeMic(val rec: AudioRecord) {
+    private val released = AtomicBoolean()
+    init { WakeService.micUsers.update { it + 1 } }
+
+    fun release() {
+        if (!released.compareAndSet(false, true)) return
+        runCatching { rec.stop() }
+        rec.release()
+        WakeService.micUsers.update { it - 1 }
+    }
+}
+
 private fun readChunk(rec: AudioRecord, chunk: ShortArray): Boolean {
     var n = 0
     while (n < chunk.size) {
@@ -685,7 +705,8 @@ private fun readChunk(rec: AudioRecord, chunk: ShortArray): Boolean {
  * 대화 동안 열어 두는 마이크. 별도 스레드가 80ms씩 계속 읽어 쌓아 두고(최근 약 20초) [read]로 꺼내 쓴다.
  * [close]하면 읽기를 멈추고 녹음기를 닫는다.
  */
-private class LiveMic(private val rec: AudioRecord, private val onReleased: () -> Unit) {
+private class LiveMic(private val mic: WakeMic) {
+    private val rec = mic.rec
     private val ch = Channel<ShortArray>(256, BufferOverflow.DROP_OLDEST)
     @Volatile var closed = false
         private set
@@ -697,9 +718,7 @@ private class LiveMic(private val rec: AudioRecord, private val onReleased: () -
                 while (!closed && readChunk(rec, c)) ch.trySend(c.copyOf())
             } finally {
                 ch.close()
-                runCatching { rec.stop() }
-                rec.release()
-                onReleased()
+                mic.release()
             }
         }, "eve-live-mic").apply { isDaemon = true }.start()
     }

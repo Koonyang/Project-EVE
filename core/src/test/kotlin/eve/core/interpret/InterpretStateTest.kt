@@ -72,9 +72,18 @@ class InterpretStateTest {
 
     @Test fun failShowsOnSpeakerSide() {
         val t = start.tap(Side.OTHER)
-        val f = t.fail(t.job, InterpretError.NOT_HEARD)
+        val f = t.misheard(t.job, InterpretError.NOT_HEARD)
         assertEquals(Triple(Phase.IDLE, Side.OTHER, InterpretError.NOT_HEARD), Triple(f.phase, f.side, f.error))
         assertNull(f.tap(Side.ME).error)
+    }
+
+    @Test fun lateRecognizerErrorDoesNotBreakTranslation() {
+        val t = start.tap(Side.ME)
+        val translating = t.heard(t.job, "a")
+        val speaking = translating.translated(t.job, "b")
+        for (s in listOf(translating, speaking)) assertEquals(s, s.misheard(t.job, InterpretError.NOT_HEARD))
+        // 번역 실패는 번역 중에만 뜻이 있다.
+        for (s in listOf(t, speaking)) assertEquals(s, s.fail(t.job, InterpretError.FAILED))
     }
 
     @Test fun failedEditKeepsOldTurn() {
@@ -95,7 +104,9 @@ class InterpretStateTest {
     @Test fun mapsFailures() {
         for (e in listOf(1, 2)) assertEquals(InterpretError.NETWORK, recognizerFailure(e))
         for (e in listOf(6, 7)) assertEquals(InterpretError.NOT_HEARD, recognizerFailure(e))
-        for (e in listOf(3, 5, 9, 12)) assertEquals(InterpretError.FAILED, recognizerFailure(e))
+        // 언어 미지원, 권한 없음, 인식기 없음: 다시 눌러도 안 된다.
+        for (e in listOf(12, 13, 9, -1)) assertEquals(InterpretError.CANNOT_LISTEN, recognizerFailure(e))
+        for (e in listOf(3, 4, 5, 8)) assertEquals(InterpretError.NOT_HEARD, recognizerFailure(e))
         assertEquals(InterpretError.QUOTA, translateFailure(ChatApiException("한도", code = 429)))
         assertEquals(InterpretError.NETWORK, translateFailure(ChatApiException("연결", cause = IOException())))
         assertEquals(InterpretError.FAILED, translateFailure(ChatApiException("서버", code = 500)))

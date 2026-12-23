@@ -27,6 +27,13 @@ class RecognizerOrderTest {
         assertEquals(listOf(google, tts), recognizerOrder(listOf(google, tts), google, failed, now = 1_000 + RECOGNIZER_RETRY_MS))
     }
 
+    @Test fun failureInOneLanguageDoesNotDemoteAnother() {
+        val f = RecognizerFailures()
+        f.mark(google, "ja-JP", now = 1_000)
+        assertEquals(listOf(tts, google), recognizerOrder(listOf(google, tts), "", f.of("ja-JP"), now = 2_000))
+        assertEquals(listOf(google, tts), recognizerOrder(listOf(google, tts), "", f.of("ko-KR"), now = 2_000))
+    }
+
     @Test fun notUnderstandingIsNotARecognizerFault() {
         // 3=마이크 오류, 6=말 없음, 7=못 알아들음
         for (e in listOf(3, 6, 7)) assertFalse(isRecognizerFault(e), "$e")

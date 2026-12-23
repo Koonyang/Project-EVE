@@ -238,7 +238,7 @@ class Speaker(context: Context, private val settings: SecureSettings) : TextToSp
         val voice = bestVoice(lang)
         // 다른 언어를 한국어 음성으로 읽으면 못 알아듣는다. 그럴 바엔 읽지 않는다.
         if (voice == null && lang != InterpretLang.KO) return
-        if (voice != null && tts.voice != voice) tts.voice = voice
+        if (voice != null && tts.voice != voice && tts.setVoice(voice) != TextToSpeech.SUCCESS && lang != InterpretLang.KO) return
         suspendCancellableCoroutine { cont ->
             val id = "eve-${ids.incrementAndGet()}"
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -274,8 +274,13 @@ class Speaker(context: Context, private val settings: SecureSettings) : TextToSp
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
 
-    private companion object {
-        const val TAG = "EveSpeaker"
+    companion object {
+        private const val TAG = "EveSpeaker"
+
+        /** 읽는 중에 앱이 죽어 남은 음성 파일을 지운다. 앱을 켤 때 부른다. */
+        fun clearLeftovers(context: Context) {
+            context.cacheDir.listFiles { f -> f.name.startsWith("tts-") && f.name.endsWith(".mp3") }?.forEach { it.delete() }
+        }
     }
 }
 

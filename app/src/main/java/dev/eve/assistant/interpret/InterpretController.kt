@@ -64,6 +64,7 @@ class InterpretController(context: Context, private val settings: SecureSettings
 
     fun close() {
         pause()
+        input.stop()
         scope.cancel()
         speaker.shutdown()
     }
@@ -92,7 +93,7 @@ class InterpretController(context: Context, private val settings: SecureSettings
                 onFail = {},
                 onReady = { _state.value = _state.value.ready(s.job) },
                 language = s.from.tag,
-                onError = { e -> _state.value = _state.value.fail(s.job, recognizerFailure(e)) },
+                onError = { e -> _state.value = _state.value.misheard(s.job, recognizerFailure(e)) },
             )
         }
     }

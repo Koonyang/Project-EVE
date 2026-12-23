@@ -25,3 +25,10 @@ fun recognizerOrder(installed: List<String>, chosen: String, failedAt: Map<Strin
 
 /** 말을 못 알아들은 게 아니라 인식기 자체가 안 되는 오류인지(SpeechRecognizer.ERROR_* 값). 마이크 오류(3)는 바꿔도 같다. */
 fun isRecognizerFault(error: Int): Boolean = error !in setOf(3, 6, 7)
+
+/** 인식기별 마지막 오류 시각. 언어마다 따로 적는다(일본어를 못 듣는 인식기가 한국어에서까지 밀리지 않게). */
+class RecognizerFailures {
+    private val at = mutableMapOf<String, MutableMap<String, Long>>()
+    fun mark(pkg: String, language: String, now: Long) { at.getOrPut(language) { mutableMapOf() }[pkg] = now }
+    fun of(language: String): Map<String, Long> = at[language].orEmpty()
+}

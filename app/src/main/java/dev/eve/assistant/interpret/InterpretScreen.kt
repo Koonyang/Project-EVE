@@ -153,15 +153,16 @@ private fun Half(state: InterpretState, side: Side, onTap: (Side) -> Unit, onEdi
 private fun MicButton(state: InterpretState, side: Side, ui: InterpretUi, onClick: () -> Unit) {
     val active = state.side == side
     val listening = active && state.phase == Phase.LISTENING
+    // 누가 말하든 진행 중이면 어느 쪽을 눌러도 멈춘다.
+    val stops = state.phase != Phase.IDLE
     val label = when {
-        !active -> ui.tapToSpeak
+        !stops -> ui.tapToSpeak
+        !active -> ui.stop
         state.phase == Phase.PREPARING -> ui.preparing
         listening -> ui.listening
         state.phase == Phase.TRANSLATING -> ui.translating
-        else -> ui.tapToSpeak
+        else -> ui.stop
     }
-    // 하는 중이거나 읽는 중이면 누르는 게 '멈춤'이다.
-    val stops = state.phase == Phase.SPEAKING || (active && state.phase != Phase.IDLE)
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(28.dp),
@@ -173,7 +174,7 @@ private fun MicButton(state: InterpretState, side: Side, ui: InterpretUi, onClic
             Modifier.heightIn(min = 56.dp).padding(horizontal = 24.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
-            Icon(if (stops) EveIcons.Stop else EveIcons.Mic, null, Modifier.size(22.dp))
+            Icon(if (stops) EveIcons.Stop else EveIcons.Mic, if (stops) ui.stop else null, Modifier.size(22.dp))
             Spacer(Modifier.width(10.dp))
             Text(label, style = MaterialTheme.typography.titleMedium)
         }
@@ -182,6 +183,7 @@ private fun MicButton(state: InterpretState, side: Side, ui: InterpretUi, onClic
 
 private fun errorText(e: InterpretError, ui: InterpretUi) = when (e) {
     InterpretError.NOT_HEARD -> ui.notHeard
+    InterpretError.CANNOT_LISTEN -> ui.cannotListen
     InterpretError.NETWORK -> ui.network
     InterpretError.QUOTA -> ui.quota
     InterpretError.FAILED -> ui.failed

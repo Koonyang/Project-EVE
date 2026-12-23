@@ -17,7 +17,7 @@ class InterpretLangTest {
     @Test fun everyLanguageHasCopy() {
         for (l in InterpretLang.entries) {
             val u = l.ui
-            for (s in listOf(u.tapToSpeak, u.preparing, u.listening, u.translating, u.notHeard, u.network, u.quota, u.failed)) {
+            for (s in listOf(u.tapToSpeak, u.preparing, u.listening, u.translating, u.notHeard, u.network, u.quota, u.failed, u.stop, u.cannotListen)) {
                 assertTrue(s.isNotBlank(), "$l")
             }
             for (v in listOf(l.femaleVoice, l.maleVoice)) {
