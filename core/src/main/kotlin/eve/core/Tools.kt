@@ -44,7 +44,7 @@ sealed interface Action {
     /** arriveBy: YYYY-MM-DDTHH:mm */
     data class TravelTime(val to: String, val arriveBy: String?) : Action
     data class DepartureAlert(val to: String, val arriveBy: String) : Action
-    data class DepartureCancel(val to: String) : Action
+    data class DepartureCancel(val to: String, val arriveBy: String? = null) : Action
 }
 
 object ToolCatalog {
@@ -157,12 +157,13 @@ object ToolCatalog {
             "to" to ("string" to PLACE_DESC),
             "arrive_by" to ("string" to "도착해야 하는 시각 YYYY-MM-DDTHH:mm(선택)"),
         )),
-        tool("departure_alert", "도착 시각에 맞춰 나갈 때가 되면 알려 주도록 예약한다. 캘린더에 장소가 있는 일정은 자동으로 알리니 따로 예약하지 않는다", listOf("to", "arrive_by"), mapOf(
+        tool("departure_alert", "도착 시각에 맞춰 나갈 때가 되면 알려 주도록 예약한다. 캘린더에 장소가 있는 일정은 자동으로 알리니 따로 예약하지 않는다. 시각을 바꿀 때는 옛 예약을 departure_cancel로 끄고 새로 예약한다", listOf("to", "arrive_by"), mapOf(
             "to" to ("string" to PLACE_DESC),
             "arrive_by" to ("string" to "도착해야 하는 시각 YYYY-MM-DDTHH:mm"),
         )),
         tool("departure_cancel", "출발 알림을 끈다", listOf("to"), mapOf(
             "to" to ("string" to "끌 출발 알림의 장소나 일정 제목"),
+            "arrive_by" to ("string" to "같은 장소가 여럿일 때 도착 시각 YYYY-MM-DDTHH:mm(선택)"),
         )),
         tool("run_routine", "등록된 루틴을 실행한다. 시스템 프롬프트의 루틴 목록에 있는 이름만", listOf("name"), mapOf(
             "name" to ("string" to "루틴 이름"),
@@ -231,7 +232,7 @@ object ToolParser {
             "calendar_delete" -> Action.CalendarDelete(o.ref(), o.scope())
             "travel_time" -> Action.TravelTime(o.str("to"), o.clock("arrive_by", optional = true))
             "departure_alert" -> Action.DepartureAlert(o.str("to"), o.clock("arrive_by")!!)
-            "departure_cancel" -> Action.DepartureCancel(o.str("to"))
+            "departure_cancel" -> Action.DepartureCancel(o.str("to"), o.clock("arrive_by", optional = true))
             "read_page" -> Action.ReadPage(o.str("url").also {
                 require(Regex("^https?://\\S+$", RegexOption.IGNORE_CASE).matches(it)) { "url 형식 오류(http/https)" }
             })

@@ -87,6 +87,8 @@ class ToolsTest {
             ToolParser.parse("travel_time", """{"to":"강남역","arrive_by":"2026-12-23T15:00"}""").getOrThrow())
         assertEquals(Action.DepartureAlert("강남역", "2026-12-23T15:00"),
             ToolParser.parse("departure_alert", """{"to":"강남역","arrive_by":"2026-12-23T15:00"}""").getOrThrow())
+        assertEquals(Action.DepartureCancel("강남역", "2026-12-23T15:00"),
+            ToolParser.parse("departure_cancel", """{"to":"강남역","arrive_by":"2026-12-23T15:00"}""").getOrThrow())
         assertEquals(Action.DepartureCancel("강남역"), ToolParser.parse("departure_cancel", """{"to":"강남역"}""").getOrThrow())
     }
 

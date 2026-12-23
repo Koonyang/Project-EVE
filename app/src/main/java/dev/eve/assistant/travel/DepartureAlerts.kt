@@ -63,18 +63,19 @@ class DepartureAlerts(private val app: EveApp, private val settings: SecureSetti
         override fun load(): DepartureBook = store.load()
         override fun save(b: DepartureBook) = store.save(b)
         override fun notify(n: DepartureNotice) { if (settings.departureEnabled) DepartureNotices.show(app, n) }
+        override fun dismiss(key: String) = DepartureNotices.cancel(app, key)
     }
     private val engine = DepartureEngine(ports)
 
     /** 말로 시킨 일. */
     suspend fun run(a: Action): String = withContext(Dispatchers.IO) {
-        if (a is Action.DepartureCancel) return@withContext engine.cancel(a.to).also { wake() }
+        fun ms(s: String) = parseWhen(s, ports.zone)?.first
+        if (a is Action.DepartureCancel) return@withContext engine.cancel(a.to, a.arriveBy?.let(::ms)).also { wake() }
         when {
             !settings.naverConfigured -> return@withContext "설정 > 웹 검색에서 네이버 키를 넣어 줘"
             settings.tmapKey.isBlank() -> return@withContext "설정 > 출발 알림에서 TMAP 키를 넣어 줘"
             !hasLocation(app) -> return@withContext "설정 > 출발 알림에서 위치 권한을 허용해 줘"
         }
-        fun ms(s: String) = parseWhen(s, ports.zone)?.first
         when (a) {
             is Action.TravelTime -> engine.travelTime(a.to, a.arriveBy?.let(::ms))
             is Action.DepartureAlert ->

@@ -29,6 +29,9 @@ interface DeparturePorts {
     fun load(): DepartureBook
     fun save(b: DepartureBook)
     fun notify(n: DepartureNotice)
+
+    /** 이미 띄운 알림을 치운다(없으면 아무 일도 없다). */
+    fun dismiss(key: String)
 }
 
 /** 언제 계산하고 언제 알릴지 정한다. 깨울 때마다 tick을 부르고, 돌려준 시각에 다시 깨우면 된다. */
@@ -44,7 +47,10 @@ class DepartureEngine(private val ports: DeparturePorts, private val now: () -> 
 
     suspend fun tick(): Long? = withBook {
         val events = ports.events(now(), now() + HORIZON_MS)
-        update(if (events != null) book.mergeCalendar(events, now()) else book.prune(now()))
+        val before = book.prune(now())
+        update(if (events != null) before.mergeCalendar(events, now()) else before)
+        // 옮기거나 지운 일정의 옛 알림이 남아 있으면 헷갈린다.
+        before.trips.filter { old -> book.trips.none { it.key == old.key && it.placeText == old.placeText } }.forEach { ports.dismiss(it.key) }
         val here = Here()
         for (key in book.trips.map { it.key }) {
             while (true) {
@@ -70,7 +76,11 @@ class DepartureEngine(private val ports: DeparturePorts, private val now: () -> 
     /** 시각이 된 이동을 한 단계 나아가게 한다. 단계가 바뀌거나 다음 시각이 미래가 되므로 반복이 끝난다. */
     private suspend fun step(t: Trip, here: Here) {
         when (t.stage) {
-            TripStage.PLANNED -> if (t.to == null) findPlace(t, here) else firstRoute(t, t.to, here)
+            TripStage.PLANNED -> when {
+                t.to == null -> findPlace(t, here)
+                !t.leadKnown && now() < t.arriveAt - t.leadMs -> setLead(t, t.to, here)
+                else -> firstRoute(t, t.to, here)
+            }
             TripStage.FIRST_DONE -> secondRoute(t, here)
             TripStage.FINAL, TripStage.WARNED -> tell(t, here)
             TripStage.DONE -> Unit
@@ -86,9 +96,23 @@ class DepartureEngine(private val ports: DeparturePorts, private val now: () -> 
             else retryOrFail(t, placeReason(e.error))
             return
         }
-        if (pick !is PlacePick.Found) return finish(t, unknownPlaceNotice(t))
-        val lead = here.get()?.let { leadFor(distanceMeters(it, pick.place.point)) } ?: t.leadMs
-        update(book.put(t.copy(placeName = pick.place.name, to = pick.place.point, leadMs = lead, retryAt = null)))
+        if (pick !is PlacePick.Found) {
+            if (t.placeText in book.asked) return update(book.put(t.copy(stage = TripStage.DONE)))
+            update(book.markAsked(t.placeText))
+            return finish(t, unknownPlaceNotice(t))
+        }
+        setLead(t.copy(placeName = pick.place.name, retryAt = null), pick.place.point, here)
+    }
+
+    /** 먼 곳이면 일찍 계산하도록 정한다. 위치를 모르면 조금 뒤 다시 본다. */
+    private suspend fun setLead(t: Trip, to: GeoPoint, here: Here) {
+        val from = here.get()
+        val due = t.arriveAt - t.leadMs
+        update(book.put(when {
+            from != null -> t.copy(to = to, leadMs = leadFor(distanceMeters(from, to)), leadKnown = true, retryAt = null)
+            now() < due -> t.copy(to = to, retryAt = minOf(now() + PLACE_RETRY_MS, due))
+            else -> t.copy(to = to)
+        }))
     }
 
     private suspend fun firstRoute(t: Trip, to: GeoPoint, here: Here) {
@@ -178,9 +202,10 @@ class DepartureEngine(private val ports: DeparturePorts, private val now: () -> 
     suspend fun reserve(to: String, arriveBy: Long): String = withBook {
         if (arriveBy <= now()) return@withBook "이미 지난 시각이야"
         resolveFor(to) { place ->
-            val lead = ports.location()?.let { leadFor(distanceMeters(it, place.point)) } ?: DEFAULT_LEAD_MS
+            val lead = ports.location()?.let { leadFor(distanceMeters(it, place.point)) }
             update(book.put(Trip("voice:$arriveBy:${place.name}", null, to, arriveBy, voice = true,
-                placeName = place.name, to = place.point, leadMs = lead)))
+                placeName = place.name, to = place.point, leadMs = lead ?: DEFAULT_LEAD_MS, leadKnown = lead != null,
+                retryAt = if (lead == null && now() < arriveBy - DEFAULT_LEAD_MS) now() else null)))
             "${dayHm(arriveBy, now(), ports.zone)}까지 ${place.name}, 나갈 때 알려줄게"
         }
     }
@@ -199,15 +224,15 @@ class DepartureEngine(private val ports: DeparturePorts, private val now: () -> 
         }
     }
 
-    suspend fun cancel(to: String): String = withBook {
+    suspend fun cancel(to: String, arriveBy: Long? = null): String = withBook {
         val word = to.filterNot { it.isWhitespace() }.lowercase()
         val hits = book.trips.filter { t ->
-            t.stage != TripStage.DONE && listOfNotNull(t.placeName, t.placeText, t.title)
+            t.stage != TripStage.DONE && (arriveBy == null || t.arriveAt == arriveBy) && listOfNotNull(t.placeName, t.placeText, t.title)
                 .any { word in it.filterNot { c -> c.isWhitespace() }.lowercase() }
         }.sortedBy { it.arriveAt }
         when (hits.size) {
             0 -> "그런 출발 알림이 없어"
-            1 -> hits.single().let { update(book.mute(it.key)); "${it.placeName ?: it.placeText} 출발 알림을 껐어" }
+            1 -> hits.single().let { update(book.mute(it.key)); ports.dismiss(it.key); "${it.placeName ?: it.placeText} 출발 알림을 껐어" }
             else -> "여러 개야. 어느 것인지 물어볼 것: " + hits.joinToString(" / ") { t ->
                 "${dayHm(t.arriveAt, now(), ports.zone)} ${t.placeName ?: t.placeText}" + t.title?.let { "($it)" }.orEmpty()
             }

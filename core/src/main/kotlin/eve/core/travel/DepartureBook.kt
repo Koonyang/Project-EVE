@@ -26,6 +26,8 @@ data class Trip(
     val placeName: String? = null,
     val to: GeoPoint? = null,
     val leadMs: Long = DEFAULT_LEAD_MS,
+    /** 위치를 알아서 거리에 맞게 leadMs를 정했는지. */
+    val leadKnown: Boolean = false,
     val route: TransitRoute? = null,
     val stale: Boolean = false,
     val stage: TripStage = TripStage.PLANNED,
@@ -33,7 +35,17 @@ data class Trip(
 )
 
 @Serializable
-data class DepartureBook(val trips: List<Trip> = emptyList(), val quotaDay: String = "", val quotaUsed: Int = 0)
+data class DepartureBook(
+    val trips: List<Trip> = emptyList(),
+    val quotaDay: String = "",
+    val quotaUsed: Int = 0,
+    /** 어딘지 모르겠다고 이미 물어본 장소. 매주 반복되는 일정마다 다시 묻지 않는다. */
+    val asked: List<String> = emptyList(),
+)
+
+private const val MAX_ASKED = 50
+
+fun DepartureBook.markAsked(place: String): DepartureBook = copy(asked = (asked - place + place).takeLast(MAX_ASKED))
 
 fun DepartureBook.used(day: String): Int = if (quotaDay == day) quotaUsed else 0
 

@@ -62,10 +62,33 @@ private val ONLINE_WHOLE = setOf("줌", "meet", "구글미트", "웨비나")
 
 fun isOnlinePlace(text: String): Boolean = ONLINE_PART.containsMatchIn(text) || norm(text) in ONLINE_WHOLE
 
-suspend fun PlaceFinder.resolve(text: String): PlacePick {
-    for (q in placeQueries(text)) {
-        val found = find(q)
-        if (found.isNotEmpty()) return pickPlace(q, found)
+private val METRO = setOf("서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종")
+private val CITY = Regex("([가-힣]+?)(특별자치시|특별시|광역시|시)")
+private val DISTRICT = Regex("[가-힣]+[구군]")
+private val NOT_DISTRICT = listOf("입구", "출구", "비상구")
+
+/** "이름, 주소"의 주소에서 시·구·군만. 다른 도시의 같은 이름을 고르지 않게 맞춰 본다. */
+private fun regions(text: String): List<String> =
+    text.substringAfter(',', "").split(' ', ',').mapNotNull { w ->
+        when {
+            w in METRO -> w
+            CITY.matches(w) -> CITY.matchEntire(w)!!.groupValues[1]
+            DISTRICT.matches(w) && NOT_DISTRICT.none { w.endsWith(it) } -> w
+            else -> null
+        }
     }
-    return PlacePick.None
+
+suspend fun PlaceFinder.resolve(text: String): PlacePick {
+    val queries = placeQueries(text)
+    val name = queries.lastOrNull() ?: return PlacePick.None
+    val regions = regions(text)
+    var unsure: PlacePick = PlacePick.None
+    for (q in queries) {
+        val found = find(q)
+        if (found.isEmpty()) continue
+        val pick = pickPlace(name, found.filter { p -> regions.all { it in p.address } })
+        if (pick is PlacePick.Found) return pick
+        if (unsure is PlacePick.None) unsure = if (pick is PlacePick.Ambiguous) pick else PlacePick.Ambiguous(found)
+    }
+    return unsure
 }

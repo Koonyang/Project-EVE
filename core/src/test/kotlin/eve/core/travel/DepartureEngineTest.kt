@@ -221,4 +221,41 @@ class DepartureEngineTest {
         assertEquals(at(15), p.tickAt(at(12)))
         assertFalse(p.departs.any())
     }
+
+    @Test fun farPlaceIsCalculatedEarlyEvenIfLocationWasMissingAtFirst() = runTest {
+        p.here = null
+        assertEquals(at(1, 30), p.tickAt(at(1)))
+        p.here = GeoPoint(35.115, 129.041)
+        assertTrue(p.tickAt(at(1, 30))!! < at(7))
+        assertEquals(emptyList(), p.departs)
+    }
+
+    @Test fun repeatingUnknownPlaceIsAskedOnlyOnce() = runTest {
+        p.found = { emptyList() }
+        p.events = listOf(event(place = "3층 회의실"), event(place = "3층 회의실", begin = at(17)))
+        p.tickAt(at(9))
+        p.events = listOf(event(place = "3층 회의실", begin = at(15, day = 24)))
+        p.tickAt(at(16))
+        assertEquals(1, p.notices.size)
+    }
+
+    @Test fun outdatedNoticeIsDismissed() = runTest {
+        p.tickAt(at(12)); p.tickAt(at(13, 48)); p.tickAt(at(13, 58))
+        assertEquals(emptyList(), p.dismissed)
+        p.events = listOf(event(begin = at(17)))
+        p.tickAt(at(14))
+        assertEquals(listOf(event().ref), p.dismissed)
+        p.events = listOf(event(begin = at(17), place = "서울숲"))
+        p.tickAt(at(14, 1))
+        assertEquals(event(begin = at(17)).ref, p.dismissed.last())
+        p.engine.cancel("서울숲")
+        assertEquals(3, p.dismissed.size)
+    }
+
+    @Test fun cancelByTime() = runTest {
+        p.events = emptyList(); p.clock = at(9)
+        p.engine.reserve("강남역", at(15)); p.engine.reserve("강남역", at(16))
+        assertEquals("강남역 출발 알림을 껐어", p.engine.cancel("강남역", at(15)))
+        assertEquals(at(13), p.tickAt(at(12)))
+    }
 }

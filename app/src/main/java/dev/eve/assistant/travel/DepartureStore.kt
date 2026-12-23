@@ -21,7 +21,7 @@ class DepartureStore(context: Context, private val settings: SecureSettings) {
 
     /** 기능이 꺼져 있으면 예약은 버리고 조회 횟수만 남긴다. */
     @Synchronized fun save(b: DepartureBook) {
-        val next = if (settings.departureEnabled) b else b.copy(trips = emptyList())
+        val next = if (settings.departureEnabled) b else b.copy(trips = emptyList(), asked = emptyList())
         cached = next
         runCatching {
             val tmp = File(file.parentFile, file.name + ".tmp")

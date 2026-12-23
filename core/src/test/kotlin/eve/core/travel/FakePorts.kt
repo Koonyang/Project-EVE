@@ -39,6 +39,9 @@ class FakePorts(var clock: Long = at(9)) : DeparturePorts {
     override fun save(b: DepartureBook) { book = b }
     override fun notify(n: DepartureNotice) { notices += n }
 
+    override fun dismiss(key: String) { dismissed += key }
+    val dismissed = mutableListOf<String>()
+
     val engine = DepartureEngine(this) { clock }
     suspend fun tickAt(t: Long): Long? { clock = t; return engine.tick() }
     val kinds get() = notices.map { it.kind }
