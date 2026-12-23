@@ -9,6 +9,7 @@ import android.os.Build
 import android.media.AudioFormat
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognitionService
 import android.speech.RecognitionSupport
@@ -17,6 +18,11 @@ import android.speech.RecognizerIntent
 import android.util.Log
 import androidx.annotation.RequiresApi
 import android.speech.SpeechRecognizer
+import dev.eve.assistant.EveApp
+import eve.core.voice.Heard
+import eve.core.voice.heardFrom
+import eve.core.voice.isRecognizerFault
+import eve.core.voice.recognizerOrder
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.concurrent.thread
@@ -32,18 +38,34 @@ class SpeechInput(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
     private var source: ParcelFileDescriptor? = null
 
-    fun listen(onText: (String) -> Unit, onFail: (String) -> Unit, onReady: (() -> Unit)? = null) {
+    /** 한 마디 듣는다. 인식기가 듣기 시작하기 전에 오류가 나면 다음 인식기로 바로 넘어간다. */
+    fun listen(onHeard: (Heard) -> Unit, onFail: (String) -> Unit, onReady: (() -> Unit)? = null) {
         stop()
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             onFail("마이크 권한이 없어요. EVE 앱의 '시작하기'에서 허용해 주세요.")
             return
         }
-        val r = create() ?: run {
+        listenWith(orderedRecognizers(), onHeard, onFail, onReady)
+    }
+
+    private fun listenWith(queue: List<ComponentName>, onHeard: (Heard) -> Unit, onFail: (String) -> Unit, onReady: (() -> Unit)?) {
+        val target = queue.firstOrNull()
+        val r = (if (target != null) SpeechRecognizer.createSpeechRecognizer(context, target) else createOnDevice()) ?: run {
             onFail("이 폰에서 쓸 수 있는 음성 인식기가 없어요.")
             return
         }
+        Log.i("SpeechInput", "listening with ${target?.packageName ?: "on-device"}")
         recognizer = r
-        r.setRecognitionListener(listener(onText, onFail, onReady))
+        var ready = false
+        r.setRecognitionListener(listener(onHeard, { error ->
+            if (target != null && isRecognizerFault(error)) failedAt[target.packageName] = SystemClock.elapsedRealtime()
+            if (!ready && isRecognizerFault(error) && queue.size > 1) {
+                stop()
+                listenWith(queue.drop(1), onHeard, onFail, onReady)
+            } else {
+                onFail(message(error))
+            }
+        }, { ready = true; onReady?.invoke() }))
         r.startListening(baseIntent())
     }
 
@@ -53,7 +75,7 @@ class SpeechInput(private val context: Context) {
      */
     suspend fun listenOnce(onReady: (() -> Unit)? = null): String? = suspendCancellableCoroutine { cont ->
         cont.invokeOnCancellation { stop() }
-        listen({ if (cont.isActive) cont.resume(it) }, { if (cont.isActive) cont.resume(null) }, onReady)
+        listen({ if (cont.isActive) cont.resume(it.text) }, { if (cont.isActive) cont.resume(null) }, onReady)
     }
 
     /**
@@ -123,7 +145,7 @@ class SpeechInput(private val context: Context) {
         val r = (if (onDevice) runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }.getOrNull() else null)
             ?: create() ?: run { done(null); return@suspendCancellableCoroutine }
         recognizer = r
-        r.setRecognitionListener(listener({ done(it) }, { done(null) }))
+        r.setRecognitionListener(listener({ done(it.text) }, { done(null) }))
         val (read, write) = ParcelFileDescriptor.createPipe()
         source = read
         thread(isDaemon = true, name = "eve-pcm-pipe") {
@@ -149,16 +171,17 @@ class SpeechInput(private val context: Context) {
     private fun baseIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
+        .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
 
-    private fun listener(onText: (String) -> Unit, onFail: (String) -> Unit, onReady: (() -> Unit)? = null) = object : RecognitionListener {
+    private fun listener(onHeard: (Heard) -> Unit, onError: (Int) -> Unit, onReady: (() -> Unit)? = null) = object : RecognitionListener {
             override fun onResults(results: Bundle?) {
-                val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                if (text.isNullOrBlank()) onFail("잘 못 알아들었어요.") else onText(text)
+                val heard = heardFrom(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION))
+                if (heard == null) onError(SpeechRecognizer.ERROR_NO_MATCH) else onHeard(heard)
             }
 
             override fun onError(error: Int) {
                 Log.w("SpeechInput", "recognizer error $error")
-                onFail(message(error))
+                onError(error)
             }
             override fun onReadyForSpeech(params: Bundle?) { onReady?.invoke() }
             override fun onBeginningOfSpeech() {}
@@ -177,20 +200,22 @@ class SpeechInput(private val context: Context) {
     }
 
     private fun create(): SpeechRecognizer? {
-        findRecognizer()?.let { return SpeechRecognizer.createSpeechRecognizer(context, it) }
+        orderedRecognizers().firstOrNull()?.let { return SpeechRecognizer.createSpeechRecognizer(context, it) }
+        return createOnDevice()
+    }
+
+    private fun createOnDevice(): SpeechRecognizer? {
         if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
             return SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
         }
         return null
     }
 
-    private fun findRecognizer(): ComponentName? {
-        val services = context.packageManager
-            .queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
-            .map { ComponentName(it.serviceInfo.packageName, it.serviceInfo.name) }
-            .filter { it.packageName != context.packageName }
-        return PREFERRED.firstNotNullOfOrNull { pkg -> services.firstOrNull { it.packageName == pkg } }
-            ?: services.firstOrNull()
+    private fun orderedRecognizers(): List<ComponentName> {
+        val services = installedRecognizers(context)
+        val chosen = (context.applicationContext as EveApp).settings.recognizerPackage
+        return recognizerOrder(services.map { it.packageName }, chosen, failedAt, SystemClock.elapsedRealtime())
+            .map { pkg -> services.first { it.packageName == pkg } }
     }
 
     private fun message(error: Int) = when (error) {
@@ -200,17 +225,19 @@ class SpeechInput(private val context: Context) {
         else -> "음성 인식 오류가 났어요. ($error)"
     }
 
-    private companion object {
+    companion object {
+        /** 폰에 있는 다른 앱의 음성 인식 서비스. 우리 앱의 빈 스텁은 뺀다. */
+        fun installedRecognizers(context: Context): List<ComponentName> = context.packageManager
+            .queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
+            .map { ComponentName(it.serviceInfo.packageName, it.serviceInfo.name) }
+            .filter { it.packageName != context.packageName }
+
+        /** 인식기별 마지막 오류 시각(메인 스레드에서만 쓴다). */
+        private val failedAt = mutableMapOf<String, Long>()
         /** 기기 내 한국어 인식 가능 여부(확인되면 프로세스 동안 기억). */
-        @Volatile var onDeviceKo: Boolean? = null
+        @Volatile private var onDeviceKo: Boolean? = null
         /** 기기 내 인식기에 넘긴 녹음을 연달아 못 알아들은 횟수. */
-        @Volatile var sourceFailures = 0
-        const val MAX_SOURCE_FAILURES = 2
-        val PREFERRED = listOf(
-            "com.google.android.googlequicksearchbox",
-            "com.google.android.as",
-            "com.google.android.tts",
-            "com.samsung.android.bixby.agent",
-        )
+        @Volatile private var sourceFailures = 0
+        private const val MAX_SOURCE_FAILURES = 2
     }
 }

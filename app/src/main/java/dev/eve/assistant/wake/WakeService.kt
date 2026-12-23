@@ -78,6 +78,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * 이름 호출 대기 서비스. 사용자가 고른 상황(집 밖, 기상 직후, 오래 사용, 낙하, 충전, 이어폰) 중
@@ -167,6 +169,7 @@ class WakeService : Service() {
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
         })
+        scope.launch { sheetOpen.collect { reevaluate() } }
         getSystemService(AudioManager::class.java).registerAudioDeviceCallback(audioCallback, null)
         refreshHeadset(evaluate = false)
         getSystemService(ConnectivityManager::class.java).registerNetworkCallback(
@@ -214,13 +217,14 @@ class WakeService : Service() {
         val reasons: Set<ListenReason> = if (s.wakeEnabled) listenReasons(rules, home, state, timeline) else emptySet()
         val ready = Enrollment.isComplete(this) &&
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        // 앱 화면을 보고 있을 땐 채팅 음성입력과 마이크가 겹치지 않게 쉰다.
-        val listen = ready && !paused && !appInFront && session == null && reasons.isNotEmpty()
+        // 앱 화면이나 어시스턴트 창을 보고 있을 땐 음성입력과 마이크가 겹치지 않게 쉰다.
+        val inFront = appInFront || sheetOpen.value
+        val listen = ready && !paused && !inFront && session == null && reasons.isNotEmpty()
         if (listen && listenJob == null) startListening()
         if (!listen) stopListening()
         val text = wakeStatusText(
             WakeStatusInput(
-                ready = ready, paused = paused, micError = micError, listening = listen, appInFront = appInFront,
+                ready = ready, paused = paused, micError = micError, listening = listen, appInFront = inFront,
                 assistantName = s.assistantName, reasons = reasons, awayRule = rules.away, homeSsid = home,
                 ssid = ssid, wifiConnected = wifiConnected(), screenOn = screenOn,
             )
@@ -321,6 +325,7 @@ class WakeService : Service() {
         val aec = attachEchoCanceler(rec)
         val gate = VoiceGate()
         var keep = false
+        micBusy.value = true
         try {
             WakeEngine(this, WakeMatcher(templates, threshold)).use { engine ->
                 rec.startRecording()
@@ -353,6 +358,7 @@ class WakeService : Service() {
                 runCatching { rec.stop() }
                 rec.release()
             }
+            micBusy.value = false
         }
         return null
     }
@@ -616,6 +622,16 @@ class WakeService : Service() {
         private const val ACTION_TICK = "dev.eve.assistant.WAKE_TICK"
 
         @Volatile private var appInFront = false
+
+        /** 버튼을 길게 눌러 뜨는 어시스턴트 창이 떠 있는지. */
+        private val sheetOpen = MutableStateFlow(false)
+        /** 이름 호출 대기가 마이크를 열고 있는지. */
+        private val micBusy = MutableStateFlow(false)
+
+        fun setSheetOpen(open: Boolean) { sheetOpen.value = open }
+
+        /** 이름 호출 대기가 마이크를 놓을 때까지 기다린다(보통 0.3초 안, 길어도 1초). */
+        suspend fun awaitMicFree() { withTimeoutOrNull(1_000) { micBusy.first { !it } } }
 
         /** 앱 메인 화면이 보이는지 알려 준다. 서비스가 떠 있으면 바로 다시 판단. */
         fun setAppInFront(context: Context, visible: Boolean) {

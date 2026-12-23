@@ -32,6 +32,8 @@ class Agent(
     private val screenAware: Boolean = false,
     /** 이번 요청에 고른 기억 블록(selectMemories(...).toPrompt()). 시스템 프롬프트 끝에 넣는다. */
     private val memoryBlock: String = "",
+    /** 이번 말이 음성 인식 결과일 때의 안내([eve.core.voice.Heard.note]). 타자로 친 말이면 빈 문자열. */
+    private val heardNote: String = "",
     /** 보낼 대화 기록 최대 길이(system 제외). */
     private val maxHistory: Int = 40,
 ) {
@@ -61,7 +63,8 @@ class Agent(
     private suspend fun runSteps(history: MutableList<ChatMessage>, userText: String): String {
         val fix = eve.core.memory.Corrections.noteFor(history, userText) != null
         val system = ChatMessage("system", systemPrompt(clock(), locale, name, routines, screenAgent, memoryBlock) +
-            (if (fix) "\n\n$CORRECTION_HINT" else ""))
+            (if (fix) "\n\n$CORRECTION_HINT" else "") +
+            (if (heardNote.isNotEmpty()) "\n\n$heardNote" else ""))
         if (history.firstOrNull()?.role == "system") history[0] = system else history.add(0, system)
         history += ChatMessage("user", userText)
         trimHistory(history, maxHistory)

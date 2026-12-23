@@ -39,6 +39,11 @@ class SecureSettings(context: Context) {
         get() = prefs.getBoolean("voice_male", false)
         set(v) = prefs.edit().putBoolean("voice_male", v).apply()
 
+    /** 말로 지시할 때 쓸 음성 인식기의 패키지 이름. 빈 문자열이면 자동. */
+    var recognizerPackage: String
+        get() = prefs.getString("recognizer_package", "") ?: ""
+        set(v) = prefs.edit().putString("recognizer_package", v).apply()
+
     var apiKey: String
         get() = prefs.getString("api_key", null)?.let { decrypt(it) }.orEmpty()
         set(v) = prefs.edit().putString("api_key", encrypt(v.trim())).apply()

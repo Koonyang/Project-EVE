@@ -2,9 +2,18 @@ package dev.eve.assistant.voice
 
 import android.content.Context
 import dev.eve.assistant.ui.ChatController
+import dev.eve.assistant.wake.WakeService
+import eve.core.voice.Heard
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/** 마이크 상태. PREPARING 동안 한 말은 인식기가 못 듣는다. */
+enum class MicState { OFF, PREPARING, LISTENING }
 
 /**
  * 화면(앱/어시스턴트 세션/핸즈프리)별 음성 입력·출력 묶음.
@@ -13,8 +22,10 @@ import kotlinx.coroutines.flow.asStateFlow
 class VoiceHelper(context: Context, private val controller: ChatController, private val handsFree: Boolean = false) {
     private val input = SpeechInput(context)
     private val speaker = Speaker(context, controller.settings)
-    private val _listening = MutableStateFlow(false)
-    val listening: StateFlow<Boolean> = _listening.asStateFlow()
+    private val scope = MainScope()
+    private var startJob: Job? = null
+    private val _mic = MutableStateFlow(MicState.OFF)
+    val mic: StateFlow<MicState> = _mic.asStateFlow()
 
     /** 핸즈프리에서 말을 못 알아들었거나 아무 말이 없을 때. */
     var onIdle: (() -> Unit)? = null
@@ -28,51 +39,52 @@ class VoiceHelper(context: Context, private val controller: ChatController, priv
     }
 
     fun detach() {
-        input.stop()
-        _listening.value = false
+        stopMic()
         speaker.stop()
         if (controller.onReply === replyHook) controller.onReply = null
     }
 
     fun toggleMic() {
-        if (_listening.value) {
-            input.stop()
-            _listening.value = false
-        } else {
-            startListening()
+        if (_mic.value != MicState.OFF) stopMic() else startListening()
+    }
+
+    private fun stopMic() {
+        startJob?.cancel()
+        input.stop()
+        _mic.value = MicState.OFF
+    }
+
+    /** 이름 호출 대기가 마이크를 놓은 뒤에 듣기 시작한다. */
+    private fun beginMic(onHeard: (Heard) -> Unit, onFail: (String) -> Unit) {
+        startJob?.cancel()
+        _mic.value = MicState.PREPARING
+        startJob = scope.launch {
+            WakeService.awaitMicFree()
+            input.listen(
+                onHeard = { _mic.value = MicState.OFF; onHeard(it) },
+                onFail = { _mic.value = MicState.OFF; onFail(it) },
+                onReady = { _mic.value = MicState.LISTENING },
+            )
         }
     }
 
     fun startListening() {
-        if (_listening.value || controller.busy.value) return
+        if (_mic.value != MicState.OFF || controller.busy.value) return
         speaker.stop()
-        _listening.value = true
-        input.listen(
-            onText = { _listening.value = false; controller.send(it) },
-            onFail = {
-                _listening.value = false
-                if (handsFree) onIdle?.invoke() else controller.notice(it)
-            },
-        )
+        beginMic(controller::send) { if (handsFree) onIdle?.invoke() else controller.notice(it) }
     }
 
     /** 질문을 읽고 대답 한 번을 듣는다. 못 들으면 null. */
     fun ask(question: String, onAnswer: (String?) -> Unit) {
-        input.stop()
-        _listening.value = false
-        speaker.speak(question, force = true) {
-            _listening.value = true
-            input.listen(
-                onText = { _listening.value = false; onAnswer(it) },
-                onFail = { _listening.value = false; onAnswer(null) },
-            )
-        }
+        stopMic()
+        speaker.speak(question, force = true) { beginMic({ onAnswer(it.text) }, { onAnswer(null) }) }
     }
 
     fun say(text: String, onDone: (() -> Unit)? = null) = speaker.speak(text, force = true, onDone = onDone)
 
     fun shutdown() {
         detach()
+        scope.cancel()
         speaker.shutdown()
     }
 }

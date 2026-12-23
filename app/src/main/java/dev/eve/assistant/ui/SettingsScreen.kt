@@ -55,6 +55,13 @@ fun BasicSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modif
     var offlineInstalled by remember { mutableStateOf(OfflineVoice.isInstalled(ctx)) }
     var offlineProgress by remember { mutableStateOf<Int?>(null) }
     var offlineMsg by remember { mutableStateOf<String?>(null) }
+    var recognizer by remember { mutableStateOf(settings.recognizerPackage) }
+    val recognizers = remember {
+        val pm = ctx.packageManager
+        dev.eve.assistant.voice.SpeechInput.installedRecognizers(ctx).map { it.packageName }.distinct().map { pkg ->
+            pkg to runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+        }
+    }
     var asrInstalled by remember { mutableStateOf(OfflineAsr.isInstalled(ctx)) }
     var asrProgress by remember { mutableStateOf<Int?>(null) }
     var asrMsg by remember { mutableStateOf<String?>(null) }
@@ -93,6 +100,20 @@ fun BasicSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modif
             }, modifier = Modifier.fillMaxWidth()) { Text("오프라인 음성 받기 (약 130MB, 와이파이 권장)") }
         }
         offlineMsg?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Text("음성 인식기")
+        Text(
+            "창을 띄우고 말할 때 쓰는 인식기예요. 자꾸 잘못 알아들으면 바꿔 보세요. 고르면 바로 적용돼요.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        (listOf("" to "자동") + recognizers).forEach { (pkg, label) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.RadioButton(
+                    selected = recognizer == pkg,
+                    onClick = { recognizer = pkg; settings.recognizerPackage = pkg },
+                )
+                Text(label)
+            }
+        }
         Text(
             "화면 없이 이름을 불러 말할 때, 받아 둔 기기 내 음성 인식으로 알아들어요. 없으면 구글 음성 인식을 써요.",
             style = MaterialTheme.typography.bodySmall,

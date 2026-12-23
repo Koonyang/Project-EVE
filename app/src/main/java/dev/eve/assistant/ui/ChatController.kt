@@ -115,7 +115,10 @@ class ChatController(
     private fun newChatClient() =
         eve.core.chatClientFor(settings.baseUrl, settings.apiKey, settings.model, settings.fallbackModel)
 
-    fun send(text: String) {
+    /** 음성으로 받은 말. 다른 후보까지 AI에 알려 잘못 들린 말을 바로잡게 한다. */
+    fun send(heard: eve.core.voice.Heard) = send(heard.text, heard.note())
+
+    fun send(text: String, heardNote: String = "") {
         val t = text.trim()
         if (t.isEmpty() || _busy.value) return
         _messages.update { it + UiMessage(true, t) }
@@ -152,7 +155,8 @@ class ChatController(
                     memoryBlock = if (canSeeMemories()) eve.core.memory.selectMemories(
                         memory.book.value, t,
                         history.takeLast(4).filter { it.role != "system" }.mapNotNull { it.content },
-                    ).toPrompt() else "")
+                    ).toPrompt() else "",
+                    heardNote = heardNote)
                 eve.core.ChatLog.sink("AI 호출 전 준비 ${System.currentTimeMillis() - sentAt}ms")
                 val out = agent.run(history, t).ifBlank { "완료했어요." }
                 eve.core.ChatLog.sink("답 완성 총 ${System.currentTimeMillis() - sentAt}ms")

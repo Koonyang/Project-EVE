@@ -1,5 +1,6 @@
 package dev.eve.assistant.ui
 
+import dev.eve.assistant.voice.MicState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -53,7 +54,7 @@ import androidx.compose.ui.unit.dp
 fun ChatScreen(
     controller: ChatController,
     modifier: Modifier = Modifier,
-    listening: Boolean = false,
+    mic: MicState = MicState.OFF,
     onMic: (() -> Unit)? = null,
     axiom: dev.eve.assistant.axiom.AxiomRepository? = null,
     onOpenRoutine: () -> Unit = {},
@@ -89,7 +90,7 @@ fun ChatScreen(
         Composer(
             input = input,
             onInput = { input = it },
-            listening = listening,
+            mic = mic,
             busy = busy,
             onMic = onMic,
             onSend = { controller.send(input); input = "" },
@@ -165,11 +166,14 @@ private fun Thinking() {
 private fun Composer(
     input: String,
     onInput: (String) -> Unit,
-    listening: Boolean,
+    mic: MicState,
     busy: Boolean,
     onMic: (() -> Unit)?,
     onSend: () -> Unit,
 ) {
+    // 인식기가 실제로 듣기 시작해야 색이 켜진다. 준비 중에 한 말은 잘리므로 구분해서 보여준다.
+    val listening = mic == MicState.LISTENING
+    val micOn = mic != MicState.OFF
     Surface(
         Modifier.fillMaxWidth().padding(top = 8.dp),
         shape = RoundedCornerShape(26.dp),
@@ -179,7 +183,11 @@ private fun Composer(
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)) {
             Box(Modifier.fillMaxWidth().heightIn(min = 24.dp)) {
                 if (input.isEmpty()) {
-                    Text(if (listening) "듣는 중…" else "빌레에게 말하기…", color = EveColors.SubText, style = MaterialTheme.typography.bodyLarge)
+                    Text(when (mic) {
+                        MicState.LISTENING -> "듣는 중… 말하세요"
+                        MicState.PREPARING -> "마이크 준비 중…"
+                        MicState.OFF -> "빌레에게 말하기…"
+                    }, color = EveColors.SubText, style = MaterialTheme.typography.bodyLarge)
                 }
                 BasicTextField(
                     value = input,
@@ -200,7 +208,7 @@ private fun Composer(
                             contentColor = if (listening) EveColors.Bg else EveColors.Text,
                             disabledContentColor = EveColors.SubText,
                         ),
-                    ) { Icon(if (listening) EveIcons.Stop else EveIcons.Mic, contentDescription = if (listening) "듣기 중지" else "말하기") }
+                    ) { Icon(if (micOn) EveIcons.Stop else EveIcons.Mic, contentDescription = if (micOn) "듣기 중지" else "말하기") }
                 }
                 val canSend = !busy && input.isNotBlank()
                 IconButton(
