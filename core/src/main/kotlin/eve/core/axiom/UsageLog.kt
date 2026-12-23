@@ -21,6 +21,7 @@ fun usageEventFor(action: Action, at: Long): UsageEvent? = when (action) {
     is Action.OperateScreen -> UsageEvent(at, "operate_screen", app = action.app)
     is Action.DeviceControl -> UsageEvent(at, "device_control")
     is Action.CalendarList, is Action.CalendarAdd, is Action.CalendarUpdate, is Action.CalendarDelete, is Action.WebSearch, is Action.ReadPage -> null
+    is Action.TravelTime, is Action.DepartureAlert, is Action.DepartureCancel -> null
     is Action.Remember, is Action.Forget, is Action.RecallMemory, is Action.Calculate, is Action.LookAtScreen -> null
 }
 

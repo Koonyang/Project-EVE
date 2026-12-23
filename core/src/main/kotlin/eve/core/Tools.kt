@@ -41,6 +41,10 @@ sealed interface Action {
     data class CalendarDelete(val ref: String, val scope: eve.core.calendar.CalScope?) : Action
     data class WebSearch(val query: String, val kind: eve.core.web.SearchKind) : Action
     data class ReadPage(val url: String) : Action
+    /** arriveBy: YYYY-MM-DDTHH:mm */
+    data class TravelTime(val to: String, val arriveBy: String?) : Action
+    data class DepartureAlert(val to: String, val arriveBy: String) : Action
+    data class DepartureCancel(val to: String) : Action
 }
 
 object ToolCatalog {
@@ -60,6 +64,7 @@ object ToolCatalog {
         }))
 
     private const val WHEN_DESC = "YYYY-MM-DD(종일) 또는 YYYY-MM-DDTHH:mm"
+    private const val PLACE_DESC = "장소 이름. 지점까지 구체적으로(예: 스타벅스 강남역점)"
     private const val TO_DESC = "전화번호. 이름만 알면 먼저 find_contact로 번호를 찾을 것"
 
     val specs: List<ToolSpec> = listOf(
@@ -148,6 +153,17 @@ object ToolCatalog {
         tool("read_page", "웹페이지 본문을 읽는다. web_search 결과 링크를 더 자세히 볼 때", listOf("url"), mapOf(
             "url" to ("string" to "http(s):// 주소"),
         )),
+        tool("travel_time", "현재 위치에서 대중교통으로 얼마나 걸리는지, 언제 나가야 하는지 알아본다", listOf("to"), mapOf(
+            "to" to ("string" to PLACE_DESC),
+            "arrive_by" to ("string" to "도착해야 하는 시각 YYYY-MM-DDTHH:mm(선택)"),
+        )),
+        tool("departure_alert", "도착 시각에 맞춰 나갈 때가 되면 알려 주도록 예약한다. 캘린더에 장소가 있는 일정은 자동으로 알리니 따로 예약하지 않는다", listOf("to", "arrive_by"), mapOf(
+            "to" to ("string" to PLACE_DESC),
+            "arrive_by" to ("string" to "도착해야 하는 시각 YYYY-MM-DDTHH:mm"),
+        )),
+        tool("departure_cancel", "출발 알림을 끈다", listOf("to"), mapOf(
+            "to" to ("string" to "끌 출발 알림의 장소나 일정 제목"),
+        )),
         tool("run_routine", "등록된 루틴을 실행한다. 시스템 프롬프트의 루틴 목록에 있는 이름만", listOf("name"), mapOf(
             "name" to ("string" to "루틴 이름"),
         )),
@@ -213,6 +229,9 @@ object ToolParser {
                 o.optStr("place"), o.scope(),
             )
             "calendar_delete" -> Action.CalendarDelete(o.ref(), o.scope())
+            "travel_time" -> Action.TravelTime(o.str("to"), o.clock("arrive_by", optional = true))
+            "departure_alert" -> Action.DepartureAlert(o.str("to"), o.clock("arrive_by")!!)
+            "departure_cancel" -> Action.DepartureCancel(o.str("to"))
             "read_page" -> Action.ReadPage(o.str("url").also {
                 require(Regex("^https?://\\S+$", RegexOption.IGNORE_CASE).matches(it)) { "url 형식 오류(http/https)" }
             })
@@ -233,6 +252,10 @@ object ToolParser {
         require(eve.core.calendar.parseWhen(v, UTC) != null) { "$k 형식 오류(YYYY-MM-DD 또는 YYYY-MM-DDTHH:mm)" }
         return v
     }
+
+    /** 날짜만 있는 값은 받지 않는다. */
+    private fun JsonObject.clock(k: String, optional: Boolean = false): String? =
+        whenStr(k, optional)?.also { require(it.length > 10) { "$k 형식 오류(YYYY-MM-DDTHH:mm)" } }
 
     private fun JsonObject.ref(): String = str("ref").also { require(eve.core.calendar.parseRef(it) != null) { "ref 형식 오류. calendar_list로 먼저 찾을 것" } }
 

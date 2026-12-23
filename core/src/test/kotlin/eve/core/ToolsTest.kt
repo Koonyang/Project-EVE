@@ -43,7 +43,7 @@ class ToolsTest {
     }
 
     @Test fun catalogHasAllTools() = assertEquals(
-        setOf("set_alarm", "set_timer", "find_contact", "send_sms", "call", "open_app", "search_in_app", "open_url", "run_routine", "operate_screen", "remember", "forget", "calculate", "recall_memory", "look_at_screen", "device_control", "calendar_list", "calendar_add", "calendar_update", "calendar_delete", "web_search", "read_page"),
+        setOf("set_alarm", "set_timer", "find_contact", "send_sms", "call", "open_app", "search_in_app", "open_url", "run_routine", "operate_screen", "remember", "forget", "calculate", "recall_memory", "look_at_screen", "device_control", "calendar_list", "calendar_add", "calendar_update", "calendar_delete", "web_search", "read_page", "travel_time", "departure_alert", "departure_cancel"),
         ToolCatalog.specs.map { it.function.name }.toSet())
 
     @Test fun parsesCalendarAdd() =
@@ -80,4 +80,19 @@ class ToolsTest {
         assertEquals(Action.ReadPage("https://a.com/x"), ToolParser.parse("read_page", """{"url":"https://a.com/x"}""").getOrThrow())
 
     @Test fun readPageRejectsNonUrl() = assertTrue(ToolParser.parse("read_page", """{"url":"그 페이지"}""").isFailure)
+
+    @Test fun parsesDepartureTools() {
+        assertEquals(Action.TravelTime("강남역", null), ToolParser.parse("travel_time", """{"to":"강남역"}""").getOrThrow())
+        assertEquals(Action.TravelTime("강남역", "2026-12-23T15:00"),
+            ToolParser.parse("travel_time", """{"to":"강남역","arrive_by":"2026-12-23T15:00"}""").getOrThrow())
+        assertEquals(Action.DepartureAlert("강남역", "2026-12-23T15:00"),
+            ToolParser.parse("departure_alert", """{"to":"강남역","arrive_by":"2026-12-23T15:00"}""").getOrThrow())
+        assertEquals(Action.DepartureCancel("강남역"), ToolParser.parse("departure_cancel", """{"to":"강남역"}""").getOrThrow())
+    }
+
+    @Test fun departureNeedsAClockTime() {
+        assertTrue(ToolParser.parse("departure_alert", """{"to":"강남역"}""").isFailure)
+        assertTrue(ToolParser.parse("departure_alert", """{"to":"강남역","arrive_by":"2026-12-23"}""").isFailure)
+        assertTrue(ToolParser.parse("travel_time", """{"to":"강남역","arrive_by":"2026-12-23"}""").isFailure)
+    }
 }

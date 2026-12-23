@@ -135,6 +135,9 @@ class AndroidActionExecutor(
         is Action.OpenUrl -> "열기" to action.url
         is Action.RunRoutine -> "루틴 실행" to action.name
         is Action.OperateScreen -> "화면 조작" to (action.app?.let { "$it: " }.orEmpty() + action.goal)
+        is Action.TravelTime -> "길찾기" to action.to
+        is Action.DepartureAlert -> "출발 알림" to "${action.to} · ${action.arriveBy.replace('T', ' ')}까지"
+        is Action.DepartureCancel -> "출발 알림 끄기" to action.to
         else -> "실행" to action.toString()
     }
 
@@ -216,6 +219,8 @@ class AndroidActionExecutor(
 
         is Action.CalendarList, is Action.CalendarAdd, is Action.CalendarUpdate, is Action.CalendarDelete ->
             (context.applicationContext as dev.eve.assistant.EveApp).calendarActions.run(action)
+
+        is Action.TravelTime, is Action.DepartureAlert, is Action.DepartureCancel -> "아직 준비 중"
 
         is Action.Calculate -> eve.core.calc.Calc.eval(eve.core.calc.Calc.normalizeKoreanNumbers(action.expr))
             ?.let(eve.core.calc.Calc::format) ?: "계산할 수 없는 식: ${action.expr}"
