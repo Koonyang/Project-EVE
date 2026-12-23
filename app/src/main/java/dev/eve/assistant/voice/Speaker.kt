@@ -15,6 +15,7 @@ import android.speech.tts.Voice
 import android.util.Log
 import dev.eve.assistant.data.SecureSettings
 import eve.core.OpenAiChatClient
+import eve.core.interpret.InterpretLang
 import eve.core.voice.EdgeTts
 import eve.core.voice.cleanForSpeech
 import eve.core.voice.splitForSpeech
@@ -85,6 +86,26 @@ class Speaker(context: Context, private val settings: SecureSettings) : TextToSp
         }
     }
 
+    /**
+     * 통역용: 그 언어의 목소리로 읽는다(읽기 설정과 무관). 읽을 목소리가 없으면 조용히 끝낸다.
+     * onDone은 끝나거나 읽을 수 없을 때 부르고, 중간에 멈추면 안 부른다.
+     */
+    fun speakIn(text: String, lang: InterpretLang, onDone: () -> Unit) {
+        stop()
+        job = scope.launch {
+            val spoken = try {
+                if (lang == InterpretLang.KO) speakNeural(text) else isOnline() && speakEdge(text, lang)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "뉴럴 음성 실패, 기본 TTS로 (${e.javaClass.simpleName})")
+                false
+            }
+            if (!spoken) speakSystem(text, lang)
+            onDone()
+        }
+    }
+
     fun stop() {
         job?.cancel()
         job = null
@@ -117,8 +138,8 @@ class Speaker(context: Context, private val settings: SecureSettings) : TextToSp
 
     // ---------- Edge(온라인) ----------
 
-    private suspend fun speakEdge(text: String): Boolean = coroutineScope {
-        val voice = if (settings.voiceMale) "ko-KR-InJoonNeural" else "ko-KR-SunHiNeural"
+    private suspend fun speakEdge(text: String, lang: InterpretLang = InterpretLang.KO): Boolean = coroutineScope {
+        val voice = if (settings.voiceMale) lang.maleVoice else lang.femaleVoice
         val parts = splitForSpeech(text)
         fun fetch(i: Int) = async(Dispatchers.IO) {
             runCatching { EdgeTts.synthesize(OpenAiChatClient.DEFAULT_HTTP, parts[i], voice, timeoutMs = 10_000) }
@@ -128,7 +149,7 @@ class Speaker(context: Context, private val settings: SecureSettings) : TextToSp
             val mp3 = next.await().getOrElse { e ->
                 Log.w(TAG, "Edge TTS 실패", e)
                 if (i == 0) return@coroutineScope false
-                speakSystem(parts.drop(i).joinToString(" ")) // 중간에 끊기면 나머지는 기본 TTS로
+                speakSystem(parts.drop(i).joinToString(" "), lang) // 중간에 끊기면 나머지는 기본 TTS로
                 return@coroutineScope true
             }
             if (i + 1 < parts.size) next = fetch(i + 1) // 말하는 동안 다음 조각 미리 받기
@@ -212,9 +233,12 @@ class Speaker(context: Context, private val settings: SecureSettings) : TextToSp
 
     // ---------- 폰 기본 TTS ----------
 
-    private suspend fun speakSystem(text: String) {
+    private suspend fun speakSystem(text: String, lang: InterpretLang = InterpretLang.KO) {
         if (!ttsReady.await()) return
-        bestKoreanVoice()?.let { if (tts.voice != it) tts.voice = it }
+        val voice = bestVoice(lang)
+        // 다른 언어를 한국어 음성으로 읽으면 못 알아듣는다. 그럴 바엔 읽지 않는다.
+        if (voice == null && lang != InterpretLang.KO) return
+        if (voice != null && tts.voice != voice) tts.voice = voice
         suspendCancellableCoroutine { cont ->
             val id = "eve-${ids.incrementAndGet()}"
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -234,14 +258,15 @@ class Speaker(context: Context, private val settings: SecureSettings) : TextToSp
         }
     }
 
-    /** 설치된 한국어 음성 중 품질이 가장 높은 것. 오프라인이면 인터넷 필요한 음성은 뺀다. */
-    private fun bestKoreanVoice(): Voice? {
+    /** 설치된 그 언어 음성 중 품질이 가장 높은 것. 오프라인이면 인터넷 필요한 음성은 뺀다. */
+    private fun bestVoice(lang: InterpretLang): Voice? {
         val online = isOnline()
         return runCatching { tts.voices }.getOrNull().orEmpty()
-            .filter { it.locale.language == "ko" }
+            .filter { it.locale.language == Locale.forLanguageTag(lang.tag).language }
             .filter { TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features }
             .filter { online || !it.isNetworkConnectionRequired }
-            .maxWithOrNull(compareBy<Voice>({ it.quality }, { !it.isNetworkConnectionRequired }))
+            // 같은 언어라도 지역이 맞는 음성 먼저(중국어 zh-TW 등).
+            .maxWithOrNull(compareBy<Voice>({ it.locale.country == Locale.forLanguageTag(lang.tag).country }, { it.quality }, { !it.isNetworkConnectionRequired }))
     }
 
     private fun speechAttributes() = AudioAttributes.Builder()

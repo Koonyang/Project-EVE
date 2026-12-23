@@ -39,19 +39,31 @@ class SpeechInput(private val context: Context) {
     private var source: ParcelFileDescriptor? = null
 
     /** 한 마디 듣는다. 인식기가 듣기 시작하기 전에 오류가 나면 다음 인식기로 바로 넘어간다. */
-    fun listen(onHeard: (Heard) -> Unit, onFail: (String) -> Unit, onReady: (() -> Unit)? = null) {
+    fun listen(
+        onHeard: (Heard) -> Unit,
+        onFail: (String) -> Unit,
+        onReady: (() -> Unit)? = null,
+        language: String = KOREAN,
+        /** 주면 [onFail] 대신 오류 번호(SpeechRecognizer.ERROR_*)를 받는다. */
+        onError: ((Int) -> Unit)? = null,
+    ) {
         stop()
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            onFail("마이크 권한이 없어요. EVE 앱의 '시작하기'에서 허용해 주세요.")
+            onError?.invoke(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
+                ?: onFail("마이크 권한이 없어요. EVE 앱의 '시작하기'에서 허용해 주세요.")
             return
         }
-        listenWith(orderedRecognizers(), onHeard, onFail, onReady)
+        listenWith(orderedRecognizers(), language, onHeard, onReady) { error ->
+            onError?.invoke(error) ?: onFail(if (error == NO_RECOGNIZER) "이 폰에서 쓸 수 있는 음성 인식기가 없어요." else message(error))
+        }
     }
 
-    private fun listenWith(queue: List<ComponentName>, onHeard: (Heard) -> Unit, onFail: (String) -> Unit, onReady: (() -> Unit)?) {
+    private fun listenWith(
+        queue: List<ComponentName>, language: String, onHeard: (Heard) -> Unit, onReady: (() -> Unit)?, onError: (Int) -> Unit,
+    ) {
         val target = queue.firstOrNull()
         val r = (if (target != null) SpeechRecognizer.createSpeechRecognizer(context, target) else createOnDevice()) ?: run {
-            onFail("이 폰에서 쓸 수 있는 음성 인식기가 없어요.")
+            onError(NO_RECOGNIZER)
             return
         }
         Log.i("SpeechInput", "listening with ${target?.packageName ?: "on-device"}")
@@ -61,12 +73,12 @@ class SpeechInput(private val context: Context) {
             if (target != null && isRecognizerFault(error)) failedAt[target.packageName] = SystemClock.elapsedRealtime()
             if (!ready && isRecognizerFault(error) && queue.size > 1) {
                 stop()
-                listenWith(queue.drop(1), onHeard, onFail, onReady)
+                listenWith(queue.drop(1), language, onHeard, onReady, onError)
             } else {
-                onFail(message(error))
+                onError(error)
             }
         }, { ready = true; onReady?.invoke() }))
-        r.startListening(baseIntent())
+        r.startListening(baseIntent(language))
     }
 
     /**
@@ -168,9 +180,9 @@ class SpeechInput(private val context: Context) {
         )
     }
 
-    private fun baseIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+    private fun baseIntent(language: String = KOREAN) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
         .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
 
     private fun listener(onHeard: (Heard) -> Unit, onError: (Int) -> Unit, onReady: (() -> Unit)? = null) = object : RecognitionListener {
@@ -226,6 +238,10 @@ class SpeechInput(private val context: Context) {
     }
 
     companion object {
+        private const val KOREAN = "ko-KR"
+        /** 폰에 인식기가 하나도 없음. SpeechRecognizer 오류 번호와 겹치지 않는 값. */
+        private const val NO_RECOGNIZER = -1
+
         /** 폰에 있는 다른 앱의 음성 인식 서비스. 우리 앱의 빈 스텁은 뺀다. */
         fun installedRecognizers(context: Context): List<ComponentName> = context.packageManager
             .queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
