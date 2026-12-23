@@ -163,6 +163,7 @@ fun PresetSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
     var baseUrl by remember { mutableStateOf(settings.baseUrl) }
     var model by remember { mutableStateOf(settings.model) }
     var fallbackModel by remember { mutableStateOf(settings.fallbackModel) }
+    var strongModel by remember { mutableStateOf(settings.strongModel) }
     var apiKey by remember { mutableStateOf(settings.apiKey) }
     var effort by remember { mutableStateOf(settings.thinkingEffort) }
 
@@ -182,6 +183,8 @@ fun PresetSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
             label = { Text("모델 이름") }, singleLine = true)
         OutlinedTextField(fallbackModel, { fallbackModel = it }, Modifier.fillMaxWidth(),
             label = { Text("예비 모델 (서버 과부하 때만, 비우면 안 씀)") }, singleLine = true)
+        OutlinedTextField(strongModel, { strongModel = it }, Modifier.fillMaxWidth(),
+            label = { Text("센 모델 (어려운 질문만, 비우면 안 씀)") }, singleLine = true)
         OutlinedTextField(apiKey, { apiKey = it }, Modifier.fillMaxWidth(),
             label = { Text("API 키") }, singleLine = true,
             visualTransformation = PasswordVisualTransformation())
@@ -198,6 +201,7 @@ fun PresetSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
             settings.thinkingEffort = effort
             settings.model = model
             settings.fallbackModel = fallbackModel
+            settings.strongModel = strongModel
             eve.core.FallbackHold.shared.reset() // 모델을 바꿨으면 원래 모델부터 다시 시도
             settings.apiKey = apiKey
             onSaved()

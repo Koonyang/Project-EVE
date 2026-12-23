@@ -157,7 +157,10 @@ class ChatController(
                         memory.book.value, t,
                         history.takeLast(4).filter { it.role != "system" }.mapNotNull { it.content },
                     ).toPrompt() else "",
-                    heardNote = heardNote)
+                    heardNote = heardNote,
+                    strongClient = eve.core.strongClientFor(settings.baseUrl, settings.apiKey,
+                        settings.model, settings.strongModel, settings.thinkingEffort),
+                    strongName = settings.strongModel)
                 eve.core.ChatLog.sink("AI 호출 전 준비 ${System.currentTimeMillis() - sentAt}ms")
                 val out = agent.run(history, t).ifBlank { "완료했어요." }
                 eve.core.ChatLog.sink("답 완성 총 ${System.currentTimeMillis() - sentAt}ms")
@@ -165,7 +168,7 @@ class ChatController(
                 if (fixNote != null && canSeeMemories() &&
                     !eve.core.memory.Corrections.savedIn(history.drop(history.indexOfLast { it.role == "user" }.coerceAtLeast(0)))
                 ) memory.add(fixNote, eve.core.memory.MemoryTopic.CORRECTIONS)
-                add(out, note = client.fallbackNote())
+                add(out, note = listOfNotNull(agent.strongNote(), client.fallbackNote()).joinToString("\n").ifEmpty { null })
                 onReply?.invoke(out)
             } catch (e: CancellationException) {
                 rollback(mark)

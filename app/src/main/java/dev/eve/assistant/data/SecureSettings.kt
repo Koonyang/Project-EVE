@@ -30,6 +30,11 @@ class SecureSettings(context: Context) {
         get() = prefs.getString("fallback_model", null).orEmpty()
         set(v) = prefs.edit().putString("fallback_model", v.trim()).apply()
 
+    /** 어려운 질문만 넘길 센 모델. 비면 안 씀. */
+    var strongModel: String
+        get() = prefs.getString("strong_model", null).orEmpty()
+        set(v) = prefs.edit().putString("strong_model", v.trim()).apply()
+
     /** 대화할 때 추론형 모델의 생각 강도. */
     var thinkingEffort: eve.core.ThinkingEffort
         get() = eve.core.ThinkingEffort.of(prefs.getString("thinking_effort", null))

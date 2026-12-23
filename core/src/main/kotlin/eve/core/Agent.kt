@@ -21,7 +21,7 @@ fun interface ActionExecutor {
 }
 
 class Agent(
-    private val client: ChatClient,
+    client: ChatClient,
     private val executor: ActionExecutor,
     private val maxSteps: Int = 10,
     private val clock: () -> ZonedDateTime = { ZonedDateTime.now() },
@@ -40,7 +40,15 @@ class Agent(
     private val heardNote: String = "",
     /** 보낼 대화 기록 최대 길이(system 제외). */
     private val maxHistory: Int = 40,
+    /** 어려운 질문에만 쓸 센 모델. null이면 안 씀. */
+    strongClient: ChatClient? = null,
+    strongName: String = "",
 ) {
+    private val router = StrongRouter(client, strongClient, strongName)
+
+    /** 센 모델을 썼거나 쓰려다 실패했을 때의 안내([StrongRouter.note]). */
+    fun strongNote(): String? = router.note()
+
     private val tools = ToolCatalog.specs.filter {
         (screenAgent || it.function.name != "operate_screen") && (screenAware || it.function.name != "look_at_screen")
     }
@@ -72,9 +80,16 @@ class Agent(
         if (history.firstOrNull()?.role == "system") history[0] = system else history.add(0, system)
         history += ChatMessage("user", userText)
         trimHistory(history, maxHistory)
+        if (asksDeepThinking(userText)) router.escalate()
         repeat(maxSteps) { step ->
             ChatLog.sink("에이전트 ${step + 1}번째 호출")
-            val raw = client.complete(history.toList(), tools)
+            var raw = router.complete(history.toList(), tools)
+            if (router.canEscalate && raw.toolCalls.orEmpty().any { it.function.name == THINK_HARDER }) {
+                // 넘긴다는 답은 버리고(함께 부른 도구도 실행 안 함) 같은 요청을 센 모델에 다시 보낸다.
+                ChatLog.sink("센 모델로 넘김")
+                router.escalate()
+                raw = router.complete(history.toList(), tools)
+            }
             val reply = normalizeReply(raw, history.size)
             history += reply
             val calls = reply.toolCalls.orEmpty()
@@ -114,7 +129,7 @@ class Agent(
             if (i == 0) m.copy(content = m.content.orEmpty() + "\n\n$WRAP_UP_HINT") else m
         }
         return try {
-            client.complete(messages, emptyList()).content?.takeIf { it.isNotBlank() } ?: TOO_MANY_STEPS
+            router.complete(messages, emptyList()).content?.takeIf { it.isNotBlank() } ?: TOO_MANY_STEPS
         } catch (e: ChatApiException) {
             TOO_MANY_STEPS
         }
