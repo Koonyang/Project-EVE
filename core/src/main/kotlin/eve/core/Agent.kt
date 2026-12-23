@@ -25,7 +25,7 @@ class Agent(
     private val name: String = DEFAULT_NAME,
     private val routines: String = "",
     /** 실행하면 모델을 다시 부르지 않고 결과를 바로 답으로 쓰는 도구(무료 모델 한도 절약). */
-    private val terminalTools: Set<String> = setOf("run_routine", "operate_screen"),
+    private val terminalTools: Set<String> = setOf("run_routine", "operate_screen", "interpret"),
     /** AI 화면 조작 사용 여부. 끄면 operate_screen 도구를 목록에서 뺀다. */
     private val screenAgent: Boolean = false,
     /** 화면 인식("이거 봐줘") 사용 여부. 끄면 look_at_screen 도구를 목록에서 뺀다. */

@@ -5,6 +5,11 @@ import kotlin.test.assertTrue
 import org.junit.jupiter.api.Test
 
 class ToolsTest {
+    @Test fun parsesInterpret() {
+        assertEquals(Action.Interpret("일본어"), ToolParser.parse("interpret", """{"language":"일본어"}""").getOrThrow())
+        assertEquals(Action.Interpret(null), ToolParser.parse("interpret", "{}").getOrThrow())
+    }
+
     @Test fun parsesSetAlarm() =
         assertEquals(Action.SetAlarm(7, 30, "기상", null),
             ToolParser.parse("set_alarm", """{"hour":7,"minute":30,"label":"기상"}""").getOrThrow())
@@ -43,7 +48,7 @@ class ToolsTest {
     }
 
     @Test fun catalogHasAllTools() = assertEquals(
-        setOf("set_alarm", "set_timer", "find_contact", "send_sms", "call", "open_app", "search_in_app", "open_url", "run_routine", "operate_screen", "remember", "forget", "calculate", "recall_memory", "look_at_screen", "device_control", "calendar_list", "calendar_add", "calendar_update", "calendar_delete", "web_search", "read_page", "travel_time", "departure_alert", "departure_cancel"),
+        setOf("set_alarm", "set_timer", "find_contact", "send_sms", "call", "open_app", "search_in_app", "open_url", "run_routine", "operate_screen", "remember", "forget", "calculate", "recall_memory", "look_at_screen", "device_control", "calendar_list", "calendar_add", "calendar_update", "calendar_delete", "web_search", "read_page", "travel_time", "departure_alert", "departure_cancel", "interpret"),
         ToolCatalog.specs.map { it.function.name }.toSet())
 
     @Test fun parsesCalendarAdd() =

@@ -44,6 +44,23 @@ class SecureSettings(context: Context) {
         get() = prefs.getString("recognizer_package", "") ?: ""
         set(v) = prefs.edit().putString("recognizer_package", v).apply()
 
+    /** 통역 상대의 언어. 마지막에 쓴 것. */
+    var interpretLang: eve.core.interpret.InterpretLang
+        get() = prefs.getString("interpret_lang", null)
+            ?.let { v -> eve.core.interpret.InterpretLang.entries.firstOrNull { it.name == v } }
+            ?: eve.core.interpret.InterpretLang.EN
+        set(v) = prefs.edit().putString("interpret_lang", v.name).apply()
+
+    /** 통역한 문장을 소리 내어 읽을지. */
+    var interpretSpeak: Boolean
+        get() = prefs.getBoolean("interpret_speak", true)
+        set(v) = prefs.edit().putBoolean("interpret_speak", v).apply()
+
+    /** 통역 화면의 데이터 안내를 봤는지. */
+    var interpretNoticeSeen: Boolean
+        get() = prefs.getBoolean("interpret_notice_seen", false)
+        set(v) = prefs.edit().putBoolean("interpret_notice_seen", v).apply()
+
     var apiKey: String
         get() = prefs.getString("api_key", null)?.let { decrypt(it) }.orEmpty()
         set(v) = prefs.edit().putString("api_key", encrypt(v.trim())).apply()

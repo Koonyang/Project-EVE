@@ -20,6 +20,12 @@ class LockPolicyTest {
     private val voiceStyle = SecurityContext(locked = true, voiceVerified = true, styleOk = true)
     private val rulesOff = voiceStyle.copy(rulesEnabled = false)
 
+    @Test fun interpretNeedsUnlock() {
+        val a = Action.Interpret("영어")
+        assertEquals(Decision.REQUIRE_UNLOCK, decide(a, SecurityContext(locked = true, voiceVerified = true, styleOk = true), false))
+        assertEquals(Decision.ALLOW, decide(a, SecurityContext(), false))
+    }
+
     @Test fun lockedDeviceControlAllowed() =
         assertEquals(ALLOW, decide(Action.DeviceControl(DeviceOp.FLASHLIGHT_ON, null, VolumeStream.MEDIA), noVoice, false))
 

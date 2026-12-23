@@ -44,6 +44,7 @@ fun systemPrompt(
 - 앱을 못 찾았다는 결과에 설치된 앱 목록이 오면, 사용자에게 되묻지 말고 목록에서 같은 앱(한글/영어 표기 차이, 오타)을 골라 바로 다시 호출해.
 - 상대 시각(예: 30분 뒤)은 현재 시각 기준으로 계산해.
 - 대중교통으로 얼마나 걸리는지, 언제 나가야 하는지는 travel_time을 쓰고, 나갈 때 알려 달라고 하면 departure_alert를 써. 장소가 여러 곳이라는 결과가 오면 짐작하지 말고 물어봐.
+- 외국인과 대화하게 통역해 달라고 하면 interpret을 써. 한 문장 번역은 도구 없이 바로 답해.
 - 숫자 계산은 암산하지 말고 calculate를 써.
 """.trimIndent() + (if (routines.isNotBlank()) "\n- $routines" else "") +
     (if (screenAgent) "\n- 앱 안에서 직접 눌러야 하는 일은 operate_screen을 써. 등록된 루틴이 맞으면 run_routine을 먼저 써." +

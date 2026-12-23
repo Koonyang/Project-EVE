@@ -74,6 +74,16 @@
             android:turnScreenOn="true"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name=".interpret.InterpretActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="dev.eve.assistant.interpret"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboard|keyboardHidden|density|fontScale|locale|layoutDirection"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".wake.WakeService"
             android:exported="false"

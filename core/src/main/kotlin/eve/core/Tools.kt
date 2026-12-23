@@ -45,6 +45,8 @@ sealed interface Action {
     data class TravelTime(val to: String, val arriveBy: String?) : Action
     data class DepartureAlert(val to: String, val arriveBy: String) : Action
     data class DepartureCancel(val to: String, val arriveBy: String? = null) : Action
+    /** 마주 앉은 상대와 말하는 통역 화면을 연다. language가 null이면 마지막에 쓴 언어. */
+    data class Interpret(val language: String?) : Action
 }
 
 object ToolCatalog {
@@ -165,6 +167,9 @@ object ToolCatalog {
             "to" to ("string" to "끌 출발 알림의 장소나 일정 제목"),
             "arrive_by" to ("string" to "같은 장소가 여럿일 때 도착 시각 YYYY-MM-DDTHH:mm(선택)"),
         )),
+        tool("interpret", "외국인과 번갈아 말하는 대화 통역 화면을 연다. 한 문장 번역만 원하면 쓰지 않는다", emptyList(), mapOf(
+            "language" to ("string" to "상대가 쓰는 언어: 영어|일본어|중국어. 말하지 않았으면 생략"),
+        )),
         tool("run_routine", "등록된 루틴을 실행한다. 시스템 프롬프트의 루틴 목록에 있는 이름만", listOf("name"), mapOf(
             "name" to ("string" to "루틴 이름"),
         )),
@@ -233,6 +238,7 @@ object ToolParser {
             "travel_time" -> Action.TravelTime(o.str("to"), o.clock("arrive_by", optional = true))
             "departure_alert" -> Action.DepartureAlert(o.str("to"), o.clock("arrive_by")!!)
             "departure_cancel" -> Action.DepartureCancel(o.str("to"), o.clock("arrive_by", optional = true))
+            "interpret" -> Action.Interpret(o.optStr("language"))
             "read_page" -> Action.ReadPage(o.str("url").also {
                 require(Regex("^https?://\\S+$", RegexOption.IGNORE_CASE).matches(it)) { "url 형식 오류(http/https)" }
             })

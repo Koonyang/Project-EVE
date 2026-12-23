@@ -21,8 +21,8 @@ fun decide(action: Action, ctx: SecurityContext, isFavorite: Boolean): Decision 
     val contactAction = action is Action.SendSms || action is Action.Call
 
     if (!ctx.locked) return if (contactAction) Decision.CONFIRM else Decision.ALLOW
-    // 화면 읽기는 잠금 상태에서는 늘 잠금 해제가 필요하다.
-    if (action is Action.LookAtScreen) return Decision.REQUIRE_UNLOCK
+    // 화면 읽기와 통역 화면은 잠금 상태에서는 늘 잠금 해제가 필요하다.
+    if (action is Action.LookAtScreen || action is Action.Interpret) return Decision.REQUIRE_UNLOCK
     // 기억·캘린더는 본인 목소리일 때만 바꾼다(남이 잠금화면에서 엉뚱한 걸 심지 못하게).
     if (action is Action.Remember || action is Action.Forget || action is Action.RecallMemory ||
         action is Action.CalendarList || action is Action.CalendarAdd || action is Action.CalendarUpdate || action is Action.CalendarDelete

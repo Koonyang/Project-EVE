@@ -11,4 +11,9 @@
     <issue id="ChromeOsAbiSupport" severity="ignore" />
     <!-- 한국어 전용 앱. Compose 화면 문구도 전부 코드에 직접 쓴다. -->
     <issue id="SetTextI18n" severity="ignore" />
+    <!-- 통역 화면만 세로 고정: 폰을 눕혀 놓고 마주 보며 써서, 돌아가면 상대 쪽이 뒤집힌다. 폰 전용 앱. -->
+    <issue id="LockedOrientationActivity" severity="ignore" />
+    <issue id="DiscouragedApi">
+        <ignore path="src/main/AndroidManifest.xml" />
+    </issue>
 </lint>

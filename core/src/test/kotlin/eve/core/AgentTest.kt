@@ -21,6 +21,13 @@ class AgentTest {
     private fun toolCall(id: String, name: String, args: String) =
         ChatMessage("assistant", toolCalls = listOf(ToolCall(id, function = FunctionCall(name, args))))
 
+    @Test fun interpretIsTerminal() = runTest {
+        val client = FakeClient(toolCall("c1", "interpret", """{"language":"영어"}"""))
+        assertEquals("영어 통역 화면을 열었어요", Agent(client, { "영어 통역 화면을 열었어요" }).run(mutableListOf(), "영어 통역해줘"))
+        assertEquals(1, client.calls)
+        assertTrue(systemPrompt(ZonedDateTime.now(), Locale.KOREA).contains("통역해 달라고 하면 interpret"))
+    }
+
     @Test fun plainAnswer() = runTest {
         val history = mutableListOf<ChatMessage>()
         val out = Agent(FakeClient(ChatMessage("assistant", "안녕")), { "x" }).run(history, "hi")

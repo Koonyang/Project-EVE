@@ -138,6 +138,7 @@ class AndroidActionExecutor(
         is Action.TravelTime -> "길찾기" to action.to
         is Action.DepartureAlert -> "출발 알림" to "${action.to} · ${action.arriveBy.replace('T', ' ')}까지"
         is Action.DepartureCancel -> "출발 알림 끄기" to action.to
+        is Action.Interpret -> "통역" to (action.language ?: "대화 통역")
         else -> "실행" to action.toString()
     }
 
@@ -223,6 +224,8 @@ class AndroidActionExecutor(
         is Action.TravelTime, is Action.DepartureAlert, is Action.DepartureCancel ->
             (context.applicationContext as dev.eve.assistant.EveApp).departures.run(action)
 
+        is Action.Interpret -> openInterpreter(action.language)
+
         is Action.Calculate -> eve.core.calc.Calc.eval(eve.core.calc.Calc.normalizeKoreanNumbers(action.expr))
             ?.let(eve.core.calc.Calc::format) ?: "계산할 수 없는 식: ${action.expr}"
 
@@ -240,6 +243,15 @@ class AndroidActionExecutor(
         if (eve.core.aware.ScreenGuard.skip(snap.root, pkg, excluded, onDemand = true)) return "이 화면은 볼 수 없어요(보호된 화면)"
         val text = eve.core.call.Redactor.redact(eve.core.aware.ScreenGuard.screenText(snap.root))
         return eve.core.aware.ScreenGuard.toolResult(text)
+    }
+
+    private suspend fun openInterpreter(language: String?): String {
+        val s = (context.applicationContext as dev.eve.assistant.EveApp).settings
+        val lang = if (language == null) s.interpretLang
+            else eve.core.interpret.interpretLang(language) ?: return "영어·일본어·중국어만 통역할 수 있어요"
+        if (!s.isConfigured) return "설정에서 AI 서버를 먼저 입력해 주세요"
+        return start(dev.eve.assistant.interpret.InterpretActivity.intent(context, lang), launches = true)
+            ?: "${lang.label} 통역 화면을 열었어요"
     }
 
     private suspend fun runRoutine(name: String): String {
