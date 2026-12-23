@@ -27,8 +27,9 @@ class FakePorts(var clock: Long = at(9)) : DeparturePorts {
     var placeCalls = 0
     var book = DepartureBook()
 
-    override suspend fun events(from: Long, to: Long) = events
-    override suspend fun location() = here
+    override suspend fun events(from: Long, to: Long) = events?.filter { it.begin <= to }
+    var beforeLocation: suspend () -> Unit = {}
+    override suspend fun location(): GeoPoint? { beforeLocation(); return here }
     override val places = object : PlaceFinder {
         override suspend fun find(query: String): List<Place> { placeCalls++; return found(query) }
     }

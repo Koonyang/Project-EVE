@@ -9,6 +9,7 @@ internal const val HOUR_MS = 60 * MIN_MS
 internal const val DEFAULT_LEAD_MS = 3 * HOUR_MS
 internal const val RECHECK_MIN = 20
 internal const val WARN_MIN = 10
+internal const val RETRY_MS = 10 * MIN_MS
 private const val FAR_SPEED_M_PER_H = 40_000.0
 
 /** PLANNED → 1차 계산 → FIRST_DONE → 2차 계산 → FINAL → 예고 → WARNED → 정각 → DONE */
@@ -32,6 +33,8 @@ data class Trip(
     val stale: Boolean = false,
     val stage: TripStage = TripStage.PLANNED,
     val retryAt: Long? = null,
+    /** 1차 계산이 잠깐 막혀서 이미 한 번 미뤘는지. */
+    val retried: Boolean = false,
 )
 
 @Serializable
@@ -59,16 +62,19 @@ fun DepartureBook.mute(key: String): DepartureBook =
 
 fun DepartureBook.prune(now: Long): DepartureBook = copy(trips = trips.filter { it.arriveAt > now })
 
-/** 캘린더의 지금 상태에 맞춘다. 시각이나 장소가 바뀐 일정은 처음부터 다시, 사라진 일정은 버린다. */
-fun DepartureBook.mergeCalendar(events: List<CalEvent>, now: Long): DepartureBook {
+/**
+ * 캘린더의 지금 상태에 맞춘다. 시각이나 장소가 바뀐 일정은 처음부터 다시, 사라진 일정은 버린다.
+ * events는 until까지의 일정이라, 그보다 뒤의 이동(미리 꺼 둔 일정)은 그대로 둔다.
+ */
+fun DepartureBook.mergeCalendar(events: List<CalEvent>, now: Long, until: Long = Long.MAX_VALUE): DepartureBook {
     val old = trips.associateBy { it.key }
     val fresh = events
-        .filter { e -> !e.allDay && e.begin > now && e.place?.let { it.isNotBlank() && !isOnlinePlace(it) } == true }
+        .filter { e -> !e.allDay && !e.declined && !e.hidden && e.begin > now && e.place?.let { it.isNotBlank() && !isOnlinePlace(it) } == true }
         .distinctBy { Triple(it.begin, it.title, it.place) } // 같은 일정이 여러 캘린더에 있을 때
         .map { e ->
             old[e.ref]?.takeIf { it.placeText == e.place }?.copy(title = e.title) ?: Trip(e.ref, e.title, e.place!!, e.begin)
         }
-    return copy(trips = trips.filter { it.voice } + fresh).prune(now)
+    return copy(trips = trips.filter { it.voice || it.arriveAt > until } + fresh).prune(now)
 }
 
 /** 1차 계산을 일정보다 얼마나 먼저 할지. 먼 곳은 더 일찍. */
@@ -87,3 +93,7 @@ fun nextAt(t: Trip, bufferMin: Int): Long? {
         TripStage.DONE -> null
     }
 }
+
+/** 처리를 끝내지 못했을 때 다시 깨울 시각. 밀린 일은 10분 뒤에 하되, 그 전에 때가 되는 알림은 제때 깨운다. */
+fun DepartureBook.wakeAfterFailure(now: Long, bufferMin: Int): Long =
+    minOf(now + RETRY_MS, trips.mapNotNull { nextAt(it, bufferMin) }.filter { it > now }.minOrNull() ?: Long.MAX_VALUE)

@@ -30,6 +30,7 @@ class CalendarRepo(context: Context, private val settings: SecureSettings, priva
     private val instanceCols = arrayOf(
         Instances.EVENT_ID, Instances.BEGIN, Instances.END, Instances.TITLE, Instances.ALL_DAY,
         Instances.EVENT_LOCATION, Instances.RRULE, Instances.DESCRIPTION, Instances.CALENDAR_ID, Instances.OWNER_ACCOUNT,
+        Instances.SELF_ATTENDEE_STATUS, Instances.VISIBLE,
     )
 
     fun list(from: Long, to: Long): List<CalEvent> {
@@ -44,6 +45,7 @@ class CalendarRepo(context: Context, private val settings: SecureSettings, priva
                     allDay = c.getInt(4) == 1, place = c.getString(5)?.takeIf { it.isNotBlank() },
                     rrule = c.getString(6)?.takeIf { it.isNotBlank() }, description = c.getString(7),
                     calendarId = c.getLong(8),
+                    declined = c.getInt(10) == Attendees.ATTENDEE_STATUS_DECLINED, hidden = !c.isNull(11) && c.getInt(11) == 0,
                 )
                 owners[id] = c.getString(9)
             }

@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 
@@ -257,5 +258,53 @@ class DepartureEngineTest {
         p.engine.reserve("강남역", at(15)); p.engine.reserve("강남역", at(16))
         assertEquals("강남역 출발 알림을 껐어", p.engine.cancel("강남역", at(15)))
         assertEquals(at(13), p.tickAt(at(12)))
+    }
+
+    @Test fun nearbyHoursBeforeIsCheckedAgain() = runTest {
+        p.here = GANGNAM
+        assertEquals(at(12, 30), p.tickAt(at(12)))
+        p.here = HOME
+        assertEquals(at(13, 48), p.tickAt(at(12, 30)))
+        assertEquals(1, p.departs.size)
+    }
+
+    @Test fun nearbyUntilTheEndStaysQuiet() = runTest {
+        p.here = GANGNAM
+        var next = p.tickAt(at(12))
+        var wakes = 0
+        while (next != null) { next = p.tickAt(next); wakes++ }
+        assertTrue(wakes <= 6, "$wakes")
+        assertEquals(0, p.departs.size + p.notices.size)
+    }
+
+    @Test fun networkStillRetriesAfterBeingNearby() = runTest {
+        p.here = GANGNAM; p.tickAt(at(12))
+        p.here = HOME; p.answer = fail(TravelError.NETWORK)
+        assertEquals(at(12, 40), p.tickAt(at(12, 30)))
+        assertEquals(emptyList(), p.kinds)
+    }
+
+    @Test fun cancelsEventDaysAhead() = runTest {
+        p.events = listOf(event(begin = at(15, day = 26)))
+        p.tickAt(at(9))
+        assertEquals("강남역 출발 알림을 껐어", p.engine.cancel("강남역"))
+        assertEquals("그런 출발 알림이 없어", p.engine.cancel("강남역"))
+        listOf(at(9, day = 24), at(12, day = 26), at(14, 8, day = 26)).forEach { p.tickAt(it) }
+        assertEquals(0, p.departs.size + p.notices.size)
+    }
+
+    @Test fun muteDuringSlowTickStopsTheNotice() = runTest {
+        p.tickAt(at(12)); p.tickAt(at(13, 48))
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        p.beforeLocation = { gate.await() }
+        p.clock = at(13, 58)
+        val tick = launch { p.engine.tick() }
+        testScheduler.runCurrent()
+        val mute = launch { p.engine.mute(event().ref) }
+        testScheduler.runCurrent()
+        gate.complete(Unit)
+        tick.join(); mute.join()
+        assertEquals(emptyList(), p.kinds)
+        assertEquals(TripStage.DONE, p.book.trips.single().stage)
     }
 }

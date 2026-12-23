@@ -3,17 +3,20 @@ package eve.core.travel
 import eve.core.calendar.CalEvent
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 private const val NEAR_M = 700.0
 private const val HORIZON_MS = 24 * HOUR_MS
+private const val CANCEL_HORIZON_MS = 30 * 24 * HOUR_MS
+private const val NEAR_RECHECK_MS = 30 * MIN_MS
 private const val ON_TIME_MS = 2 * MIN_MS
-private const val RETRY_MS = 10 * MIN_MS
 private const val PLACE_RETRY_MS = 30 * MIN_MS
 private const val LOW_QUOTA = 2
 private const val MAX_OPTIONS = 3
+private const val MAX_CANCEL_OPTIONS = 5
 
 /** 엔진이 기기에 바라는 것. 위치는 받아서 계산에만 쓰고 저장하지 않는다. */
 interface DeparturePorts {
@@ -39,6 +42,9 @@ class DepartureEngine(private val ports: DeparturePorts, private val now: () -> 
     private val lock = Mutex()
     private var book = DepartureBook()
 
+    /** 끄라고 했지만 계산 중이라 아직 저장하지 못한 것. 그 사이 알림이 나가지 않게 한다. */
+    private val muting: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     private suspend fun <T> withBook(block: suspend () -> T): T = lock.withLock { book = ports.load(); block() }
 
     private fun update(b: DepartureBook) { if (b != book) { book = b; ports.save(b) } }
@@ -46,9 +52,10 @@ class DepartureEngine(private val ports: DeparturePorts, private val now: () -> 
     private fun today() = Instant.ofEpochMilli(now()).atZone(ports.zone).toLocalDate().toString()
 
     suspend fun tick(): Long? = withBook {
-        val events = ports.events(now(), now() + HORIZON_MS)
+        val until = now() + HORIZON_MS
+        val events = ports.events(now(), until)
         val before = book.prune(now())
-        update(if (events != null) before.mergeCalendar(events, now()) else before)
+        update(if (events != null) before.mergeCalendar(events.filter { it.begin <= until }, now(), until) else before)
         // 옮기거나 지운 일정의 옛 알림이 남아 있으면 헷갈린다.
         before.trips.filter { old -> book.trips.none { it.key == old.key && it.placeText == old.placeText } }.forEach { ports.dismiss(it.key) }
         val here = Here()
@@ -117,7 +124,11 @@ class DepartureEngine(private val ports: DeparturePorts, private val now: () -> 
 
     private suspend fun firstRoute(t: Trip, to: GeoPoint, here: Here) {
         val from = here.get() ?: return retryOrFail(t, NO_LOCATION)
-        if (distanceMeters(from, to) <= NEAR_M) return update(book.put(t.copy(stage = TripStage.DONE)))
+        if (distanceMeters(from, to) <= NEAR_M) {
+            // 약속까지 한참 남았으면 다른 데 갔다 올 수도 있으니 나중에 다시 본다.
+            val again = now() + NEAR_RECHECK_MS
+            return update(book.put(if (again < t.arriveAt) t.copy(retryAt = again) else t.copy(stage = TripStage.DONE)))
+        }
         val depart = t.arriveAt - (if (t.leadMs > DEFAULT_LEAD_MS) t.leadMs - HOUR_MS else HOUR_MS)
         val route = try {
             lookUp(from, to, depart)
@@ -147,7 +158,7 @@ class DepartureEngine(private val ports: DeparturePorts, private val now: () -> 
         // 예고할 시간이 거의 안 남았으면 정각 알림만 한다.
         if (t.stage == TripStage.FINAL && at >= leave - ON_TIME_MS && at < leave) return update(book.put(t.copy(stage = TripStage.WARNED)))
         val near = here.get()?.let { distanceMeters(it, t.to!!) <= NEAR_M } ?: false
-        if (near) return update(book.put(t.copy(stage = TripStage.DONE)))
+        if (near || t.key in muting) return update(book.put(t.copy(stage = TripStage.DONE)))
         val kind = when {
             at < leave -> NoticeKind.SOON
             at <= leave + ON_TIME_MS -> NoticeKind.GO
@@ -159,8 +170,8 @@ class DepartureEngine(private val ports: DeparturePorts, private val now: () -> 
 
     /** 잠깐이면 풀릴 문제: 계산할 때가 된 뒤로 한 번만 더 해 보고 알린다. */
     private fun retryOrFail(t: Trip, reason: String) {
-        val retried = t.retryAt != null && t.retryAt > t.arriveAt - t.leadMs
-        if (retried) finish(t, failedNotice(t, reason, ports.zone)) else update(book.put(t.copy(retryAt = now() + RETRY_MS)))
+        if (t.retried) finish(t, failedNotice(t, reason, ports.zone))
+        else update(book.put(t.copy(retryAt = now() + RETRY_MS, retried = true)))
     }
 
     private fun finish(t: Trip, n: DepartureNotice) {
@@ -224,20 +235,35 @@ class DepartureEngine(private val ports: DeparturePorts, private val now: () -> 
         }
     }
 
+    private suspend fun upcoming(): List<Trip> {
+        val events = ports.events(now(), now() + CANCEL_HORIZON_MS) ?: return emptyList()
+        return DepartureBook().mergeCalendar(events, now()).trips.filter { t -> book.trips.none { it.key == t.key } }
+    }
+
     suspend fun cancel(to: String, arriveBy: Long? = null): String = withBook {
         val word = to.filterNot { it.isWhitespace() }.lowercase()
-        val hits = book.trips.filter { t ->
-            t.stage != TripStage.DONE && (arriveBy == null || t.arriveAt == arriveBy) && listOfNotNull(t.placeName, t.placeText, t.title)
-                .any { word in it.filterNot { c -> c.isWhitespace() }.lowercase() }
-        }.sortedBy { it.arriveAt }
+        fun match(t: Trip) = t.stage != TripStage.DONE && (arriveBy == null || t.arriveAt == arriveBy) &&
+            listOfNotNull(t.placeName, t.placeText, t.title).any { word in it.filterNot { c -> c.isWhitespace() }.lowercase() }
+        // 아직 예약에 올라오지 않은 먼 날의 일정도 미리 끌 수 있다.
+        val hits = book.trips.filter(::match).ifEmpty { upcoming().filter(::match) }.sortedBy { it.arriveAt }.take(MAX_CANCEL_OPTIONS)
         when (hits.size) {
             0 -> "그런 출발 알림이 없어"
-            1 -> hits.single().let { update(book.mute(it.key)); ports.dismiss(it.key); "${it.placeName ?: it.placeText} 출발 알림을 껐어" }
+            1 -> hits.single().let { update(book.put(it.copy(stage = TripStage.DONE))); ports.dismiss(it.key); "${it.placeName ?: it.placeText} 출발 알림을 껐어" }
             else -> "여러 개야. 어느 것인지 물어볼 것: " + hits.joinToString(" / ") { t ->
                 "${dayHm(t.arriveAt, now(), ports.zone)} ${t.placeName ?: t.placeText}" + t.title?.let { "($it)" }.orEmpty()
             }
         }
     }
 
-    suspend fun mute(key: String) = withBook { update(book.mute(key)) }
+    suspend fun mute(key: String) {
+        muting += key
+        try {
+            withBook { update(book.mute(key)) }
+        } finally {
+            muting -= key
+        }
+    }
+
+    /** tick이 끝나지 못했을 때 다시 깨울 시각. */
+    fun wakeAfterFailure(): Long = ports.load().wakeAfterFailure(now(), ports.bufferMin)
 }

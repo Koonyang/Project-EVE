@@ -40,7 +40,6 @@ import okhttp3.OkHttpClient
 
 private const val WATCH = "departure_calendar_watch"
 private const val SCAN = "departure_scan"
-private const val RETRY_MS = 10 * 60_000L
 /** 알람 수신기가 쓸 수 있는 시간(시스템 제한 60초)보다 짧게. */
 private const val BUDGET_MS = 45_000L
 
@@ -98,11 +97,11 @@ class DepartureAlerts(private val app: EveApp, private val settings: SecureSetti
         val next = try {
             withTimeout(BUDGET_MS) { engine.tick() }
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-            System.currentTimeMillis() + RETRY_MS
+            engine.wakeAfterFailure()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            System.currentTimeMillis() + RETRY_MS
+            engine.wakeAfterFailure()
         }
         schedule(if (settings.departureEnabled) next else null)
     }
@@ -161,7 +160,7 @@ class DepartureReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             ACTION_TICK -> runAsync(context) { it.refresh() }
-            ACTION_MUTE -> intent.getStringExtra(EXTRA_KEY)?.let { key -> runAsync(context) { it.mute(key); it.refresh() } }
+            ACTION_MUTE -> intent.getStringExtra(EXTRA_KEY)?.let { key -> runAsync(context) { it.mute(key) } }
         }
     }
 

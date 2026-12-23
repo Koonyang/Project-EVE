@@ -15,6 +15,10 @@ data class CalEvent(
     val description: String? = null,
     val hasAttendees: Boolean = false,
     val calendarId: Long = 0,
+    /** 내가 거절한 초대. */
+    val declined: Boolean = false,
+    /** 캘린더 앱에서 숨겨 둔 캘린더의 일정. */
+    val hidden: Boolean = false,
 )
 
 /** AI가 수정·삭제 대상으로 넘기는 값: "일정번호@회차시작". */

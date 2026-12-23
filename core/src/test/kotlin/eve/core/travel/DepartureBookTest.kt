@@ -57,4 +57,15 @@ class DepartureBookTest {
     }
 
     @Test fun onlineMeetingIsNotATrip() = assertTrue(DepartureBook().mergeCalendar(listOf(event(place = "Zoom")), now).trips.isEmpty())
+
+    @Test fun declinedAndHiddenEventsAreSkipped() = assertEquals(emptyList(),
+        DepartureBook().mergeCalendar(listOf(event(id = 1).copy(declined = true), event(id = 2, begin = at(16)).copy(hidden = true)), now).trips)
+
+    @Test fun wakeAfterFailureKeepsEarlierAlarm() {
+        val due = Trip("a", null, "x", at(15), to = GANGNAM, leadKnown = true)
+        val soon = due.copy(key = "b", route = TransitRoute(42, 0, emptyList()), stage = TripStage.WARNED)
+        assertEquals(at(14, 8), DepartureBook(listOf(due, soon)).wakeAfterFailure(at(14, 3), 10))
+        assertEquals(at(14, 13), DepartureBook(listOf(due)).wakeAfterFailure(at(14, 3), 10))
+        assertEquals(at(14, 13), DepartureBook().wakeAfterFailure(at(14, 3), 10))
+    }
 }
