@@ -1,0 +1,77 @@
+package eve.core.travel
+
+import eve.core.calendar.CalEvent
+import eve.core.calendar.ref
+import kotlinx.serialization.Serializable
+
+internal const val MIN_MS = 60_000L
+internal const val HOUR_MS = 60 * MIN_MS
+internal const val DEFAULT_LEAD_MS = 3 * HOUR_MS
+internal const val RECHECK_MIN = 20
+internal const val WARN_MIN = 10
+private const val FAR_SPEED_M_PER_H = 40_000.0
+
+/** PLANNED → 1차 계산 → FIRST_DONE → 2차 계산 → FINAL → 예고 → WARNED → 정각 → DONE */
+@Serializable
+enum class TripStage { PLANNED, FIRST_DONE, FINAL, WARNED, DONE }
+
+/** 알려 줄 이동 하나. to는 도착지 좌표이고, 현재 위치는 어디에도 저장하지 않는다. */
+@Serializable
+data class Trip(
+    val key: String,
+    val title: String?,
+    val placeText: String,
+    val arriveAt: Long,
+    val voice: Boolean = false,
+    val placeName: String? = null,
+    val to: GeoPoint? = null,
+    val leadMs: Long = DEFAULT_LEAD_MS,
+    val route: TransitRoute? = null,
+    val stale: Boolean = false,
+    val stage: TripStage = TripStage.PLANNED,
+    val retryAt: Long? = null,
+)
+
+@Serializable
+data class DepartureBook(val trips: List<Trip> = emptyList(), val quotaDay: String = "", val quotaUsed: Int = 0)
+
+fun DepartureBook.used(day: String): Int = if (quotaDay == day) quotaUsed else 0
+
+fun DepartureBook.spend(day: String): DepartureBook = copy(quotaDay = day, quotaUsed = used(day) + 1)
+
+fun DepartureBook.put(t: Trip): DepartureBook =
+    if (trips.any { it.key == t.key }) copy(trips = trips.map { if (it.key == t.key) t else it }) else copy(trips = trips + t)
+
+fun DepartureBook.mute(key: String): DepartureBook =
+    copy(trips = trips.map { if (it.key == key) it.copy(stage = TripStage.DONE) else it })
+
+fun DepartureBook.prune(now: Long): DepartureBook = copy(trips = trips.filter { it.arriveAt > now })
+
+/** 캘린더의 지금 상태에 맞춘다. 시각이나 장소가 바뀐 일정은 처음부터 다시, 사라진 일정은 버린다. */
+fun DepartureBook.mergeCalendar(events: List<CalEvent>, now: Long): DepartureBook {
+    val old = trips.associateBy { it.key }
+    val fresh = events
+        .filter { e -> !e.allDay && e.begin > now && e.place?.let { it.isNotBlank() && !isOnlinePlace(it) } == true }
+        .distinctBy { Triple(it.begin, it.title, it.place) } // 같은 일정이 여러 캘린더에 있을 때
+        .map { e ->
+            old[e.ref]?.takeIf { it.placeText == e.place }?.copy(title = e.title) ?: Trip(e.ref, e.title, e.place!!, e.begin)
+        }
+    return copy(trips = trips.filter { it.voice } + fresh).prune(now)
+}
+
+/** 1차 계산을 일정보다 얼마나 먼저 할지. 먼 곳은 더 일찍. */
+fun leadFor(meters: Double): Long = maxOf(DEFAULT_LEAD_MS, ((meters / FAR_SPEED_M_PER_H + 1) * HOUR_MS).toLong())
+
+fun leaveAt(t: Trip, bufferMin: Int): Long? = t.route?.let { t.arriveAt - (it.minutes + bufferMin) * MIN_MS }
+
+/** 다음에 할 일이 있는 시각. 할 일이 없으면 null, 바로 할 일이면 0. */
+fun nextAt(t: Trip, bufferMin: Int): Long? {
+    val leave = leaveAt(t, bufferMin)
+    return when (t.stage) {
+        TripStage.PLANNED -> t.retryAt ?: if (t.to == null) 0L else t.arriveAt - t.leadMs
+        TripStage.FIRST_DONE -> leave?.minus(RECHECK_MIN * MIN_MS)
+        TripStage.FINAL -> leave?.minus(WARN_MIN * MIN_MS)
+        TripStage.WARNED -> leave
+        TripStage.DONE -> null
+    }
+}
