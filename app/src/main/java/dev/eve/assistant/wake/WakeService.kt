@@ -77,6 +77,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -169,7 +170,16 @@ class WakeService : Service() {
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
         })
-        scope.launch { sheetOpen.collect { reevaluate() } }
+        scope.launch {
+            micHolders.collect { holders ->
+                reevaluate()
+                // 이름을 불러 통역을 열었으면, 답이 정해진 뒤 호출 대화를 끝내 마이크를 넘긴다.
+                if (HOLD_INTERPRET in holders && session != null) {
+                    app.controller.busy.first { !it }
+                    session?.cancel()
+                }
+            }
+        }
         getSystemService(AudioManager::class.java).registerAudioDeviceCallback(audioCallback, null)
         refreshHeadset(evaluate = false)
         getSystemService(ConnectivityManager::class.java).registerNetworkCallback(
@@ -218,7 +228,7 @@ class WakeService : Service() {
         val ready = Enrollment.isComplete(this) &&
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         // 앱 화면이나 어시스턴트 창을 보고 있을 땐 음성입력과 마이크가 겹치지 않게 쉰다.
-        val inFront = appInFront || sheetOpen.value
+        val inFront = appInFront || micHolders.value.isNotEmpty()
         val listen = ready && !paused && !inFront && session == null && reasons.isNotEmpty()
         if (listen && listenJob == null) startListening()
         if (!listen) stopListening()
@@ -294,7 +304,7 @@ class WakeService : Service() {
                 val mustVerify = Enrollment.loadSpeaker(this@WakeService) != null || playbackActive()
                 if (mustVerify && !withContext(Dispatchers.Default) { verifyVoice(hit.clip) }) {
                     Log.i(TAG, "wake ignored: not owner's voice")
-                    hit.rec?.let { runCatching { it.stop() }; it.release() }
+                    hit.rec?.let { runCatching { it.stop() }; it.release(); micUsers.update { n -> n - 1 } }
                     reevaluate()
                     return@launch
                 }
@@ -325,7 +335,7 @@ class WakeService : Service() {
         val aec = attachEchoCanceler(rec)
         val gate = VoiceGate()
         var keep = false
-        micBusy.value = true
+        micUsers.update { it + 1 }
         try {
             WakeEngine(this, WakeMatcher(templates, threshold)).use { engine ->
                 rec.startRecording()
@@ -347,7 +357,7 @@ class WakeService : Service() {
                         val len = SAMPLE_RATE * 3 / 2
                         val clip = ShortArray(len) { ring[(ringPos - len + it + ring.size) % ring.size] }
                         // 녹음 넘겨받기(EXTRA_AUDIO_SOURCE)는 안드로이드 13부터.
-                        keep = Build.VERSION.SDK_INT >= 33
+                        keep = Build.VERSION.SDK_INT >= 33 && kotlin.coroutines.coroutineContext.isActive
                         return Hit(clip, if (keep) rec else null, gate)
                     }
                 }
@@ -357,8 +367,8 @@ class WakeService : Service() {
             if (!keep) {
                 runCatching { rec.stop() }
                 rec.release()
+                micUsers.update { it - 1 }
             }
-            micBusy.value = false
         }
         return null
     }
@@ -439,7 +449,7 @@ class WakeService : Service() {
         val input = SpeechInput(this@WakeService)
         val bubble = WakeBubble { session?.cancel() }
         // 호출 때 연 마이크를 대화 내내 열어 둔다. 마이크를 새로 여는 동안 한 첫마디가 잘리지 않게.
-        val mic = LiveMic(rec)
+        val mic = LiveMic(rec) { micUsers.update { it - 1 } }
         // 녹음을 넘겨 인식할 수 있는지 미리 알아 둔다(시스템 인식기 확인은 최대 2초라 나중에 하면 늦다).
         val pcmCapable = async { OfflineAsr.isInstalled(this@WakeService) || input.canRecognizeOnDevice() }
         val savedReply = c.onReply
@@ -623,15 +633,17 @@ class WakeService : Service() {
 
         @Volatile private var appInFront = false
 
-        /** 버튼을 길게 눌러 뜨는 어시스턴트 창이 떠 있는지. */
-        private val sheetOpen = MutableStateFlow(false)
-        /** 이름 호출 대기가 마이크를 열고 있는지. */
-        private val micBusy = MutableStateFlow(false)
+        const val HOLD_INTERPRET = "interpret"
 
-        fun setSheetOpen(open: Boolean) { sheetOpen.value = open }
+        /** 마이크를 써야 해서 이름 호출 대기를 쉬게 하는 화면들(어시스턴트 창, 통역). */
+        private val micHolders = MutableStateFlow<Set<String>>(emptySet())
+        /** 이름 호출(대기·대화)이 열어 둔 마이크 수. */
+        private val micUsers = MutableStateFlow(0)
 
-        /** 이름 호출 대기가 마이크를 놓을 때까지 기다린다(보통 0.3초 안, 길어도 1초). */
-        suspend fun awaitMicFree() { withTimeoutOrNull(1_000) { micBusy.first { !it } } }
+        fun holdMic(who: String, on: Boolean) = micHolders.update { if (on) it + who else it - who }
+
+        /** 이름 호출이 마이크를 놓을 때까지 기다린다(보통 0.3초 안, 길어도 1초). */
+        suspend fun awaitMicFree() { withTimeoutOrNull(1_000) { micUsers.first { it <= 0 } } }
 
         /** 앱 메인 화면이 보이는지 알려 준다. 서비스가 떠 있으면 바로 다시 판단. */
         fun setAppInFront(context: Context, visible: Boolean) {
@@ -673,7 +685,7 @@ private fun readChunk(rec: AudioRecord, chunk: ShortArray): Boolean {
  * 대화 동안 열어 두는 마이크. 별도 스레드가 80ms씩 계속 읽어 쌓아 두고(최근 약 20초) [read]로 꺼내 쓴다.
  * [close]하면 읽기를 멈추고 녹음기를 닫는다.
  */
-private class LiveMic(private val rec: AudioRecord) {
+private class LiveMic(private val rec: AudioRecord, private val onReleased: () -> Unit) {
     private val ch = Channel<ShortArray>(256, BufferOverflow.DROP_OLDEST)
     @Volatile var closed = false
         private set
@@ -687,6 +699,7 @@ private class LiveMic(private val rec: AudioRecord) {
                 ch.close()
                 runCatching { rec.stop() }
                 rec.release()
+                onReleased()
             }
         }, "eve-live-mic").apply { isDaemon = true }.start()
     }
