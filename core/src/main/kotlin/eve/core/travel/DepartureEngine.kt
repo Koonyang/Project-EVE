@@ -14,6 +14,8 @@ private const val CANCEL_HORIZON_MS = 30 * 24 * HOUR_MS
 private const val NEAR_RECHECK_MS = 30 * MIN_MS
 private const val ON_TIME_MS = 2 * MIN_MS
 private const val PLACE_RETRY_MS = 30 * MIN_MS
+/** TMAP에서 받은 좌표는 24시간 넘게 쓰지 않는다(약관). 계산할 시간을 빼고 23시간. */
+private const val PLACE_KEEP_MS = 23 * HOUR_MS
 private const val LOW_QUOTA = 2
 private const val MAX_OPTIONS = 3
 private const val MAX_CANCEL_OPTIONS = 5
@@ -85,6 +87,7 @@ class DepartureEngine(private val ports: DeparturePorts, private val now: () -> 
         when (t.stage) {
             TripStage.PLANNED -> when {
                 t.to == null -> findPlace(t, here)
+                (t.foundAt ?: 0L) + PLACE_KEEP_MS <= now() -> findPlace(t.copy(to = null, foundAt = null, leadKnown = false), here)
                 !t.leadKnown && now() < t.arriveAt - t.leadMs -> setLead(t, t.to, here)
                 else -> firstRoute(t, t.to, here)
             }
@@ -108,7 +111,7 @@ class DepartureEngine(private val ports: DeparturePorts, private val now: () -> 
             update(book.markAsked(t.placeText))
             return finish(t, unknownPlaceNotice(t))
         }
-        setLead(t.copy(placeName = pick.place.name, retryAt = null), pick.place.point, here)
+        setLead(t.copy(placeName = pick.place.name, retryAt = null, foundAt = now()), pick.place.point, here)
     }
 
     /** 먼 곳이면 일찍 계산하도록 정한다. 위치를 모르면 조금 뒤 다시 본다. */
@@ -215,7 +218,7 @@ class DepartureEngine(private val ports: DeparturePorts, private val now: () -> 
         resolveFor(to) { place ->
             val lead = ports.location()?.let { leadFor(distanceMeters(it, place.point)) }
             update(book.put(Trip("voice:$arriveBy:${place.name}", null, to, arriveBy, voice = true,
-                placeName = place.name, to = place.point, leadMs = lead ?: DEFAULT_LEAD_MS, leadKnown = lead != null,
+                placeName = place.name, to = place.point, foundAt = now(), leadMs = lead ?: DEFAULT_LEAD_MS, leadKnown = lead != null,
                 retryAt = if (lead == null && now() < arriveBy - DEFAULT_LEAD_MS) now() else null)))
             "${dayHm(arriveBy, now(), ports.zone)}까지 ${place.name}, 나갈 때 알려줄게"
         }

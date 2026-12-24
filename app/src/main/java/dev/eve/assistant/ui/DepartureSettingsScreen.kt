@@ -71,14 +71,13 @@ fun DepartureSettings(app: EveApp, modifier: Modifier = Modifier) {
                     !on -> { app.departures.setEnabled(false); enabled = false; msg = "" }
                     !save() -> Unit
                     s.tmapKey.isBlank() -> msg = "TMAP 키를 먼저 넣어 주세요."
-                    !s.naverConfigured -> msg = "장소를 찾으려면 '웹 검색' 설정에서 네이버 키를 먼저 넣어 주세요."
                     else -> { app.departures.setEnabled(true); enabled = true; msg = ""; launcher.launch(perms) }
                 }
             })
         }
         Text(
             "캘린더에 장소가 적힌 약속이 있으면 대중교통으로 걸리는 시간을 구해서, 나갈 시각 10분 전과 정각에 알려줘요.\n\n" +
-                "현재 위치와 목적지는 TMAP으로, 일정의 장소 이름은 네이버로 보내요. 위치는 저장하지 않아요.",
+                "현재 위치와 목적지, 일정의 장소 이름은 TMAP으로 보내요. 위치는 저장하지 않아요.",
             style = MaterialTheme.typography.bodySmall, color = EveColors.SubText,
         )
         if (enabled) {
@@ -99,7 +98,7 @@ fun DepartureSettings(app: EveApp, modifier: Modifier = Modifier) {
         }
         OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), label = { Text("TMAP 앱 키") }, singleLine = true,
             visualTransformation = PasswordVisualTransformation())
-        Text("openapi.sk.com에서 앱을 만들고 'TMAP 대중교통' 상품을 신청하면 나와요.",
+        Text("openapi.sk.com에서 앱을 만들고 'TMAP 대중교통'(길찾기)과 'TMAP'(장소 찾기) 상품을 둘 다 신청하세요.",
             style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
         val number = KeyboardOptions(keyboardType = KeyboardType.Number)
         OutlinedTextField(buffer, { buffer = it }, Modifier.fillMaxWidth(), label = { Text("여유 시간(분)") }, singleLine = true, keyboardOptions = number)

@@ -148,8 +148,8 @@ object ToolCatalog {
             "ref" to ("string" to "calendar_list 결과의 [ ] 안 값"),
             "scope" to ("string" to "반복 일정일 때 this(이번만)|all(전체)"),
         )),
-        tool("web_search", "인터넷에서 찾아 답한다(최신 정보·맛집·뉴스 등). 답할 때 출처 링크 하나를 붙인다", listOf("query"), mapOf(
-            "query" to ("string" to "검색어"),
+        tool("web_search", "인터넷에서 찾아 답한다(최신 정보·맛집·뉴스 등). 결과의 날짜를 보고 오래된 글은 믿지 않는다. 답할 때 출처 링크 하나를 붙인다", listOf("query"), mapOf(
+            "query" to ("string" to "검색어. 날씨·시세·행사처럼 때가 중요하면 날짜를 넣는다"),
             "kind" to ("string" to "web|news|blog|local, 기본 web. 가게·장소는 local"),
         )),
         tool("read_page", "웹페이지 본문을 읽는다. web_search 결과 링크를 더 자세히 볼 때", listOf("url"), mapOf(

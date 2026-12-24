@@ -142,10 +142,10 @@ class DepartureEngineTest {
         assertEquals(emptyList(), p.kinds)
     }
 
-    @Test fun placeLookupKeyErrorNamesNaver() = runTest {
+    @Test fun placeLookupKeyErrorNamesTmapProduct() = runTest {
         p.found = { throw TravelException(TravelError.KEY) }
         p.tickAt(at(12)); p.tickAt(at(12, 10)); p.tickAt(at(12, 20))
-        assertEquals("강남역 15:00 약속 · 네이버 검색 키를 확인해 줘", p.notices.single().text)
+        assertEquals("강남역 15:00 약속 · TMAP 키로 장소를 못 찾았어. openapi.sk.com에서 'TMAP' 상품도 신청했는지 확인해 줘", p.notices.single().text)
     }
 
     @Test fun noLocationDoesNotSpendQuota() = runTest {
@@ -206,6 +206,26 @@ class DepartureEngineTest {
         p.found = { emptyList() }
         assertEquals("장소를 못 찾았어: 어딘가", p.engine.reserve("어딘가", at(16)))
         assertEquals(1, p.book.trips.size)
+    }
+
+    @Test fun placeFoundADayAgoIsLookedUpAgain() = runTest {
+        p.events = emptyList(); p.clock = at(9)
+        p.engine.reserve("강남역", at(15)); p.engine.reserve("강남역", at(15, day = 25))
+        assertEquals(2, p.placeCalls)
+        p.tickAt(at(12))
+        assertEquals(2, p.placeCalls)
+        p.tickAt(at(12, day = 25))
+        assertEquals(3, p.placeCalls)
+        assertEquals(2, p.departs.size)
+    }
+
+    @Test fun oldPlaceIsNotUsedWhenLookupFails() = runTest {
+        p.events = emptyList(); p.clock = at(9)
+        p.engine.reserve("강남역", at(15, day = 25))
+        p.found = { throw TravelException(TravelError.NETWORK) }
+        assertEquals(at(12, 10, day = 25), p.tickAt(at(12, day = 25)))
+        assertEquals(0, p.departs.size)
+        assertNull(p.book.trips.single().to)
     }
 
     @Test fun reserveForTomorrowSaysTheDate() = runTest {

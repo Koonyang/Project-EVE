@@ -32,8 +32,8 @@ fun routeReason(e: TravelError): String = when (e) {
 }
 
 internal fun placeReason(e: TravelError): String = when (e) {
-    TravelError.KEY -> "네이버 검색 키를 확인해 줘"
-    TravelError.QUOTA -> "오늘 네이버 검색을 다 썼어"
+    TravelError.KEY -> "TMAP 키로 장소를 못 찾았어. openapi.sk.com에서 'TMAP' 상품도 신청했는지 확인해 줘"
+    TravelError.QUOTA -> "오늘 장소 검색을 다 썼어"
     TravelError.NETWORK -> routeReason(e)
     TravelError.NO_ROUTE, TravelError.SERVER -> "장소 검색 서버 오류"
 }

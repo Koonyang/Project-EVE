@@ -26,6 +26,8 @@ data class Trip(
     val voice: Boolean = false,
     val placeName: String? = null,
     val to: GeoPoint? = null,
+    /** 도착지 좌표를 찾은 시각. 약관상 하루 넘게 쓰지 않으려고 둔다. */
+    val foundAt: Long? = null,
     val leadMs: Long = DEFAULT_LEAD_MS,
     /** 위치를 알아서 거리에 맞게 leadMs를 정했는지. */
     val leadKnown: Boolean = false,

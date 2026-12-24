@@ -39,9 +39,9 @@ class OffCallerThreadTest {
         assertTrue(readers.isNotEmpty() && readers.none { it.startsWith("caller-main") }, readers.toString())
     }
 
-    @Test fun naverReadOffCaller() {
-        val server = MockWebServer().apply { start(); enqueue(MockResponse().setBody("""{"items":[]}""")) }
-        onCaller { NaverSearch(http, "a", "b", server.url("/v1/search").toString().trimEnd('/')).search("q", SearchKind.WEB) }
+    @Test fun searchReadOffCaller() {
+        val server = MockWebServer().apply { start(); enqueue(MockResponse().setBody("""{"results":[]}""")) }
+        onCaller { TavilySearch(http, "a", server.url("/").toString().trimEnd('/')).search("q", SearchKind.WEB) }
         server.shutdown()
         assertTrue(readers.isNotEmpty() && readers.none { it.startsWith("caller-main") }, readers.toString())
     }

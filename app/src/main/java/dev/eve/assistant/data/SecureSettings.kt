@@ -17,6 +17,11 @@ import javax.crypto.spec.GCMParameterSpec
 class SecureSettings(context: Context) {
     private val prefs = context.getSharedPreferences("eve_settings", Context.MODE_PRIVATE)
 
+    init {
+        // 더는 안 쓰는 네이버 검색 키를 남겨 두지 않는다.
+        if (prefs.contains("naver_id") || prefs.contains("naver_secret")) prefs.edit().remove("naver_id").remove("naver_secret").apply()
+    }
+
     var baseUrl: String
         get() = prefs.getString("base_url", null) ?: PRESETS[0].baseUrl
         set(v) = prefs.edit().putString("base_url", v.trim()).apply()
@@ -95,16 +100,10 @@ class SecureSettings(context: Context) {
     fun setAxiomMode(f: eve.core.axiom.AxiomFeature, m: eve.core.axiom.AxiomMode) =
         prefs.edit().putString("axiom_mode_${f.wire}", m.name).apply()
 
-    /** 네이버 검색 API 키. API 키와 같은 방식으로 암호화. */
-    var naverId: String
-        get() = prefs.getString("naver_id", null)?.let { decrypt(it) }.orEmpty()
-        set(v) = prefs.edit().putString("naver_id", encrypt(v.trim())).apply()
-
-    var naverSecret: String
-        get() = prefs.getString("naver_secret", null)?.let { decrypt(it) }.orEmpty()
-        set(v) = prefs.edit().putString("naver_secret", encrypt(v.trim())).apply()
-
-    val naverConfigured: Boolean get() = naverId.isNotBlank() && naverSecret.isNotBlank()
+    /** Tavily 검색 키. API 키와 같은 방식으로 암호화. */
+    var tavilyKey: String
+        get() = prefs.getString("tavily_key", null)?.let { decrypt(it) }.orEmpty()
+        set(v) = prefs.edit().putString("tavily_key", encrypt(v.trim())).apply()
 
     /** 장소가 있는 일정의 출발 알림. 기본 꺼짐, 위치 전송 안내를 보고 켜야 한다. */
     var departureEnabled: Boolean
@@ -116,7 +115,7 @@ class SecureSettings(context: Context) {
         get() = prefs.getInt("departure_buffer", 10)
         set(v) = prefs.edit().putInt("departure_buffer", v).apply()
 
-    /** TMAP 대중교통 앱 키. API 키와 같은 방식으로 암호화. */
+    /** TMAP 앱 키(대중교통·장소 검색). API 키와 같은 방식으로 암호화. */
     var tmapKey: String
         get() = prefs.getString("tmap_key", null)?.let { decrypt(it) }.orEmpty()
         set(v) = prefs.edit().putString("tmap_key", encrypt(v.trim())).apply()

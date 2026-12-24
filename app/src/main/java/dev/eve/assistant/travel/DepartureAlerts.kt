@@ -25,8 +25,8 @@ import eve.core.travel.DepartureEngine
 import eve.core.travel.DepartureNotice
 import eve.core.travel.DeparturePorts
 import eve.core.travel.GeoPoint
-import eve.core.travel.NaverPlaces
 import eve.core.travel.PlaceFinder
+import eve.core.travel.TmapPlaces
 import eve.core.travel.TmapTransit
 import eve.core.travel.TransitRouter
 import java.time.ZoneId
@@ -54,7 +54,7 @@ class DepartureAlerts(private val app: EveApp, private val settings: SecureSetti
         override val zone: ZoneId get() = ZoneId.systemDefault()
         override val bufferMin get() = settings.departureBufferMin
         override val dailyLimit get() = settings.tmapDailyLimit
-        override val places: PlaceFinder get() = NaverPlaces(http, settings.naverId, settings.naverSecret)
+        override val places: PlaceFinder get() = TmapPlaces(http, settings.tmapKey)
         override val router: TransitRouter get() = TmapTransit(http, settings.tmapKey)
         override suspend fun events(from: Long, to: Long): List<CalEvent>? =
             if (app.calendar.hasRead()) runCatching { app.calendar.list(from, to) }.getOrNull() else null
@@ -71,7 +71,6 @@ class DepartureAlerts(private val app: EveApp, private val settings: SecureSetti
         fun ms(s: String) = parseWhen(s, ports.zone)?.first
         if (a is Action.DepartureCancel) return@withContext engine.cancel(a.to, a.arriveBy?.let(::ms)).also { wake() }
         when {
-            !settings.naverConfigured -> return@withContext "설정 > 웹 검색에서 네이버 키를 넣어 줘"
             settings.tmapKey.isBlank() -> return@withContext "설정 > 출발 알림에서 TMAP 키를 넣어 줘"
             !hasLocation(app) -> return@withContext "설정 > 출발 알림에서 위치 권한을 허용해 줘"
         }

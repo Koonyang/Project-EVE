@@ -9,25 +9,17 @@ import okhttp3.Response
 /** 웹 요청에 쓰는 일반 클라이언트 이름(개인정보 없음). */
 const val WEB_UA = "Mozilla/5.0 (Android) EVE"
 
-enum class SearchKind(val wire: String, val naverPath: String) {
-    WEB("web", "webkr"), NEWS("news", "news"), BLOG("blog", "blog"), LOCAL("local", "local"),
-}
+enum class SearchKind(val wire: String) { WEB("web"), NEWS("news"), BLOG("blog"), LOCAL("local") }
 
 data class SearchHit(val title: String, val snippet: String, val link: String)
 
 /** 사용자에게 그대로 보여 줄 수 있는 짧은 이유를 담는다. */
 class WebSearchException(message: String) : Exception(message)
 
-/** 검색 소스. 네이버 말고 다른 소스를 붙일 때 이걸 구현한다. */
+/** 검색 소스. 다른 소스를 붙일 때 이걸 구현한다. */
 interface WebSearch {
     suspend fun search(query: String, kind: SearchKind): List<SearchHit>
 }
-
-private val TAG = Regex("<[^>]*>")
-
-fun stripTags(s: String): String = s.replace(TAG, "")
-    .replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&#39;", "'").replace("&apos;", "'")
-    .replace("&nbsp;", " ").replace("&amp;", "&").trim()
 
 fun formatHits(hits: List<SearchHit>): String =
     if (hits.isEmpty()) "검색 결과 없음"
