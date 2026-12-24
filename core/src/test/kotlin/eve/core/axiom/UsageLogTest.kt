@@ -20,7 +20,7 @@ class UsageLogTest {
         assertEquals(UsageEvent(5, "open_url"), usageEventFor(Action.OpenUrl("https://x.y/secret"), 5))
         assertEquals(UsageEvent(5, "operate_screen", app = "쿠팡"), usageEventFor(Action.OperateScreen("출석체크", "쿠팡"), 5))
         listOf(Action.Remember("x"), Action.Forget("x"), Action.RecallMemory("x"), Action.Calculate("1+1"))
-            .plus(listOf(Action.TravelTime("병원", null), Action.DepartureAlert("병원", "2026-12-23T15:00"), Action.DepartureCancel("병원"), Action.Interpret("일본어")))
+            .plus(listOf(Action.NearbyPlace("약국"), Action.TravelTime("병원", null), Action.DepartureAlert("병원", "2026-12-23T15:00"), Action.DepartureCancel("병원"), Action.Interpret("일본어")))
             .forEach { assertNull(usageEventFor(it, 5)) }
     }
 

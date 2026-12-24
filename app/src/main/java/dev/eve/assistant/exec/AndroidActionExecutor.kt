@@ -115,6 +115,17 @@ class AndroidActionExecutor(
         }
     }
 
+    /** 직접 찾고, 안 되면 네이버지도에서 그 검색어를 연다. */
+    private suspend fun nearby(query: String): String =
+        when (val r = (context.applicationContext as dev.eve.assistant.EveApp).departures.nearby(query)) {
+            is eve.core.travel.NearbyResult.Found -> r.text
+            is eve.core.travel.NearbyResult.Missed -> {
+                val word = eve.core.travel.nearbyQuery(query)
+                val opened = searchUrl("네이버지도", word)?.let { view(it) == null } ?: false
+                r.reason + if (opened) ". 대신 네이버지도에서 '$word' 검색을 열었어" else ""
+            }
+        }
+
     private val guard = ActionGuard(
         security = securityProvider,
         confirm = { title, detail -> gate.ask(title, detail) },
@@ -136,6 +147,7 @@ class AndroidActionExecutor(
         is Action.OpenUrl -> "열기" to action.url
         is Action.RunRoutine -> "루틴 실행" to action.name
         is Action.OperateScreen -> "화면 조작" to (action.app?.let { "$it: " }.orEmpty() + action.goal)
+        is Action.NearbyPlace -> "주변 찾기" to action.query
         is Action.TravelTime -> "길찾기" to action.to
         is Action.DepartureAlert -> "출발 알림" to "${action.to} · ${action.arriveBy.replace('T', ' ')}까지"
         is Action.DepartureCancel -> "출발 알림 끄기" to action.to
@@ -220,6 +232,8 @@ class AndroidActionExecutor(
 
         is Action.CalendarList, is Action.CalendarAdd, is Action.CalendarUpdate, is Action.CalendarDelete ->
             (context.applicationContext as dev.eve.assistant.EveApp).calendarActions.run(action)
+
+        is Action.NearbyPlace -> nearby(action.query)
 
         is Action.TravelTime, is Action.DepartureAlert, is Action.DepartureCancel ->
             (context.applicationContext as dev.eve.assistant.EveApp).departures.run(action)

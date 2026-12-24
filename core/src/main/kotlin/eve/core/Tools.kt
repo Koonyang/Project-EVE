@@ -45,6 +45,8 @@ sealed interface Action {
     data class TravelTime(val to: String, val arriveBy: String?) : Action
     data class DepartureAlert(val to: String, val arriveBy: String) : Action
     data class DepartureCancel(val to: String, val arriveBy: String? = null) : Action
+    /** 지금 있는 곳에서 가까운 곳을 찾는다. */
+    data class NearbyPlace(val query: String) : Action
     /** 마주 앉은 상대와 말하는 통역 화면을 연다. language가 null이면 마지막에 쓴 언어. */
     data class Interpret(val language: String?) : Action
 }
@@ -159,6 +161,9 @@ object ToolCatalog {
             "to" to ("string" to PLACE_DESC),
             "arrive_by" to ("string" to "도착해야 하는 시각 YYYY-MM-DDTHH:mm(선택)"),
         )),
+        tool("nearby_place", "현재 위치에서 가까운 곳과 거리, 걸어서 걸리는 시간을 찾는다(버스정류장, 지하철역, 편의점, 약국 등). 현재 위치는 이 도구가 알아낸다", listOf("query"), mapOf(
+            "query" to ("string" to "찾을 곳의 종류나 이름만. 예: 버스정류장, 약국, 스타벅스"),
+        )),
         tool("departure_alert", "도착 시각에 맞춰 나갈 때가 되면 알려 주도록 예약한다. 캘린더에 장소가 있는 일정은 자동으로 알리니 따로 예약하지 않는다. 시각을 바꿀 때는 옛 예약을 departure_cancel로 끄고 새로 예약한다", listOf("to", "arrive_by"), mapOf(
             "to" to ("string" to PLACE_DESC),
             "arrive_by" to ("string" to "도착해야 하는 시각 YYYY-MM-DDTHH:mm"),
@@ -236,6 +241,7 @@ object ToolParser {
             )
             "calendar_delete" -> Action.CalendarDelete(o.ref(), o.scope())
             "travel_time" -> Action.TravelTime(o.str("to"), o.clock("arrive_by", optional = true))
+            "nearby_place" -> Action.NearbyPlace(o.str("query"))
             "departure_alert" -> Action.DepartureAlert(o.str("to"), o.clock("arrive_by")!!)
             "departure_cancel" -> Action.DepartureCancel(o.str("to"), o.clock("arrive_by", optional = true))
             "interpret" -> Action.Interpret(o.optStr("language"))

@@ -48,7 +48,7 @@ class ToolsTest {
     }
 
     @Test fun catalogHasAllTools() = assertEquals(
-        setOf("set_alarm", "set_timer", "find_contact", "send_sms", "call", "open_app", "search_in_app", "open_url", "run_routine", "operate_screen", "remember", "forget", "calculate", "recall_memory", "look_at_screen", "device_control", "calendar_list", "calendar_add", "calendar_update", "calendar_delete", "web_search", "read_page", "travel_time", "departure_alert", "departure_cancel", "interpret"),
+        setOf("set_alarm", "set_timer", "find_contact", "send_sms", "call", "open_app", "search_in_app", "open_url", "run_routine", "operate_screen", "remember", "forget", "calculate", "recall_memory", "look_at_screen", "device_control", "calendar_list", "calendar_add", "calendar_update", "calendar_delete", "web_search", "read_page", "travel_time", "nearby_place", "departure_alert", "departure_cancel", "interpret"),
         ToolCatalog.specs.map { it.function.name }.toSet())
 
     @Test fun parsesCalendarAdd() =
@@ -87,6 +87,7 @@ class ToolsTest {
     @Test fun readPageRejectsNonUrl() = assertTrue(ToolParser.parse("read_page", """{"url":"그 페이지"}""").isFailure)
 
     @Test fun parsesDepartureTools() {
+        assertEquals(Action.NearbyPlace("버스정류장"), ToolParser.parse("nearby_place", """{"query":"버스정류장"}""").getOrThrow())
         assertEquals(Action.TravelTime("강남역", null), ToolParser.parse("travel_time", """{"to":"강남역"}""").getOrThrow())
         assertEquals(Action.TravelTime("강남역", "2026-12-23T15:00"),
             ToolParser.parse("travel_time", """{"to":"강남역","arrive_by":"2026-12-23T15:00"}""").getOrThrow())

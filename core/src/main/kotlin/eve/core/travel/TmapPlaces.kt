@@ -6,6 +6,7 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -15,7 +16,7 @@ class TmapPlaces(
     private val http: OkHttpClient,
     private val key: String,
     private val base: String = "https://apis.openapi.sk.com",
-) : PlaceFinder {
+) : PlaceFinder, NearbyFinder {
     @Serializable private data class Reply(val searchPoiInfo: Info? = null)
     @Serializable private data class Info(val pois: Pois? = null)
     @Serializable private data class Pois(val poi: List<Poi> = emptyList())
@@ -36,11 +37,37 @@ class TmapPlaces(
             .addQueryParameter("resCoordType", "WGS84GEO")
             .addQueryParameter("count", "5")
             .build()
+        search(url)
+    }
+
+    /** 업종 이름이면 주변 검색을 먼저, 안 되면 이름 검색을 거리순으로. */
+    override suspend fun around(query: String, center: GeoPoint): List<Place> = withContext(Dispatchers.IO) {
+        fun url(path: String, vararg extra: Pair<String, String>) = "$base$path".toHttpUrl().newBuilder().apply {
+            addQueryParameter("version", "1")
+            extra.forEach { (k, v) -> addQueryParameter(k, v) }
+            addQueryParameter("centerLon", center.lng.toString())
+            addQueryParameter("centerLat", center.lat.toString())
+            addQueryParameter("radius", AROUND_KM)
+            addQueryParameter("reqCoordType", "WGS84GEO")
+            addQueryParameter("resCoordType", "WGS84GEO")
+            addQueryParameter("count", "20")
+        }.build()
+        val byKind = if (query !in KINDS) emptyList() else try {
+            search(url("/tmap/pois/search/around", "categories" to query))
+        } catch (e: TravelException) {
+            if (e.error != TravelError.SERVER) throw e
+            emptyList() // 모르는 업종이면 이름으로 찾는다
+        }
+        byKind.ifEmpty { search(url("/tmap/pois", "searchKeyword" to query, "searchtypCd" to "R")) }
+            .filter { distanceMeters(center, it.point) <= AROUND_M }
+    }
+
+    private suspend fun search(url: HttpUrl): List<Place> {
         val text = fetch(http, Request.Builder().url(url).header("appKey", key).header("Accept", "application/json").build())
-        if (text.isBlank()) return@withContext emptyList() // 결과가 없으면 204
+        if (text.isBlank()) return emptyList() // 결과가 없으면 204
         val reply = runCatching { EveJson.decodeFromString(Reply.serializer(), text) }.getOrNull()
         val info = reply?.searchPoiInfo ?: throw TravelException(TravelError.SERVER)
-        info.pois?.poi.orEmpty().mapNotNull(::toPlace)
+        return info.pois?.poi.orEmpty().mapNotNull(::toPlace)
     }
 
     private fun toPlace(p: Poi): Place? {
@@ -57,6 +84,10 @@ class TmapPlaces(
     }
 
     private companion object {
+        const val AROUND_KM = "3"
+        /** 반경을 무시하고 온 먼 결과는 버린다. */
+        const val AROUND_M = 3_500.0
+        val KINDS = setOf("버스정류장", "지하철", "편의점", "약국", "병원", "은행", "주유소", "주차장", "카페", "마트", "화장실")
         /** "강남역[2호선]"처럼 이름 끝에 붙는 노선 표시. */
         val LINE = Regex("\\[[^\\]]*\\]$")
     }

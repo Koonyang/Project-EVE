@@ -25,10 +25,12 @@ import eve.core.travel.DepartureEngine
 import eve.core.travel.DepartureNotice
 import eve.core.travel.DeparturePorts
 import eve.core.travel.GeoPoint
+import eve.core.travel.NearbyResult
 import eve.core.travel.PlaceFinder
 import eve.core.travel.TmapPlaces
 import eve.core.travel.TmapTransit
 import eve.core.travel.TransitRouter
+import eve.core.travel.nearbyPlaces
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
@@ -42,6 +44,7 @@ private const val WATCH = "departure_calendar_watch"
 private const val SCAN = "departure_scan"
 /** 알람 수신기가 쓸 수 있는 시간(시스템 제한 60초)보다 짧게. */
 private const val BUDGET_MS = 45_000L
+private const val NEARBY_FRESH_MS = 30_000L
 
 /** 출발 알림의 안드로이드 쪽: 엔진에 위치·일정·키를 대 주고, 엔진이 말한 시각에 깨운다. */
 class DepartureAlerts(private val app: EveApp, private val settings: SecureSettings) {
@@ -80,6 +83,15 @@ class DepartureAlerts(private val app: EveApp, private val settings: SecureSetti
                 if (!settings.departureEnabled) "설정 > 출발 알림을 먼저 켜 줘"
                 else ms(a.arriveBy)?.let { engine.reserve(a.to, it) }.also { wake() } ?: "시각을 못 알아들었어"
             else -> "지원하지 않는 동작"
+        }
+    }
+
+    /** 가까운 곳. 걷는 중일 수 있어 위치를 새로 잡는다. */
+    suspend fun nearby(query: String): NearbyResult = withContext(Dispatchers.IO) {
+        when {
+            settings.tmapKey.isBlank() -> NearbyResult.Missed("설정 > 출발 알림에서 TMAP 키를 넣어 줘")
+            !hasLocation(app) -> NearbyResult.Missed("설정 > 출발 알림에서 위치 권한을 허용해 줘")
+            else -> nearbyPlaces(TmapPlaces(http, settings.tmapKey), currentLocation(app, NEARBY_FRESH_MS), query)
         }
     }
 

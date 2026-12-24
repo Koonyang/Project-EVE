@@ -117,7 +117,7 @@ class ActionGuardTest {
     }
 
     @Test fun departureFollowsAppLaunchRules() {
-        listOf(Action.TravelTime("강남역", null), Action.DepartureAlert("강남역", "2026-12-23T15:00"), Action.DepartureCancel("강남역")).forEach { a ->
+        listOf(Action.NearbyPlace("약국"), Action.TravelTime("강남역", null), Action.DepartureAlert("강남역", "2026-12-23T15:00"), Action.DepartureCancel("강남역")).forEach { a ->
             assertEquals(Decision.ALLOW, decide(a, SecurityContext(), false))
             assertEquals(Decision.REQUIRE_UNLOCK, decide(a, SecurityContext(locked = true), false))
             assertEquals(Decision.REQUIRE_UNLOCK, decide(a, SecurityContext(locked = true, voiceVerified = true), false))

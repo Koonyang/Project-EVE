@@ -77,7 +77,7 @@ fun DepartureSettings(app: EveApp, modifier: Modifier = Modifier) {
         }
         Text(
             "캘린더에 장소가 적힌 약속이 있으면 대중교통으로 걸리는 시간을 구해서, 나갈 시각 10분 전과 정각에 알려줘요.\n\n" +
-                "현재 위치와 목적지, 일정의 장소 이름은 TMAP으로 보내요. 위치는 저장하지 않아요.",
+                "현재 위치와 목적지, 일정의 장소 이름은 TMAP으로 보내요. 위치는 저장하지 않아요. 이 키는 '근처 약국'처럼 주변을 찾을 때도 써요(출발 알림을 꺼도 돼요).",
             style = MaterialTheme.typography.bodySmall, color = EveColors.SubText,
         )
         if (enabled) {
