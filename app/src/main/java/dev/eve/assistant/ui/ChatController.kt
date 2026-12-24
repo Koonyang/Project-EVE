@@ -73,7 +73,9 @@ class ChatController(
     val talks = eve.core.memory.TalkKeeper(
         dev.eve.assistant.data.TalkFile(appContext, settings), scope,
         enabled = { settings.talkMemoryEnabled },
-        client = { if (settings.isConfigured) newChatClient() else null },
+        client = {
+            if (settings.isConfigured) eve.core.lightClientFor(settings.baseUrl, settings.apiKey, settings.model, settings.fallbackModel) else null
+        },
     )
     private val executor = AndroidActionExecutor(
         appContext, gate,
@@ -119,7 +121,7 @@ class ChatController(
     private val routineSpeaker by lazy { Speaker(appContext, settings) }
     private var job: Job? = null
 
-    /** 요청마다 새로 만든다. 과부하로 예비 모델에 넘어가면 몇 분간(FallbackHold) 예비 모델을 바로 쓴다. */
+    /** 요청마다 새로 만든다. 과부하나 한도 초과로 예비 모델에 넘어가면 한동안(FallbackHold) 예비 모델을 바로 쓴다. */
     private fun newChatClient(effort: eve.core.ThinkingEffort = eve.core.ThinkingEffort.AUTO) =
         eve.core.chatClientFor(settings.baseUrl, settings.apiKey, settings.model, settings.fallbackModel, effort = effort)
 

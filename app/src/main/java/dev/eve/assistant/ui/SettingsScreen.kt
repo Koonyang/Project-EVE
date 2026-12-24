@@ -182,7 +182,7 @@ fun PresetSettings(settings: SecureSettings, onSaved: () -> Unit, modifier: Modi
         OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(),
             label = { Text("모델 이름") }, singleLine = true)
         OutlinedTextField(fallbackModel, { fallbackModel = it }, Modifier.fillMaxWidth(),
-            label = { Text("예비 모델 (서버 과부하 때만, 비우면 안 씀)") }, singleLine = true)
+            label = { Text("예비 모델 (과부하·한도 초과 때, 비우면 안 씀)") }, singleLine = true)
         OutlinedTextField(strongModel, { strongModel = it }, Modifier.fillMaxWidth(),
             label = { Text("센 모델 (어려운 질문만, 비우면 안 씀)") }, singleLine = true)
         OutlinedTextField(apiKey, { apiKey = it }, Modifier.fillMaxWidth(),

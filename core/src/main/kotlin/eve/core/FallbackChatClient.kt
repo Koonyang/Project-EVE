@@ -6,8 +6,8 @@ object ChatLog {
 }
 
 /**
- * 과부하가 나면 일정 시간(기본 5분) 동안 원래 모델을 건너뛰고 예비 모델로 바로 보낸다.
- * 과부하가 잦을 때 요청마다 원래 모델의 503을 기다리는 시간을 없애려고.
+ * 과부하나 한도 초과가 나면 한동안 원래 모델을 건너뛰고 예비 모델로 바로 보낸다.
+ * 요청마다 원래 모델의 실패를 기다리는 시간을 없애려고.
  * 앱 전체(대화·알림·화면·통화)가 하나를 같이 쓴다.
  */
 class FallbackHold(
@@ -16,18 +16,32 @@ class FallbackHold(
 ) {
     companion object {
         const val DEFAULT_HOLD_MS = 5 * 60_000L
+        /** 언제 풀리는지 모르는 한도 초과(하루 한도 등)일 때 쉬는 시간. */
+        const val QUOTA_HOLD_MS = 60 * 60_000L
         val shared = FallbackHold()
     }
 
     @Volatile private var until = 0L
 
+    /** 쉬는 이유가 한도 초과인지(아니면 과부하). */
+    @Volatile var quota = false
+        private set
+
     fun active(): Boolean = clock() < until
-    fun trip() { until = clock() + holdMs }
+
+    fun trip() { quota = false; until = clock() + holdMs }
+
+    /** 한도 초과. 서버가 알려준 시간만큼, 모르면 1시간 쉰다. */
+    fun tripQuota(retryAfterSec: Long?) {
+        quota = true
+        until = clock() + (retryAfterSec?.coerceIn(1, QUOTA_HOLD_MS / 1000)?.times(1000) ?: QUOTA_HOLD_MS)
+    }
+
     fun reset() { until = 0L }
 }
 
 /**
- * 원래 모델이 과부하(502/503/504/529)면 예비 모델로 다시 보낸다.
+ * 원래 모델이 과부하(502/503/504/529)거나 한도를 넘으면(429) 예비 모델로 다시 보낸다.
  * 한 번 넘어가면 이 인스턴스(=요청 하나) 동안, 그리고 [hold]가 켜진 동안은 예비 모델을 계속 쓴다.
  * 모든 호출의 걸린 시간을 [log]로 남긴다.
  */
@@ -42,32 +56,81 @@ class FallbackChatClient(
 ) : ChatClient {
     companion object {
         val OVERLOAD_CODES = setOf(502, 503, 504, 529)
+        const val QUOTA_CODE = 429
+        const val NO_FALLBACK_HINT = "설정 → AI 서비스에 예비 모델을 넣어 두면 이럴 때 대신 답해요."
     }
 
     @Volatile var usingFallback = false
         private set
+    @Volatile private var quota = false
+
+    /** 이 요청에서 원래 모델을 불러 봤는지. */
+    @Volatile private var triedPrimary = false
 
     /** 예비 모델이 답했으면 화면에 보여 줄 안내, 아니면 null. */
-    fun fallbackNote(): String? = if (usingFallback) "과부하로 예비 모델($fallbackName)이 답했어요" else null
+    fun fallbackNote(): String? = when {
+        !usingFallback -> null
+        quota -> "한도를 다 써서 예비 모델($fallbackName)이 답했어요"
+        else -> "과부하로 예비 모델($fallbackName)이 답했어요"
+    }
 
     override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage {
-        if (fallback != null && (usingFallback || hold.active())) {
+        if (fallback == null) return callPrimary(messages, tools)
+        if (usingFallback || hold.active()) {
+            if (!usingFallback) quota = hold.quota
             usingFallback = true
-            return timed(fallbackName, "예비 유지", fallback, messages, tools)
+            try {
+                return timed(fallbackName, "예비 유지", fallback, messages, tools)
+            } catch (e: ChatApiException) {
+                if (e.code != QUOTA_CODE) throw e
+                if (triedPrimary) throw if (quota) bothUsedUp(e) else e
+                // 예비도 한도에 걸렸다. 쉬게 해 둔 원래 모델이 그새 풀렸을 수 있다.
+                return try {
+                    callPrimary(messages, tools).also { usingFallback = false; hold.reset() }
+                } catch (p: ChatApiException) {
+                    throw if (p.code == QUOTA_CODE) bothUsedUp(e) else p
+                }
+            }
         }
+        try {
+            return callPrimary(messages, tools)
+        } catch (e: ChatApiException) {
+            quota = e.code == QUOTA_CODE
+            if (!quota && e.code !in OVERLOAD_CODES) throw e
+            usingFallback = true
+            if (quota) hold.tripQuota(e.retryAfterSec) else hold.trip()
+        }
+        return try {
+            timed(fallbackName, "예비 전환", fallback, messages, tools)
+        } catch (e: ChatApiException) {
+            throw when {
+                !quota -> e
+                e.code == QUOTA_CODE -> bothUsedUp(e)
+                else -> ChatApiException("평소 모델은 한도를 다 썼고, 예비 모델($fallbackName)도 답하지 못했어요.\n${e.userMessage}", e, e.code, e.retryAfterSec)
+            }
+        }
+    }
+
+    private fun bothUsedUp(e: ChatApiException) = ChatApiException(
+        "평소 모델과 예비 모델($fallbackName) 둘 다 한도를 다 썼어요. 잠시 후 다시 시도하거나 설정에서 다른 모델로 바꿔 주세요.",
+        e, QUOTA_CODE, e.retryAfterSec,
+    )
+
+    private suspend fun callPrimary(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage {
         val start = clock()
+        triedPrimary = true
         return try {
             primary.complete(messages, tools).also { log("$primaryName 성공 ${clock() - start}ms") }
         } catch (e: ChatApiException) {
             val ms = clock() - start
-            if (fallback == null || e.code !in OVERLOAD_CODES) {
-                log("$primaryName 실패(${e.code ?: e.cause?.javaClass?.simpleName}) ${ms}ms")
-                throw e
-            }
-            log("$primaryName 과부하(${e.code}) ${ms}ms 대기 후 예비로 전환")
-            usingFallback = true
-            hold.trip()
-            timed(fallbackName, "예비 전환", fallback, messages, tools)
+            log(when {
+                fallback != null && e.code in OVERLOAD_CODES -> "$primaryName 과부하(${e.code}) ${ms}ms 대기 후 예비로 전환"
+                fallback != null && e.code == QUOTA_CODE -> "$primaryName 한도 초과(${e.retryAfterSec ?: "?"}초 뒤) ${ms}ms"
+                else -> "$primaryName 실패(${e.code ?: e.cause?.javaClass?.simpleName}) ${ms}ms"
+            })
+            if (fallback == null && e.code == QUOTA_CODE)
+                throw ChatApiException("${e.userMessage}\n$NO_FALLBACK_HINT", e, e.code, e.retryAfterSec)
+            throw e
         }
     }
 
@@ -81,6 +144,11 @@ class FallbackChatClient(
         }
     }
 }
+
+/** 뒤에서 하는 가벼운 일(대화 요약)용. 예비 모델이 있으면 그걸 써서 평소 모델의 한도를 아낀다. */
+fun lightClientFor(baseUrl: String, apiKey: String, model: String, fallbackModel: String): ChatClient =
+    fallbackModel.trim().takeIf { it.isNotEmpty() }?.let { OpenAiChatClient(baseUrl, apiKey, it) }
+        ?: chatClientFor(baseUrl, apiKey, model, "")
 
 /** 설정값으로 요청 하나용 클라이언트를 만든다. 예비 모델이 비었거나 같으면 예비 없이(시간 로그만). */
 fun chatClientFor(

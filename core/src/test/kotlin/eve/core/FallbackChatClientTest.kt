@@ -7,11 +7,11 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 
 class FallbackChatClientTest {
-    private class Fake(val name: String, var failCode: Int? = null) : ChatClient {
+    private class Fake(val name: String, var failCode: Int? = null, var retry: Long? = null) : ChatClient {
         var calls = 0
         override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage {
             calls++
-            failCode?.let { throw ChatApiException("x", code = it) }
+            failCode?.let { throw ChatApiException("x", code = it, retryAfterSec = retry) }
             return ChatMessage("assistant", name)
         }
     }
@@ -88,5 +88,67 @@ class FallbackChatClientTest {
         val hold = FallbackHold()
         runCatching { FallbackChatClient(Fake("p", 401), Fake("f"), hold).complete(msgs, emptyList()) }
         assertTrue(!hold.active())
+    }
+
+    @Test fun quotaSwitchesAndSaysWhy() = runTest {
+        val p = Fake("p", 429); val f = Fake("f")
+        val c = FallbackChatClient(p, f, FallbackHold(), fallbackName = "fm")
+        assertEquals("f", c.complete(msgs, emptyList()).content)
+        assertEquals("한도를 다 써서 예비 모델(fm)이 답했어요", c.fallbackNote())
+    }
+
+    @Test fun quotaHoldUsesServerTimeOrOneHour() = runTest {
+        for ((retry, ms) in listOf(35L to 35_000L, null to 3_600_000L, 999_999L to 3_600_000L)) {
+            var now = 0L
+            val hold = FallbackHold(clock = { now })
+            val p = Fake("p", 429, retry)
+            FallbackChatClient(p, Fake("f"), hold).complete(msgs, emptyList())
+            now = ms - 1
+            val held = FallbackChatClient(p, Fake("f"), hold, fallbackName = "fm")
+            held.complete(msgs, emptyList())
+            assertEquals(1, p.calls)
+            assertTrue(held.fallbackNote()!!.startsWith("한도를 다 써서"))
+            now = ms
+            assertTrue(!hold.active())
+        }
+    }
+
+    @Test fun heldPrimaryIsTriedWhenFallbackRunsOut() = runTest {
+        val hold = FallbackHold().apply { tripQuota(null) }
+        val c = FallbackChatClient(Fake("p"), Fake("f", 429), hold)
+        assertEquals("p", c.complete(msgs, emptyList()).content)
+        assertEquals(null, c.fallbackNote())
+        assertTrue(!hold.active())
+    }
+
+    @Test fun bothOutOfQuota() = runTest {
+        for (hold in listOf(FallbackHold(), FallbackHold().apply { tripQuota(null) })) {
+            val p = Fake("p", 429); val f = Fake("f", 429)
+            val e = assertFailsWith<ChatApiException> { FallbackChatClient(p, f, hold).complete(msgs, emptyList()) }
+            assertTrue("둘 다 한도" in e.userMessage)
+            assertEquals(429, e.code)
+            assertEquals(listOf(1, 1), listOf(p.calls, f.calls))
+        }
+    }
+
+    @Test fun quotaThenBrokenFallbackTellsBoth() = runTest {
+        val e = assertFailsWith<ChatApiException> { FallbackChatClient(Fake("p", 429), Fake("f", 404), FallbackHold(), fallbackName = "fm").complete(msgs, emptyList()) }
+        assertTrue("한도를 다 썼고" in e.userMessage && "fm" in e.userMessage)
+        assertEquals(404, e.code)
+    }
+
+    @Test fun quotaWithoutFallbackHintsAtSetting() = runTest {
+        val e = assertFailsWith<ChatApiException> { FallbackChatClient(Fake("p", 429, 7), null).complete(msgs, emptyList()) }
+        assertTrue(e.userMessage.endsWith(FallbackChatClient.NO_FALLBACK_HINT))
+        assertEquals(7L, e.retryAfterSec)
+    }
+
+    @Test fun readsWhenQuotaResets() {
+        val minute = """[{"error":{"code":429,"message":"Please retry in 34.07s.","details":[{"retryDelay":"34s"}]}}]"""
+        assertEquals(35L, quotaRetrySec(minute, null))
+        assertEquals(35L, quotaRetrySec("Please retry in 34.07s.", null))
+        assertEquals(7L, quotaRetrySec(minute, 7))
+        assertEquals(null, quotaRetrySec("""{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier","retryDelay":"34s"}""", 34))
+        assertEquals(null, quotaRetrySec("", null))
     }
 }

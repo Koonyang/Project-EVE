@@ -162,7 +162,7 @@ class ScreenAgent(
                 return client.complete(msgs, ScreenTools.specs)
             } catch (e: ChatApiException) {
                 when {
-                    e.code == 429 && attempt == 0 -> sleep((e.retryAfterSec ?: DEFAULT_RETRY_SEC) * 1000)
+                    e.code == 429 && attempt == 0 -> sleep((e.retryAfterSec ?: DEFAULT_RETRY_SEC).coerceAtMost(60) * 1000)
                     e.code == 429 -> return null
                     e.code == 400 && withImage -> throw ImageRejected()
                     else -> throw e

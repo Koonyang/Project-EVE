@@ -26,7 +26,7 @@ class ChatApiException(
     cause: Throwable? = null,
     /** HTTP 응답 코드(서버가 답한 경우). */
     val code: Int? = null,
-    /** 429일 때 Retry-After 초. */
+    /** 429일 때 몇 초 뒤에 풀리는지. 하루 한도거나 서버가 안 알려주면 null. */
     val retryAfterSec: Long? = null,
 ) : Exception(userMessage, cause)
 
@@ -106,7 +106,7 @@ class OpenAiChatClient(
             val detail = serverErrorMessage(text)?.let { "\n서버 메시지: $it" }.orEmpty()
             when {
                 code == 401 || code == 403 -> throw ChatApiException("API 키가 올바르지 않거나 권한이 없어요. ($code)$detail", code = code)
-                code == 429 -> throw ChatApiException("요청 한도를 넘었어요. 잠시 후 다시 시도해 주세요. (429)$detail", code = code, retryAfterSec = retryAfter)
+                code == 429 -> throw ChatApiException("요청 한도를 넘었어요. 잠시 후 다시 시도해 주세요. (429)$detail", code = code, retryAfterSec = quotaRetrySec(text, retryAfter))
                 code !in 200..299 -> throw ChatApiException("AI 서버 오류가 발생했어요. ($code)$detail", code = code)
             }
             try {
@@ -175,6 +175,17 @@ internal fun requestBody(req: ChatRequest): String {
         }))
     }
     return JsonObject(obj + ("messages" to JsonArray(msgs))).toString()
+}
+
+private val RETRY_DELAY = Regex("\"retryDelay\"\\s*:\\s*\"(\\d+)(?:\\.\\d+)?s\"|retry in (\\d+)(?:\\.\\d+)?s", RegexOption.IGNORE_CASE)
+
+/**
+ * 한도가 몇 초 뒤에 풀리는지. 헤더가 없으면 본문(Gemini의 retryDelay)에서 찾는다.
+ * Gemini는 하루 한도에도 짧은 시간을 적어 주므로, 하루 한도(PerDay)면 믿지 않고 null.
+ */
+internal fun quotaRetrySec(body: String, header: Long?): Long? {
+    if (body.contains("PerDay", ignoreCase = true)) return null
+    return header ?: RETRY_DELAY.find(body)?.let { m -> m.groupValues.drop(1).first { it.isNotEmpty() }.toLongOrNull()?.plus(1) }
 }
 
 /** OpenAI 형식 {"error":{"message":..}} 또는 그 배열 형식에서 오류 메시지를 꺼낸다. 최대 300자. */
