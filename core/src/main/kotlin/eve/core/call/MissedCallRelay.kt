@@ -25,8 +25,9 @@ data class RelayPlan(val caller: RelayContact, val messages: List<RelaySms>)
 
 /** 지켜보는 사람의 부재중이 쌓이면 누구에게 무슨 문자를 보낼지 정한다. AI 없이 규칙으로만. */
 object MissedCallRelay {
-    const val MISSES = 3
-    const val WINDOW_MS = 15 * 60_000L
+    const val MISSES = 5
+    const val WINDOW_MIN = 30
+    const val WINDOW_MS = WINDOW_MIN * 60_000L
     const val COOLDOWN_MS = 60 * 60_000L
 
     /** 숫자만 남기고 +82를 0으로 바꾼다. 저장 형식이 달라도 같은 번호로 보게. */

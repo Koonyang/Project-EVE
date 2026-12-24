@@ -88,7 +88,7 @@ fun MissedRelaySettings(app: EveApp, modifier: Modifier = Modifier) {
             })
         }
         Text(
-            "지켜볼 사람의 전화를 15분 안에 ${MissedCallRelay.MISSES}번 못 받으면, 확인을 묻지 않고 비상연락처를 문자로 알려줘요. " +
+            "지켜볼 사람의 전화를 ${MissedCallRelay.WINDOW_MIN}분 안에 ${MissedCallRelay.MISSES}번 못 받으면, 확인을 묻지 않고 비상연락처를 문자로 알려줘요. " +
                 "같은 사람 일로는 1시간에 한 번만 보내요.\n\n" +
                 "받거나 다시 걸면 처음부터 세고, 직접 거절한 전화는 세지 않아요. 카톡 통화는 셀 수 없고, 폰이 꺼졌거나 신호가 없으면 작동하지 않아요. 문자 요금이 들 수 있어요.",
             style = MaterialTheme.typography.bodySmall, color = EveColors.SubText,

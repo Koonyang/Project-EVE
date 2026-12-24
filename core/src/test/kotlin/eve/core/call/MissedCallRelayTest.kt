@@ -15,57 +15,57 @@ class MissedCallRelayTest {
 
     private fun call(ago: Long, kind: CallKind = CallKind.MISSED, number: String = "+821011112222") =
         CallEntry(number, now - ago * min, kind)
-    private val three = listOf(call(0), call(5), call(10))
+    private val five = listOf(call(0), call(7), call(14), call(21), call(28))
     private fun plans(c: RelayConfig, calls: List<CallEntry>) = MissedCallRelay.plans(c, calls, now)
 
-    @Test fun threeMissesTellCallerAndEmergency() {
-        val m = plans(config, three).single().messages
+    @Test fun fiveMissesTellCallerAndEmergency() {
+        val m = plans(config, five).single().messages
         assertEquals(listOf(mom, aunt), m.map { it.to })
         assertTrue("이모 010-3333-4444" in m[0].body)
         assertTrue("엄마(010-1111-2222)" in m[1].body)
     }
 
     @Test fun notEnoughOrTooOld() {
-        assertTrue(plans(config, three.take(2)).isEmpty())
-        assertTrue(plans(config, listOf(call(0), call(5), call(16))).isEmpty())
+        assertTrue(plans(config, five.take(4)).isEmpty())
+        assertTrue(plans(config, five.take(4) + call(31)).isEmpty())
     }
 
     @Test fun answeringOrCallingBackResets() {
-        assertTrue(plans(config, listOf(call(0), call(1), call(2, CallKind.HANDLED), call(3), call(4))).isEmpty())
-        assertEquals(1, plans(config, three + call(12, CallKind.HANDLED)).size)
+        assertTrue(plans(config, five + call(10, CallKind.HANDLED)).isEmpty())
+        assertEquals(1, plans(config, five + call(29, CallKind.HANDLED)).size)
     }
 
     @Test fun rejectedIsNotCounted() {
-        assertTrue(plans(config, listOf(call(0), call(1, CallKind.OTHER), call(2))).isEmpty())
-        assertEquals(1, plans(config, three + call(1, CallKind.OTHER)).size)
+        assertTrue(plans(config, five.take(4) + call(1, CallKind.OTHER)).isEmpty())
+        assertEquals(1, plans(config, five + call(1, CallKind.OTHER)).size)
     }
 
     @Test fun otherPeopleAreIgnored() {
-        assertTrue(plans(config, listOf(call(0), call(1), call(2, number = "01099998888"))).isEmpty())
-        assertTrue(plans(config, List(3) { call(it.toLong(), number = "") }).isEmpty())
+        assertTrue(plans(config, five.take(4) + call(2, number = "01099998888")).isEmpty())
+        assertTrue(plans(config, List(5) { call(it.toLong(), number = "") }).isEmpty())
     }
 
     @Test fun cooldownIsOneHour() {
         fun sent(ago: Long) = config.copy(lastSent = mapOf("01011112222" to now - ago * min))
-        assertTrue(plans(sent(59), three).isEmpty())
-        assertEquals(1, plans(sent(60), three).size)
-        assertEquals(1, plans(sent(-5), three).size) // 시계가 뒤로 바뀌어도 막히지 않게
+        assertTrue(plans(sent(59), five).isEmpty())
+        assertEquals(1, plans(sent(60), five).size)
+        assertEquals(1, plans(sent(-5), five).size) // 시계가 뒤로 바뀌어도 막히지 않게
     }
 
     @Test fun offOrBeforeEnabling() {
-        assertTrue(plans(config.copy(enabled = false), three).isEmpty())
-        assertTrue(plans(config.copy(since = now - 7 * min), three).isEmpty())
+        assertTrue(plans(config.copy(enabled = false), five).isEmpty())
+        assertTrue(plans(config.copy(since = now - 7 * min), five).isEmpty())
     }
 
     @Test fun emergencyChoices() {
-        assertEquals(listOf(mom), plans(config.copy(tellEmergency = false), three).single().messages.map { it.to })
-        assertTrue(plans(config.copy(emergency = emptyList()), three).isEmpty())
-        assertTrue(plans(config.copy(emergency = listOf(mom.copy(number = "+82 10 1111 2222"))), three).isEmpty())
+        assertEquals(listOf(mom), plans(config.copy(tellEmergency = false), five).single().messages.map { it.to })
+        assertTrue(plans(config.copy(emergency = emptyList()), five).isEmpty())
+        assertTrue(plans(config.copy(emergency = listOf(mom.copy(number = "+82 10 1111 2222"))), five).isEmpty())
     }
 
     @Test fun landlineCallerGetsNoText() {
         val home = RelayContact("본가", "02-123-4567")
-        val calls = List(3) { call(it.toLong(), number = "021234567") }
+        val calls = List(5) { call(it.toLong(), number = "021234567") }
         assertEquals(listOf(aunt), plans(config.copy(watched = listOf(home)), calls).single().messages.map { it.to })
         assertFalse(MissedCallRelay.isLandline("010-1111-2222"))
         assertTrue(MissedCallRelay.isLandline("+82 31 123 4567"))
