@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- 부재중 비상 안내: 통화가 끝난 신호와 최근 통화 기록 -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <!-- 통화 후 할 일: 폰 기본 통화녹음 파일 읽기 -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
@@ -141,6 +144,16 @@
             android:exported="false" />
         <receiver
             android:name=".call.CallReplyReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".call.CallStateReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PHONE_STATE" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".call.RelaySentReceiver"
             android:exported="false" />
         <service
             android:name=".aware.EveNotificationListener"

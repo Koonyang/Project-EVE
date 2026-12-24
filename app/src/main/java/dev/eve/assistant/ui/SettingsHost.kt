@@ -39,6 +39,7 @@ private val MENU = listOf(
     MenuItem("캘린더", "권한, 빌레가 일정을 넣을 기본 캘린더"),
     MenuItem("웹 검색", "Tavily 검색 키, 빌레가 직접 찾아 읽기"),
     MenuItem("출발 알림", "대중교통으로 나갈 시각 알려주기"),
+    MenuItem("부재중 비상 안내", "부모님 전화를 여러 번 못 받으면 비상연락처를 문자로 안내"),
 )
 
 /** 상단 ← 제목 줄. */
@@ -92,6 +93,7 @@ fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit
             10 -> CalendarSettings(app, content)
             11 -> WebSearchSettings(app.settings, content)
             12 -> DepartureSettings(app, content)
+            13 -> MissedRelaySettings(app, content)
             else -> UpdateScreen(app, content)
         }
     }

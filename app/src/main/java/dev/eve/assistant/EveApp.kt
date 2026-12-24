@@ -14,6 +14,7 @@ class EveApp : Application() {
     val updater by lazy { dev.eve.assistant.update.AppUpdater(this, settings) }
     val axiom by lazy { dev.eve.assistant.axiom.AxiomRepository(this, settings) }
     val callFollowUps by lazy { dev.eve.assistant.call.CallFollowUpStore(this, settings) }
+    val missedRelay by lazy { dev.eve.assistant.call.RelayStore(settings) }
     val calendar by lazy { dev.eve.assistant.calendar.CalendarRepo(this, settings) }
     val calendarJournal by lazy { dev.eve.assistant.calendar.CalendarJournalStore(this, settings) }
     val calendarActions by lazy { dev.eve.assistant.calendar.CalendarActions(this, calendar, calendarJournal, gate) }

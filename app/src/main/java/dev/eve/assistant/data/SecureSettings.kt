@@ -212,6 +212,11 @@ class SecureSettings(context: Context) {
         get() = prefs.getLong("call_watermark", Long.MAX_VALUE)
         set(v) = prefs.edit().putLong("call_watermark", v).apply()
 
+    /** 부재중 비상 안내 설정(JSON). 이름·번호가 들어 있어 암호화. */
+    var missedRelay: String?
+        get() = prefs.getString("missed_relay", null)?.let { decrypt(it) }
+        set(v) = prefs.edit().putString("missed_relay", v?.let { encrypt(it) }).apply()
+
     /** 문자·카톡 알림을 보고 광고 차단·일정 등록을 제안. 기본 꺼짐. */
     var noticeAwareEnabled: Boolean
         get() = prefs.getBoolean("notice_aware", false)
