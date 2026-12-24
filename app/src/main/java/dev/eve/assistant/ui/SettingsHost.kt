@@ -85,7 +85,7 @@ fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit
             2 -> WakeSettings(app.settings, onSaved = toMenu, modifier = content)
             3 -> SecuritySettings(app.settings, onSaved = toMenu, modifier = content)
             SETTINGS_ONBOARDING -> OnboardingScreen(content)
-            6 -> MemorySettings(app.controller.memory, content)
+            6 -> MemorySettings(app.controller.memory, app.controller.talks, app.settings, content)
             7 -> AxiomSettings(app, content)
             8 -> CallSettings(app, content)
             9 -> AwareSettings(app, content)

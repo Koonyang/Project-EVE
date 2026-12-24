@@ -68,6 +68,7 @@ class AndroidActionExecutor(
     private val onNeedBackground: () -> Unit = {},
     /** 사용자 장기 기억 저장소. */
     private val memory: dev.eve.assistant.data.MemoryStore? = null,
+    private val talks: eve.core.memory.TalkKeeper? = null,
     /** 앱을 열고 시작한 AI 화면 조작이 성공했을 때 그 경로(루틴 저장 제안용). */
     private val onScreenLearned: (goal: String, pkg: String, steps: List<eve.core.routine.RoutineStep>) -> Unit = { _, _, _ -> },
     /** 루틴이 막혔는데 AI가 이어서 끝냈을 때: 막힌 단계 번호(0부터)와 AI가 간 경로. */
@@ -205,10 +206,9 @@ class AndroidActionExecutor(
 
         is Action.Remember -> memory?.let { it.add(action.fact, action.topic); "기억함: ${action.fact}" } ?: "기억 저장소 없음"
 
-        is Action.RecallMemory -> memory?.recall(action.query)?.let { found ->
-            if (found.isEmpty()) "'${action.query}' 관련 기억 없음"
-            else found.joinToString("\n") { "[${it.topic.label}] ${it.text}" }
-        } ?: "기억 저장소 없음"
+        is Action.RecallMemory -> eve.core.memory.recallText(
+            action.query, memory?.recall(action.query).orEmpty(), talks?.recall(action.query),
+        )
 
         is Action.LookAtScreen -> lookAtScreen()
 
@@ -229,9 +229,11 @@ class AndroidActionExecutor(
         is Action.Calculate -> eve.core.calc.Calc.eval(eve.core.calc.Calc.normalizeKoreanNumbers(action.expr))
             ?.let(eve.core.calc.Calc::format) ?: "계산할 수 없는 식: ${action.expr}"
 
-        is Action.Forget -> memory?.remove(action.fact)?.let { gone ->
-            if (gone.isEmpty()) "'${action.fact}'에 해당하는 기억이 없음" else "지움: ${gone.joinToString(" / ") { it.text }}"
-        } ?: "기억 저장소 없음"
+        is Action.Forget -> {
+            val gone = memory?.remove(action.fact).orEmpty().map { it.text }
+            val talksGone = talks?.forget(listOf(action.fact) + gone) ?: 0
+            eve.core.memory.forgetText(action.fact, gone, talksGone)
+        }
         }
     }
 

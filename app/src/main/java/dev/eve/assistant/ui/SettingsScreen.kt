@@ -328,11 +328,16 @@ private fun HoursRule(title: String, desc: String, hours: Int, default: Int, onC
 
 /** 빌레의 장기 기억. 주제별로 보고, 고정·삭제·직접 추가. 대화 중 "기억해 / 잊어"로도 바뀐다. */
 @Composable
-fun MemorySettings(memory: dev.eve.assistant.data.MemoryStore, modifier: Modifier = Modifier) {
+fun MemorySettings(
+    memory: dev.eve.assistant.data.MemoryStore,
+    talks: eve.core.memory.TalkKeeper,
+    settings: SecureSettings,
+    modifier: Modifier = Modifier,
+) {
     val book by memory.book.collectAsState()
     var input by remember { mutableStateOf("") }
     SectionColumn(modifier) {
-        Text("대화하다 알게 된 내용을 빌레가 주제별로 기억해요. \"내 이름은 ○○야, 기억해\"처럼 직접 알려줘도 되고, \"그거 잊어\"라고 하면 지워요. 기기 안에 저장되고, 대화할 때 관련된 것만 AI 서버로 함께 보내져요. 고정한 기억은 꽉 차도 지워지지 않아요.",
+        Text("대화하다 알게 된 내용을 빌레가 주제별로 기억해요. \"내 이름은 ○○야, 기억해\"처럼 직접 알려줘도 되고, \"그거 잊어\"라고 하면 지워요. 기기 안에 저장되고, 대화할 때 AI 서버로 함께 보내져요(많으면 관련된 것부터). 고정한 기억은 꽉 차도 지워지지 않아요.",
             style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(input, { input = it }, Modifier.weight(1f), label = { Text("직접 추가") }, singleLine = true)
@@ -368,5 +373,33 @@ fun MemorySettings(memory: dev.eve.assistant.data.MemoryStore, modifier: Modifie
         if (book.items.isNotEmpty()) {
             OutlinedButton(onClick = { memory.clear() }, modifier = Modifier.fillMaxWidth()) { Text("모두 지우기") }
         }
+        TalkMemorySettings(talks, settings)
+    }
+}
+
+/** 지난 대화 요약: 켜고 끄기, 보기, 지우기. */
+@Composable
+private fun TalkMemorySettings(talks: eve.core.memory.TalkKeeper, settings: SecureSettings) {
+    val book by talks.book.collectAsState()
+    var on by remember { mutableStateOf(settings.talkMemoryEnabled) }
+    RuleSwitch(
+        "지난 대화 기억",
+        "새 대화를 열거나 3분 동안 조용하면 AI가 대화를 짧게 요약해요. 요약만 폰에 암호화해 90일 보관하고, 대화할 때 AI 서버로 함께 보내져요. 끄면 요약을 모두 지워요.",
+        on,
+    ) {
+        on = it
+        settings.talkMemoryEnabled = it
+        if (!it) talks.clear()
+    }
+    if (!on) return
+    if (book.items.isEmpty()) Text("아직 요약한 대화가 없어요.")
+    book.items.forEach { s ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(eve.core.memory.Talks.line(s), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            androidx.compose.material3.TextButton(onClick = { talks.removeIds(setOf(s.id)) }) { Text("지우기") }
+        }
+    }
+    if (book.items.isNotEmpty()) {
+        OutlinedButton(onClick = { talks.clear() }, modifier = Modifier.fillMaxWidth()) { Text("지난 대화 모두 지우기") }
     }
 }

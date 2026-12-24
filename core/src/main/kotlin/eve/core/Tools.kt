@@ -108,10 +108,10 @@ object ToolCatalog {
             "fact" to ("string" to "기억할 내용 한 문장. 예: 사용자 이름은 수현, 엄마는 연락처에 '어머니'로 저장됨"),
             "topic" to ("string" to "profile|people|habits|prefs|corrections|misc 중 하나. 사용자가 네 실수를 고쳐 주면 corrections"),
         )),
-        tool("recall_memory", "프롬프트에 없는 기억을 주제나 낱말로 찾는다", listOf("query"), mapOf(
+        tool("recall_memory", "프롬프트에 없는 기억과 지난 대화 요약을 주제나 낱말로 찾는다", listOf("query"), mapOf(
             "query" to ("string" to "찾을 낱말 또는 주제(사람, 습관, 취향, 프로필, 교정, 기타)"),
         )),
-        tool("forget", "저장된 기억을 지운다", listOf("fact"), mapOf(
+        tool("forget", "저장된 기억과 그 내용이 든 지난 대화 요약을 지운다", listOf("fact"), mapOf(
             "fact" to ("string" to "지울 기억에 들어 있는 낱말이나 문장"),
         )),
         tool("calculate", "수식을 정확히 계산한다. 숫자 계산은 암산하지 말고 이것을 쓴다", listOf("expr"), mapOf(

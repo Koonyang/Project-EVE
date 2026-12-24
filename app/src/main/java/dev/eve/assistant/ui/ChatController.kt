@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 
 data class UiMessage(val fromUser: Boolean, val text: String, val isError: Boolean = false, val note: String? = null)
 
-/** 앱 화면과 어시스턴트 세션이 함께 쓰는 대화 상태. 대화는 메모리에만 둔다. */
+/** 앱 화면과 어시스턴트 세션이 함께 쓰는 대화 상태. 대화 원문은 메모리에만 두고, 끝나면 요약만 남긴다([talks]). */
 class ChatController(
     context: Context,
     val settings: SecureSettings,
@@ -68,6 +68,13 @@ class ChatController(
     @Volatile var unlocker: Unlocker? = null
 
     private val history = mutableListOf<ChatMessage>()
+
+    /** 지난 대화 요약. */
+    val talks = eve.core.memory.TalkKeeper(
+        dev.eve.assistant.data.TalkFile(appContext, settings), scope,
+        enabled = { settings.talkMemoryEnabled },
+        client = { if (settings.isConfigured) newChatClient() else null },
+    )
     private val executor = AndroidActionExecutor(
         appContext, gate,
         securityProvider = {
@@ -80,6 +87,7 @@ class ChatController(
         onRoutineResult = { routineSpeaker.speak(it) },
         onNeedBackground = { _background.tryEmit(Unit) },
         memory = memory,
+        talks = talks,
         screenClient = {
             if (settings.isConfigured) newChatClient() else null
         },
@@ -123,6 +131,7 @@ class ChatController(
         if (t.isEmpty() || _busy.value) return
         _messages.update { it + UiMessage(true, t) }
         security = security.copy(styleOk = matchesStyle(t, settings.styleEndings))
+        talks.heard(trusted = canSeeMemories())
         matchRoutine(t, routines.routines.value)?.let { r ->
             runDirect(t, r.name)
             return
@@ -153,10 +162,13 @@ class ChatController(
                         dev.eve.assistant.access.EveAccessibilityService.isEnabled(appContext),
                     screenAware = settings.screenAwareEnabled &&
                         dev.eve.assistant.access.EveAccessibilityService.isEnabled(appContext),
-                    memoryBlock = if (canSeeMemories()) eve.core.memory.selectMemories(
-                        memory.book.value, t,
-                        history.takeLast(4).filter { it.role != "system" }.mapNotNull { it.content },
-                    ).toPrompt() else "",
+                    memoryBlock = if (canSeeMemories()) listOf(
+                        eve.core.memory.selectMemories(
+                            memory.book.value, t,
+                            history.takeLast(4).filter { it.role != "system" }.mapNotNull { it.content },
+                        ).toPrompt(),
+                        talks.promptBlock(),
+                    ).filter { it.isNotEmpty() }.joinToString("\n\n") else "",
                     heardNote = heardNote,
                     strongClient = eve.core.strongClientFor(settings.baseUrl, settings.apiKey,
                         settings.model, settings.strongModel, settings.thinkingEffort),
@@ -168,6 +180,7 @@ class ChatController(
                 if (fixNote != null && canSeeMemories() &&
                     !eve.core.memory.Corrections.savedIn(history.drop(history.indexOfLast { it.role == "user" }.coerceAtLeast(0)))
                 ) memory.add(fixNote, eve.core.memory.MemoryTopic.CORRECTIONS)
+                talks.answered(history)
                 add(out, note = listOfNotNull(agent.strongNote(), client.fallbackNote()).joinToString("\n").ifEmpty { null })
                 onReply?.invoke(out)
             } catch (e: CancellationException) {
@@ -217,6 +230,7 @@ class ChatController(
     fun reset() {
         job?.cancel()
         gate.answer(false)
+        talks.end()
         history.clear()
         _messages.value = emptyList()
     }

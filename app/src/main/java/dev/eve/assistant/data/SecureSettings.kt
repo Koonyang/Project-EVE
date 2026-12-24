@@ -230,6 +230,11 @@ class SecureSettings(context: Context) {
             ?: eve.core.aware.ScreenGuard.DEFAULT_EXCLUDED
         set(v) = prefs.edit().putString("aware_excluded", v.joinToString(",")).apply()
 
+    /** 끝난 대화를 요약해 다음 대화에서 이어 말한다. 기본 켜짐. */
+    var talkMemoryEnabled: Boolean
+        get() = prefs.getBoolean("talk_memory", true)
+        set(v) = prefs.edit().putBoolean("talk_memory", v).apply()
+
     /** 다른 민감 데이터도 API 키와 같은 키스토어 키로 암호화. */
     fun seal(plain: String): String = encrypt(plain)
     fun unseal(stored: String): String? = decrypt(stored)

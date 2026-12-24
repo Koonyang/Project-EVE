@@ -6,15 +6,15 @@ private val ALWAYS = setOf(MemoryTopic.PROFILE, MemoryTopic.CORRECTIONS)
 private val splitter = Regex("[\\s\\p{P}\\p{S}]+")
 private val particles = listOf("으로", "에게", "한테", "은", "는", "이", "가", "을", "를", "의", "에", "도", "로", "와", "과", "랑")
 
-private fun tokens(text: String): Set<String> = text.split(splitter).mapNotNull { w ->
+internal fun tokens(text: String): Set<String> = text.split(splitter).mapNotNull { w ->
     val p = particles.firstOrNull { w.endsWith(it) && w.length - it.length >= 2 }
     (if (p != null) w.dropLast(p.length) else w).takeIf { it.length >= 2 }
 }.toSet()
 
 private fun cost(i: MemoryItem) = i.text.length + 3
 
-/** 이번 요청에 넣을 기억을 고른다. AI 호출 없음. */
-fun selectMemories(book: MemoryBook, utterance: String, recent: List<String> = emptyList(), budget: Int = 1500): MemorySelection {
+/** 이번 요청에 넣을 기억을 고른다. 관련 있는 것부터 담고, 남는 자리는 최근 것으로 채운다. AI 호출 없음. */
+fun selectMemories(book: MemoryBook, utterance: String, recent: List<String> = emptyList(), budget: Int = 6000): MemorySelection {
     val recentText = recent.joinToString(" ")
     val chosen = mutableListOf<MemoryItem>()
     var used = 0
@@ -31,7 +31,6 @@ fun selectMemories(book: MemoryBook, utterance: String, recent: List<String> = e
             if (topicKeywords[item.topic].orEmpty().any { utterance.contains(it) }) score += 1
             item to score
         }
-        .filter { it.second > 0 }
         .sortedWith(compareByDescending<Pair<MemoryItem, Int>> { it.second }.thenByDescending { it.first.updatedAt })
         .forEach { take(it.first) }
     val ids = chosen.map { it.id }.toSet()
