@@ -106,4 +106,101 @@ object EveIcons {
         quadTo(9f, 20f, 9f, 19f); lineTo(9f, 10f)
         quadTo(9f, 9f, 10f, 9f); close()
     }
+
+    // ── 설정 메뉴용 ──
+
+    val Speaker = icon("speaker") {
+        moveTo(4f, 9.5f); lineTo(7.5f, 9.5f); lineTo(12f, 5.5f); lineTo(12f, 18.5f); lineTo(7.5f, 14.5f); lineTo(4f, 14.5f); close()
+        moveTo(15f, 9.5f)
+        arcTo(3.6f, 3.6f, 0f, false, true, 15f, 14.5f)
+        moveTo(17.5f, 7f)
+        arcTo(7f, 7f, 0f, false, true, 17.5f, 17f)
+    }
+
+    val Shield = icon("shield") {
+        moveTo(12f, 3.5f); lineTo(19f, 6f); lineTo(19f, 11.5f)
+        quadTo(19f, 17.5f, 12f, 20.5f)
+        quadTo(5f, 17.5f, 5f, 11.5f)
+        lineTo(5f, 6f); close()
+        moveTo(9f, 12f); lineTo(11.2f, 14.2f); lineTo(15f, 9.8f)
+    }
+
+    val Sparkle = icon("sparkle") {
+        moveTo(10.5f, 5f)
+        quadTo(11.3f, 11.7f, 18f, 12.5f)
+        quadTo(11.3f, 13.3f, 10.5f, 20f)
+        quadTo(9.7f, 13.3f, 3f, 12.5f)
+        quadTo(9.7f, 11.7f, 10.5f, 5f); close()
+        moveTo(18.5f, 3.5f); lineTo(18.5f, 7.5f)
+        moveTo(16.5f, 5.5f); lineTo(20.5f, 5.5f)
+    }
+
+    val Bookmark = icon("bookmark") {
+        moveTo(7f, 4f); lineTo(17f, 4f); lineTo(17f, 20f); lineTo(12f, 16f); lineTo(7f, 20f); close()
+    }
+
+    val Search = icon("search") {
+        moveTo(16.5f, 10.5f)
+        arcTo(6f, 6f, 0f, true, true, 4.5f, 10.5f)
+        arcTo(6f, 6f, 0f, true, true, 16.5f, 10.5f)
+        moveTo(15f, 15f); lineTo(20f, 20f)
+    }
+
+    val Chart = icon("chart") {
+        moveTo(4f, 20f); lineTo(20f, 20f)
+        moveTo(7f, 16f); lineTo(7f, 12f)
+        moveTo(12f, 16f); lineTo(12f, 5f)
+        moveTo(17f, 16f); lineTo(17f, 9f)
+    }
+
+    val Phone = icon("phone") {
+        moveTo(5f, 4f); lineTo(8.5f, 4f); lineTo(10.3f, 8.5f); lineTo(8.2f, 10.2f)
+        quadTo(10f, 14f, 13.8f, 15.8f)
+        lineTo(15.5f, 13.7f); lineTo(20f, 15.5f); lineTo(20f, 19f)
+        quadTo(20f, 20f, 19f, 20f)
+        quadTo(4f, 19.5f, 4f, 5f)
+        quadTo(4f, 4f, 5f, 4f); close()
+    }
+
+    val Alert = icon("alert") {
+        moveTo(12f, 4f); lineTo(21f, 19.5f); lineTo(3f, 19.5f); close()
+        moveTo(12f, 10f); lineTo(12f, 13.5f)
+        moveTo(12f, 16.4f); lineTo(12f, 16.5f)
+    }
+
+    val Bell = icon("bell") {
+        moveTo(5f, 17f)
+        quadTo(7f, 15f, 7f, 10f)
+        arcTo(5f, 5f, 0f, false, true, 17f, 10f)
+        quadTo(17f, 15f, 19f, 17f); close()
+        moveTo(10f, 20f); lineTo(14f, 20f)
+    }
+
+    val Calendar = icon("calendar") {
+        moveTo(5f, 6f); lineTo(19f, 6f); lineTo(19f, 20f); lineTo(5f, 20f); close()
+        moveTo(5f, 10.5f); lineTo(19f, 10.5f)
+        moveTo(8.5f, 3.5f); lineTo(8.5f, 7f)
+        moveTo(15.5f, 3.5f); lineTo(15.5f, 7f)
+    }
+
+    val Bus = icon("bus") {
+        moveTo(7f, 4f); lineTo(17f, 4f)
+        quadTo(19f, 4f, 19f, 6f); lineTo(19f, 17.5f); lineTo(5f, 17.5f); lineTo(5f, 6f)
+        quadTo(5f, 4f, 7f, 4f); close()
+        moveTo(5f, 11.5f); lineTo(19f, 11.5f)
+        moveTo(8.5f, 14.5f); lineTo(8.6f, 14.5f)
+        moveTo(15.4f, 14.5f); lineTo(15.5f, 14.5f)
+        moveTo(7.5f, 17.5f); lineTo(7.5f, 20f)
+        moveTo(16.5f, 17.5f); lineTo(16.5f, 20f)
+    }
+
+    val Flag = icon("flag") {
+        moveTo(6f, 20.5f); lineTo(6f, 4f); lineTo(18.5f, 4f); lineTo(15.5f, 8.5f); lineTo(18.5f, 13f); lineTo(6f, 13f)
+    }
+
+    val Download = icon("download") {
+        moveTo(12f, 4f); lineTo(12f, 15f)
+        moveTo(7f, 10.5f); lineTo(12f, 15.5f); lineTo(17f, 10.5f)
+        moveTo(5f, 20f); lineTo(19f, 20f)
+    }
 }

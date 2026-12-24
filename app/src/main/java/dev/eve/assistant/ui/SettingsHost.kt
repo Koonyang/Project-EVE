@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -18,28 +20,42 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.eve.assistant.EveApp
 
-/** 설정 메뉴. 인덱스가 settingsTab 값. -1 = 메뉴 목록. */
+/** 설정 메뉴. 항목의 id가 settingsTab 값(순서와 무관). -1 = 메뉴 목록. */
 const val SETTINGS_MENU = -1
 const val SETTINGS_ONBOARDING = 4
-private data class MenuItem(val title: String, val desc: String)
+private data class MenuItem(val id: Int, val icon: ImageVector, val title: String, val desc: String)
+private data class MenuGroup(val title: String, val items: List<MenuItem>)
 private val MENU = listOf(
-    MenuItem("기본 설정", "답변 읽기, 목소리, 오프라인 음성, AI 화면 조작"),
-    MenuItem("프리셋", "AI 서비스, 서버 주소, 모델, API 키"),
-    MenuItem("호출", "비서 이름, 듣는 상황, 집 와이파이, 호출 감도"),
-    MenuItem("보안", "목소리 등록·인증, 말투 암호, 잠금 규칙"),
-    MenuItem("시작", "처음 쓰는 방법과 권한"),
-    MenuItem("업데이트", "새 버전 확인"),
-    MenuItem("기억", "빌레가 기억하는 나에 대한 것 보기·지우기"),
-    MenuItem("엑시옴", "분석 서버 연결, 기능별 사용 단계, 사용 기록"),
-    MenuItem("통화 후 할 일", "통화 내용에서 생일·약속·이동을 찾아 제안"),
-    MenuItem("알림·화면 인식", "문자 광고 차단, 일정 캘린더 등록 제안"),
-    MenuItem("캘린더", "권한, 빌레가 일정을 넣을 기본 캘린더"),
-    MenuItem("웹 검색", "Tavily 검색 키, 빌레가 직접 찾아 읽기"),
-    MenuItem("출발 알림", "대중교통으로 나갈 시각 알려주기"),
-    MenuItem("부재중 비상 안내", "부모님 전화를 여러 번 못 받으면 비상연락처를 문자로 안내"),
+    MenuGroup("음성·호출", listOf(
+        MenuItem(0, EveIcons.Speaker, "기본 설정", "답변 읽기, 목소리, 음성 인식, AI 화면 조작"),
+        MenuItem(2, EveIcons.Mic, "호출", "비서 이름, 듣는 상황, 호출 감도"),
+        MenuItem(3, EveIcons.Shield, "보안", "목소리 등록·인증, 말투 암호, 잠금 규칙"),
+    )),
+    MenuGroup("AI", listOf(
+        MenuItem(1, EveIcons.Sparkle, "프리셋", "AI 서비스, 모델, API 키"),
+        MenuItem(6, EveIcons.Bookmark, "기억", "나에 대해 기억하는 것 보기·지우기"),
+        MenuItem(11, EveIcons.Search, "웹 검색", "Tavily 검색 키"),
+        MenuItem(7, EveIcons.Chart, "엑시옴", "분석 서버 연결, 사용 단계·기록"),
+    )),
+    MenuGroup("전화·알림", listOf(
+        MenuItem(8, EveIcons.Phone, "통화 후 할 일", "통화에서 생일·약속·이동 찾아 제안"),
+        MenuItem(13, EveIcons.Alert, "부재중 비상 안내", "여러 번 못 받으면 비상연락처 문자 안내"),
+        MenuItem(9, EveIcons.Bell, "알림·화면 인식", "문자 광고 차단, 일정 등록 제안"),
+    )),
+    MenuGroup("일정·이동", listOf(
+        MenuItem(10, EveIcons.Calendar, "캘린더", "권한, 일정을 넣을 기본 캘린더"),
+        MenuItem(12, EveIcons.Bus, "출발 알림", "대중교통으로 나갈 시각 알려주기"),
+    )),
+    MenuGroup("앱", listOf(
+        MenuItem(SETTINGS_ONBOARDING, EveIcons.Flag, "시작", "처음 쓰는 방법과 권한"),
+        MenuItem(5, EveIcons.Download, "업데이트", "새 버전 확인"),
+    )),
 )
 
 /** 상단 ← 제목 줄. */
@@ -53,32 +69,21 @@ fun SubTopBar(title: String, onBack: () -> Unit) {
 
 @Composable
 fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    val inMenu = tab !in MENU.indices
+    val current = MENU.firstNotNullOfOrNull { g -> g.items.find { it.id == tab } }
     val toMenu = { onTab(SETTINGS_MENU) }
-    BackHandler(enabled = !inMenu, onBack = toMenu)
+    BackHandler(enabled = current != null, onBack = toMenu)
     Column(modifier) {
-        if (inMenu) {
+        if (current == null) {
             SubTopBar("설정", onBack)
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                MENU.forEachIndexed { i, m ->
-                    Surface(
-                        color = EveColors.Card,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth().clickable { onTab(i) },
-                    ) {
-                        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                            Text(m.title, style = MaterialTheme.typography.titleSmall)
-                            Text(m.desc, style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
-                        }
-                    }
-                }
+                MENU.forEach { MenuGroupCard(it, onTab) }
             }
             return@Column
         }
-        SubTopBar(MENU[tab].title, toMenu)
+        SubTopBar(current.title, toMenu)
         val content = Modifier.weight(1f).padding(16.dp)
         when (tab) {
             0 -> BasicSettings(app.settings, onSaved = toMenu, modifier = content)
@@ -95,6 +100,37 @@ fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit
             12 -> DepartureSettings(app, content)
             13 -> MissedRelaySettings(app, content)
             else -> UpdateScreen(app, content)
+        }
+    }
+}
+
+/** 묶음 제목 + 항목들을 한 카드에. */
+@Composable
+private fun MenuGroupCard(group: MenuGroup, onTab: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            group.title,
+            style = MaterialTheme.typography.bodyMedium,
+            color = EveColors.SubText,
+            modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() },
+        )
+        Surface(color = EveColors.Card, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Column {
+                group.items.forEachIndexed { i, m ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(start = 52.dp), color = EveColors.Line)
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onTab(m.id) }.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Icon(m.icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f)) {
+                            Text(m.title, style = MaterialTheme.typography.titleSmall)
+                            Text(m.desc, style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
+                        }
+                    }
+                }
+            }
         }
     }
 }
