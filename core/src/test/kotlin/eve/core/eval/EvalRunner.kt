@@ -13,6 +13,8 @@ import kotlin.system.exitProcess
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -20,6 +22,7 @@ import kotlinx.coroutines.sync.withPermit
 /** 문제 하나를 푼 결과. error는 AI를 못 불러 채점하지 못한 경우. */
 class EvalResult(
     val case: EvalCase, val problems: List<String>, val reply: String, val firstMs: Long?, val totalMs: Long, val error: String? = null,
+    val did: List<String> = emptyList(),
 ) {
     val passed: Boolean get() = error == null && problems.isEmpty()
 }
@@ -41,7 +44,7 @@ suspend fun runCase(case: EvalCase, client: ChatClient): EvalResult {
                 onDraft = { if (it != null && first == null) first = ms() },
             ).run(history, turn)
         }
-        EvalResult(case, grade(case, phone.actions, reply), reply, first, ms())
+        EvalResult(case, grade(case, phone.actions, reply), reply, first, ms(), did = phone.actions.map { it.toString() })
     } catch (e: ChatApiException) {
         EvalResult(case, emptyList(), reply, first, ms(), e.userMessage)
     }
@@ -80,6 +83,7 @@ fun report(model: String, results: List<EvalResult>): String = buildString {
         appendLine("\n## ${r.case.id}\n말: ${r.case.turns.joinToString(" → ")}")
         r.error?.let { appendLine("- 오류: ${it.replace("\n", " ")}") }
         r.problems.forEach { appendLine("- $it") }
+        if (r.error == null) appendLine("- 한 동작: ${r.did.joinToString().ifEmpty { "없음" }}")
         if (r.error == null) appendLine("- 답: ${r.reply.replace("\n", " ").take(200)}")
     }
 }
@@ -95,16 +99,25 @@ fun main() {
         exitProcess(2)
     }
     val only = env("EVE_EVAL_ONLY")
-    val cases = EVAL_CASES.filter { only == null || it.id.contains(only) }
-    val gate = Semaphore(env("EVE_EVAL_PARALLEL")?.toIntOrNull()?.coerceAtLeast(1) ?: 4)
+        ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
+    val repeat = env("EVE_EVAL_REPEAT")?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+    val picked = EVAL_CASES.filter { c -> only == null || only.any { it in c.id } }
+    if (picked.isEmpty()) {
+        System.err.println("EVE_EVAL_ONLY에 맞는 문제가 없어요. 한글이 깨졌다면 LC_ALL=C.UTF-8을 붙이고 ./gradlew --stop 뒤 다시 하세요")
+        exitProcess(2)
+    }
+    val cases = List(repeat) { picked }.flatten()
+    val parallel = env("EVE_EVAL_PARALLEL")?.toIntOrNull()?.coerceAtLeast(1) ?: 4
     val out = File("build/reports/eval").apply { mkdirs() }
     runBlocking {
-        for (model in models) {
+        // 한도는 모델마다 따로라서 모델끼리는 동시에 돌린다.
+        models.map { model -> launch {
+            val gate = Semaphore(parallel)
             val client = PatientClient(OpenAiChatClient(base, key, model, effort = ThinkingEffort.of(env("EVE_EVAL_EFFORT")?.uppercase())))
             val text = report(model, cases.map { c -> async { gate.withPermit { runCase(c, client) } } }.awaitAll())
             println(text)
             File(out, model.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".md").writeText(text)
-        }
+        } }.joinAll()
     }
     println("보고서: ${out.absolutePath}")
     exitProcess(0) // OkHttp 스레드가 끝날 때까지 기다리지 않는다

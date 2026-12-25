@@ -10,8 +10,9 @@ EVE_EVAL_URL=https://api.openai.com/v1 EVE_EVAL_KEY=키 EVE_EVAL_MODEL=gpt-4.1-m
 | 변수 | 뜻 |
 |---|---|
 | `EVE_EVAL_URL` / `EVE_EVAL_KEY` | OpenAI 호환 서버 주소와 키 |
-| `EVE_EVAL_MODEL` | 모델 이름. 쉼표로 여럿 넣으면 차례로 비교 |
-| `EVE_EVAL_ONLY` | 이름에 이 글자가 든 문제만. 예: `일정` |
+| `EVE_EVAL_MODEL` | 모델 이름. 쉼표로 여럿 넣으면 동시에 비교 |
+| `EVE_EVAL_ONLY` | 이름에 이 글자가 든 문제만. 쉼표로 여럿. 예: `일정,기억/저장` |
+| `EVE_EVAL_REPEAT` | 같은 문제를 몇 번씩 풀지(기본 1). 가끔 틀리는 문제를 볼 때 |
 | `EVE_EVAL_PARALLEL` | 동시에 푸는 문제 수(기본 4). 한도에 자주 걸리면 1 |
 | `EVE_EVAL_EFFORT` | 생각 강도 `low`·`medium`·`high` |
 
