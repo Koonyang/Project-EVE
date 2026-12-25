@@ -6,6 +6,7 @@ OpenAI 호환 클라우드 AI를 안드로이드 기본 비서로 쓰는 개인�
 - `core/` — 순수 Kotlin/JVM(안드로이드 의존 없음). 판단 로직·AI 호출·도구·직렬화 모델. 테스트는 전부 여기 (`core/src/test`, JUnit5 + kotlin.test, MockWebServer).
 - `app/` — 안드로이드(Compose) 셸: 서비스·UI·실행기. 패키지 `dev.eve.assistant`.
 - AI 도구 추가: ① `core/Action.kt`에 동작 한 줄 ② `core/tools/XxxTools.kt`에 정의(설명·인자·잠금 규칙·확인 문구·사용 기록) ③ `app/exec/XxxHandler.kt`에 실행. 새 묶음·단독 정의만 `ToolCatalog.tools`에도 넣는다. 빠뜨리면 `ToolCatalogTest`나 컴파일이 잡는다.
+- AI 평가: 프롬프트·도구 설명·모델을 바꾸면 `./gradlew -q :core:eval`로 전후 점수 비교(`docs/eval.md`, API 키 필요). 도구를 새로 만들면 `EvalCases.kt`에 문제도 추가(안 하면 테스트 실패).
 - `docs/superpowers/{specs,plans}` — 기능별 설계·계획. 해당 기능을 손댈 때만 그 파일을 읽는다(전부 읽지 말 것).
 
 ## 규칙 (과거 실수에서 나옴)

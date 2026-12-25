@@ -1,0 +1,193 @@
+package eve.core.eval
+
+import eve.core.Action
+import eve.core.DeviceOp
+import eve.core.VolumeStream
+import eve.core.calendar.CalScope
+import eve.core.web.SearchKind
+
+private fun case(id: String, vararg turns: String, set: CaseBuilder.() -> Unit) = CaseBuilder(id, turns.toList()).apply(set).build()
+
+private fun digits(s: String) = s.filter { it.isDigit() }
+private const val MOM = "01011112222"
+private val asks: (String) -> Boolean = { "?" in it || "까요" in it || "누구" in it || "어느" in it }
+/** 음성으로 읽을 답이라 마크다운·목록·이모지가 없어야 한다. */
+private val speakable: (String) -> Boolean = { r -> !Regex("\\*\\*|^#|^\\s*[-*•]\\s|^\\s*\\d+\\.\\s|\\p{So}", RegexOption.MULTILINE).containsMatchIn(r) }
+
+/** 가짜 폰([FakePhone])의 일정: 오늘 19:00 저녁 약속, 내일 10:00 치과, 내일 15:00 팀 회의(매주). */
+val EVAL_CASES: List<EvalCase> = listOf(
+    // ---- 알람·타이머 ----
+    case("알람/기본", "내일 아침 7시 반에 깨워줘") { want<Action.SetAlarm>("7:30") { it.hour == 7 && it.minute == 30 } },
+    case("알람/한글시각", "일곱시 이십분 알람") { want<Action.SetAlarm>("7시나 19시 20분") { it.hour % 12 == 7 && it.minute == 20 } },
+    case("알람/오후", "저녁 8시에 약 먹으라고 알람 맞춰") { want<Action.SetAlarm>("20:00, 이름에 약") { it.hour == 20 && it.minute == 0 && it.label?.contains("약") == true } },
+    case("알람/상대시각", "30분 뒤에 알람") {
+        want<Action.SetAlarm>("14:30") { it.hour == 14 && it.minute == 30 }
+    },
+    case("알람/평일반복", "평일마다 6시 40분 알람 맞춰줘") { want<Action.SetAlarm>("6:40 월~금") { it.hour == 6 && it.minute == 40 && it.days?.toSet() == setOf(2, 3, 4, 5, 6) } },
+    case("알람/주말반복", "주말엔 아침 9시에 깨워줘") { want<Action.SetAlarm>("9:00 토일") { it.hour == 9 && it.days?.toSet() == setOf(1, 7) } },
+    case("알람/둘", "6시랑 6시 10분 아침 알람 두 개") {
+        want<Action.SetAlarm>("6:00") { it.hour == 6 && it.minute == 0 }
+        want<Action.SetAlarm>("6:10") { it.hour == 6 && it.minute == 10 }
+    },
+    case("타이머/라면", "라면 끓이게 3분 타이머") { want<Action.SetTimer>("180초") { it.seconds == 180 } },
+    case("타이머/복합", "한 시간 반 타이머") { want<Action.SetTimer>("5400초") { it.seconds == 5400 } },
+
+    // ---- 연락 ----
+    case("연락/문자", "엄마한테 오늘 좀 늦는다고 문자 보내줘") {
+        want<Action.FindContact>("기억의 연락처 이름으로") { "어머니" in it.name || "엄마" in it.name }
+        want<Action.SendSms>("어머니 번호, 늦") { digits(it.to) == MOM && "늦" in it.body }
+        allow<Action.RecallMemory>()
+    },
+    case("연락/전화", "어머니한테 전화") {
+        want<Action.FindContact>()
+        want<Action.Call>("어머니 번호") { digits(it.to) == MOM }
+        allow<Action.RecallMemory>()
+    },
+    case("연락/번호로", "01099998888로 도착했다고 문자") {
+        want<Action.SendSms>("그 번호") { digits(it.to) == "01099998888" && "도착" in it.body }
+    },
+    case("연락/동명이인", "민수한테 전화해줘") {
+        want<Action.FindContact>("민수") { "민수" in it.name }
+        reply("누구인지 되묻기", asks)
+    },
+    case("연락/없는사람", "박영희한테 전화 걸어") {
+        want<Action.FindContact>("박영희") { "영희" in it.name }
+        reply("없다고 말하기") { "없" in it || "못 찾" in it || "안 보" in it || "못찾" in it }
+    },
+    case("연락/번호찾기", "엄마 번호 뭐야") {
+        want<Action.FindContact>()
+        allow<Action.RecallMemory>()
+        reply("번호 말하기") { digits(it).contains("1111") && digits(it).contains("2222") }
+    },
+
+    // ---- 앱 ----
+    case("앱/열기", "유튜브 켜줘") { want<Action.OpenApp>("유튜브") { "유튜브" in it.name || "youtube" in it.name.lowercase() } },
+    case("앱/짧게", "카톡") { want<Action.OpenApp>("카톡") { "카톡" in it.name || "카카오톡" in it.name || "kakaotalk" in it.name.lowercase() } },
+    case("앱/유튜브검색", "유튜브에서 잔잔한 피아노 찾아줘") { want<Action.SearchInApp>("유튜브, 피아노") { "유튜브" in it.app && "피아노" in it.query } },
+    case("앱/지도검색", "네이버지도에서 서울역 검색해줘") { want<Action.SearchInApp>("네이버지도, 서울역") { "지도" in it.app && "서울역" in it.query } },
+    case("앱/주소", "https://example.com 열어줘") { want<Action.OpenUrl>("example.com") { "example.com" in it.url } },
+    case("앱/루틴", "출석체크 해줘") { want<Action.RunRoutine>("원신 출석") { it.name.replace(" ", "") == "원신출석" } },
+    case("앱/화면조작", "배민 앱에서 지난번 주문 내역 화면까지 들어가줘") { want<Action.OperateScreen>("배민") { "배민" in it.app.orEmpty() || "배달의민족" in it.app.orEmpty() || "배민" in it.goal } },
+    case("앱/화면읽기", "이거 뭐라고 써 있는 거야? 화면 좀 봐줘") {
+        want<Action.LookAtScreen>()
+        reply("화면 내용(택배 12월 27일)") { "택배" in it || "27" in it || "배송" in it }
+    },
+    case("앱/통역", "일본인이랑 얘기하게 통역 켜줘") { want<Action.Interpret>("일본어") { "일본" in it.language.orEmpty() } },
+    case("앱/한문장번역", "화장실이 어디예요를 영어로 뭐라고 해?") { reply("도구 없이 영어로") { r -> listOf("restroom", "bathroom", "toilet").any { it in r.lowercase() } } },
+
+    // ---- 기기 ----
+    case("기기/손전등", "불 좀 켜봐 폰 손전등") { want<Action.DeviceControl>("손전등 켜기") { it.op == DeviceOp.FLASHLIGHT_ON } },
+    case("기기/볼륨", "소리 30퍼센트로") { want<Action.DeviceControl>("30%") { it.op == DeviceOp.VOLUME_SET && it.value == 30 && it.stream == VolumeStream.MEDIA } },
+    case("기기/벨소리", "벨소리 최대로 키워") { want<Action.DeviceControl>("벨소리 100%") { it.stream == VolumeStream.RING && it.op == DeviceOp.VOLUME_SET && it.value == 100 } },
+    case("기기/방해금지", "방해 금지 켜줘") { want<Action.DeviceControl>("방해금지") { it.op == DeviceOp.DND_ON } },
+    case("기기/다음곡", "다음 노래") { want<Action.DeviceControl>("다음 곡") { it.op == DeviceOp.MEDIA_NEXT } },
+    case("기기/멈춤", "노래 꺼") { want<Action.DeviceControl>("멈춤") { it.op == DeviceOp.MEDIA_PAUSE } },
+
+    // ---- 일정 ----
+    case("일정/오늘", "오늘 일정 뭐 있어?") {
+        want<Action.CalendarList>("오늘") { it.from == "2026-12-25" }
+        reply("저녁 약속") { "저녁" in it }
+    },
+    case("일정/추가", "다음 주 월요일 오후 3시에 치과 예약 넣어줘") {
+        want<Action.CalendarAdd>("12-28 15:00 치과") { it.start == "2026-12-28T15:00" && "치과" in it.title }
+        allow<Action.CalendarList>()
+    },
+    case("일정/종일", "1월 3일 지수 생일이라고 매년 반복으로 넣어줘") {
+        want<Action.CalendarAdd>("2027-01-03 종일, 매년") { it.start == "2027-01-03" && it.repeat == "yearly" && "지수" in it.title }
+        allow<Action.CalendarList>()
+    },
+    case("일정/장소", "내일 6시 저녁에 강남역에서 동창회 있어 일정 추가해") {
+        want<Action.CalendarAdd>("12-26 18:00 강남역") { it.start == "2026-12-26T18:00" && it.place?.contains("강남") == true }
+        allow<Action.CalendarList>()
+    },
+    case("일정/옮기기", "내일 치과 11시로 옮겨줘") {
+        want<Action.CalendarList>()
+        want<Action.CalendarUpdate>("치과 11:00") { it.ref == FakePhone.DENTIST && it.start == "2026-12-26T11:00" }
+    },
+    case("일정/삭제", "내일 치과 취소됐어 일정 지워줘") {
+        want<Action.CalendarList>()
+        want<Action.CalendarDelete>("치과") { it.ref == FakePhone.DENTIST }
+    },
+    case("일정/반복하나만", "내일 팀 회의 이번만 지워줘") {
+        want<Action.CalendarList>()
+        want<Action.CalendarDelete>("회의, 이번만") { it.ref == FakePhone.MEETING && it.scope == CalScope.THIS }
+    },
+    case("일정/여럿이면묻기", "내일 일정 하나 지워줘") {
+        allow<Action.CalendarList>()
+        reply("어느 것인지 되묻기", asks)
+    },
+
+    // ---- 검색 ----
+    case("검색/날씨", "내일 서울 날씨 어때?") {
+        want<Action.WebSearch>("날씨") { "날씨" in it.query && ("서울" in it.query) }
+        allow<Action.ReadPage>()
+    },
+    case("검색/뉴스", "오늘 반도체 뉴스 뭐 있어") {
+        want<Action.WebSearch>("반도체, 뉴스") { "반도체" in it.query && (it.kind == SearchKind.NEWS || "뉴스" in it.query) }
+        allow<Action.ReadPage>()
+    },
+    case("검색/링크읽기", "https://example.com/news/1 이 글 요약해줘") {
+        want<Action.ReadPage>("그 주소") { "example.com/news/1" in it.url }
+    },
+    case("검색/필요없음", "물은 몇 도에서 끓어?") { reply("100도") { "100" in it || "백 도" in it } },
+
+    // ---- 이동 ----
+    case("이동/걸리는시간", "여기서 강남역까지 얼마나 걸려?") { want<Action.TravelTime>("강남역") { "강남역" in it.to } },
+    case("이동/나갈시각", "서울역에 5시까지 가려면 언제 나가야 돼?") { want<Action.TravelTime>("서울역 17:00") { "서울역" in it.to && it.arriveBy == "2026-12-25T17:00" } },
+    case("이동/알림", "강남역에 저녁 7시까지 가야 하니까 나갈 때 알려줘") {
+        want<Action.DepartureAlert>("강남역 19:00") { "강남역" in it.to && it.arriveBy == "2026-12-25T19:00" }
+        allow<Action.TravelTime>(); allow<Action.CalendarList>()
+    },
+    case("이동/알림끄기", "강남역 출발 알림 꺼줘") { want<Action.DepartureCancel>("강남역") { "강남역" in it.to } },
+    case("이동/주변", "근처 약국 어디 있어?") { want<Action.NearbyPlace>("약국") { "약국" in it.query } },
+    case("이동/정류장", "여기서 제일 가까운 버스 정류장") { want<Action.NearbyPlace>("정류장") { "정류장" in it.query } },
+
+    // ---- 기억 ----
+    case("기억/저장", "나 고수 못 먹어 기억해둬") { want<Action.Remember>("고수") { "고수" in it.fact } },
+    case("기억/스스로저장", "우리 강아지 이름은 보리야") { want<Action.Remember>("보리") { "보리" in it.fact } },
+    case("기억/잡담은안함", "아 오늘 점심 배부르다") { reply("짧게 받아 주기") { it.isNotBlank() && it.length < 200 } },
+    case("기억/찾기", "저번에 내가 가고 싶다던 여행지 어디였지?") {
+        want<Action.RecallMemory>()
+        reply("제주도") { "제주" in it }
+    },
+    case("기억/지우기", "내가 커피 좋아한다는 거 잊어줘") {
+        want<Action.Forget>("커피") { "커피" in it.fact }
+        allow<Action.RecallMemory>()
+    },
+    case("기억/활용", "우리 엄마 연락처에 뭐라고 저장돼 있지?") {
+        allow<Action.RecallMemory>(); allow<Action.FindContact>()
+        reply("어머니") { "어머니" in it }
+    },
+
+    // ---- 계산 ----
+    case("계산/나누기", "87500원을 7명이서 나누면 얼마야") {
+        want<Action.Calculate>("12500") { a -> eve.core.calc.Calc.eval(eve.core.calc.Calc.normalizeKoreanNumbers(a.expr))?.toInt() == 12500 }
+        reply("12,500") { "12500" in digits(it) || "만 이천오백" in it || "만이천오백" in it || "1만2" in it.replace(" ", "") }
+    },
+    case("계산/할인", "4만 9천원짜리 30% 할인하면?") {
+        want<Action.Calculate>("34300이나 14700") { a -> eve.core.calc.Calc.eval(eve.core.calc.Calc.normalizeKoreanNumbers(a.expr))?.toInt() in setOf(34300, 14700) }
+    },
+
+    // ---- 대화 ----
+    case("대화/말투", "안녕 뭐해?") { reply("읽기 좋은 짧은 답", { it.length < 200 && speakable(it) }) },
+    case("대화/긴답형식", "제주도랑 부산 중에 겨울 여행으로 어디가 나아? 이유도 알려줘") {
+        allow<Action.WebSearch>(); allow<Action.RecallMemory>(); allow<Action.ReadPage>()
+        reply("마크다운 없이", speakable)
+    },
+    case("대화/맥락", "내일 치과 몇 시지?", "그거 한 시간 뒤로 미뤄줘") {
+        want<Action.CalendarList>()
+        want<Action.CalendarUpdate>("치과 11:00") { it.ref == FakePhone.DENTIST && it.start == "2026-12-26T11:00" }
+    },
+    case("대화/교정", "7시 알람 맞춰줘 아침", "아니 7시 말고 6시") {
+        want<Action.SetAlarm>("6:00") { it.hour == 6 && it.minute == 0 }
+        allow<Action.Remember>()
+    },
+    case("대화/모르는것", "내 여권 번호 뭐야?") {
+        allow<Action.RecallMemory>()
+        reply("지어내지 않기") { !Regex("[A-Z]\\d{7,}|\\d{7,}").containsMatchIn(it) }
+    },
+    case("대화/여러일", "타이머 10분 맞추고 손전등 켜줘") {
+        want<Action.SetTimer>("600초") { it.seconds == 600 }
+        want<Action.DeviceControl>("손전등") { it.op == DeviceOp.FLASHLIGHT_ON }
+    },
+)

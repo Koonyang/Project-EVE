@@ -26,3 +26,9 @@ tasks.test {
     // 네트워크 시간 초과를 재는 테스트가 있어 클래스별로 나눠 돌린다. 전역 상태가 섞이지 않게 프로세스로 나눈다.
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
 }
+
+// 진짜 AI로 한국어 명령을 풀어 점수를 낸다. 사용법은 docs/eval.md
+tasks.register<JavaExec>("eval") {
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass = "eve.core.eval.EvalRunnerKt"
+}

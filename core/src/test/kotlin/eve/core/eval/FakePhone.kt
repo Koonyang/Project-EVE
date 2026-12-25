@@ -1,0 +1,59 @@
+package eve.core.eval
+
+import eve.core.Action
+import eve.core.ActionExecutor
+import eve.core.calc.Calc
+import java.time.ZonedDateTime
+
+/** 아무것도 실행하지 않고 그럴듯한 결과를 돌려주며, 무엇을 시켰는지 적어 둔다. */
+class FakePhone : ActionExecutor {
+    val actions = mutableListOf<Action>()
+
+    override suspend fun execute(action: Action): String {
+        actions += action
+        return when (action) {
+            is Action.SetAlarm -> "알람을 %02d:%02d에 맞춤".format(action.hour, action.minute)
+            is Action.SetTimer -> "타이머 ${action.seconds}초 시작"
+            is Action.FindContact -> when {
+                "어머니" in action.name -> "어머니: 01011112222"
+                "민수" in action.name -> "김민수: 01033334444\n박민수(회사): 01055556666"
+                else -> "'${action.name}'과 일치하는 연락처 없음"
+            }
+            is Action.SendSms -> "문자 전송함: ${action.to}"
+            is Action.Call -> "전화 거는 중: ${action.to}"
+            is Action.DeviceControl -> "처리함"
+            is Action.OpenApp -> "${action.name} 실행함"
+            is Action.SearchInApp -> "${action.app}에서 '${action.query}' 검색 결과를 엶"
+            is Action.OpenUrl -> "열었음: ${action.url}"
+            is Action.Interpret -> "${action.language ?: "영어"} 통역 화면을 열었어요"
+            is Action.RunRoutine -> "${action.name} 화면 열었어요"
+            is Action.OperateScreen -> "주문 내역 화면을 열었어요"
+            is Action.LookAtScreen -> "화면 글자:\n배송 안내\n택배가 12월 27일 도착 예정입니다"
+            is Action.Remember -> "기억함: ${action.fact}"
+            is Action.RecallMemory -> "- 겨울에 제주도로 여행 가고 싶어 함\n- 커피를 좋아함"
+            is Action.Forget -> "지움: 커피를 좋아함"
+            is Action.CalendarList -> listOf(
+                Triple("2026-12-25", "$DINNER", "12월 25일(금) 19:00~21:00 저녁 약속"),
+                Triple("2026-12-26", DENTIST, "12월 26일(토) 10:00~11:00 치과"),
+                Triple("2026-12-26", MEETING, "12월 26일(토) 15:00~16:00 팀 회의 (매주 반복)"),
+            ).filter { it.first in action.from..action.to }.joinToString("\n") { "[${it.second}] ${it.third}" }.ifEmpty { "일정 없음" }
+            is Action.CalendarAdd -> "추가함: ${action.title} ${action.start}"
+            is Action.CalendarUpdate -> "고침"
+            is Action.CalendarDelete -> "지움"
+            is Action.WebSearch -> "1. ${action.query} 정리 (2026-12-25)\n맑고 낮 최고 5도. 반도체 수출 증가.\nhttps://example.com/a"
+            is Action.ReadPage -> "지역 도서관이 새로 문을 열었다. 평일 9시부터 22시까지 운영한다."
+            is Action.TravelTime -> "강남역까지 대중교통 42분. 16:10에 나가면 됨"
+            is Action.DepartureAlert -> "예약함: ${action.to} ${action.arriveBy}까지"
+            is Action.DepartureCancel -> "껐음: ${action.to}"
+            is Action.NearbyPlace -> "튼튼약국 210m, 걸어서 3분"
+            is Action.Calculate -> Calc.eval(Calc.normalizeKoreanNumbers(action.expr))?.let(Calc::format) ?: "계산할 수 없는 식"
+        }
+    }
+
+    companion object {
+        private fun ref(id: Int, at: String) = "$id@${ZonedDateTime.parse("$at+09:00[Asia/Seoul]").toInstant().toEpochMilli()}"
+        val DINNER = ref(11, "2026-12-25T19:00")
+        val DENTIST = ref(12, "2026-12-26T10:00")
+        val MEETING = ref(13, "2026-12-26T15:00")
+    }
+}
