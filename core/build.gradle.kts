@@ -31,4 +31,5 @@ tasks.test {
 tasks.register<JavaExec>("eval") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass = "eve.core.eval.EvalRunnerKt"
+    jvmArgs("-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8")
 }
