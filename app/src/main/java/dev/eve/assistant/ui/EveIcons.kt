@@ -107,6 +107,16 @@ object EveIcons {
         quadTo(9f, 9f, 10f, 9f); close()
     }
 
+    val ThumbDown = icon("thumb_down") {
+        // 소매
+        moveTo(17f, 4f); lineTo(20f, 4f); lineTo(20f, 13f); lineTo(17f, 13f); close()
+        // 손
+        moveTo(17f, 13f); lineTo(13f, 20f)
+        quadTo(10.5f, 20f, 10.5f, 17.5f); lineTo(11.2f, 14.5f); lineTo(5.5f, 14.5f)
+        quadTo(3.6f, 14.5f, 4f, 12.5f); lineTo(5.3f, 5.6f)
+        quadTo(5.7f, 4f, 7.3f, 4f); lineTo(17f, 4f)
+    }
+
     // ── 설정 메뉴용 ──
 
     val Speaker = icon("speaker") {

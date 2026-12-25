@@ -121,6 +121,27 @@ class ChatControllerTest {
         assertTrue("말21" in last && "다음" in last)
     }
 
+    /** 고쳐 말하면 직전 답이 도구까지 저장되고, 사이에 난 오류는 건너뛴다. 앱을 다시 켜도 남는다. */
+    @Test fun correctionCollectsTheWrongAnswer() {
+        server.enqueue(answer(call("set_alarm", """{"hour":7,"minute":0}""")))
+        say("8시 알람")
+        c.notice("잠깐 끊겼어요")
+        server.enqueue(answer(text("고쳤어요")))
+        say("아니 8시라니까")
+        val m = dev.eve.assistant.data.MistakeStore(app, app.settings).book.value.items.single()
+        assertEquals(listOf("8시 알람", "아니 8시라니까", "set_alarm", "m"), listOf(m.said, m.fix, m.steps.single().tool, m.model))
+        assertTrue(m.auto && "7시" in m.reply)
+    }
+
+    @Test fun strangersCorrectionIsNotCollected() {
+        server.enqueue(answer(text("일곱 시예요")))
+        say("몇 시야")
+        shadowOf(app.getSystemService(android.app.KeyguardManager::class.java)).setKeyguardLocked(true)
+        server.enqueue(answer(text("네")))
+        say("아니 틀렸잖아")
+        assertTrue(c.mistakes.book.value.items.isEmpty())
+    }
+
     @Test fun cancelledAnswerDoesNotLeakIntoNextOne() {
         server.enqueue(slowSse(chunk(text("느린")), chunk(text(" 답")) + end))
         server.enqueue(answer(text("새 답")))
