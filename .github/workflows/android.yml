@@ -76,3 +76,33 @@ jobs:
           gh api "repos/${{ github.repository }}/actions/artifacts?name=eve-debug-apk&per_page=100" \
             --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | reverse | .[5:] | .[].id' |
           while read -r id; do gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id" || true; done
+
+  # 앱 자동 업데이트가 받는 곳. main에서만 올린다(태그 build-실행번호, 최신 20개만 남김).
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: eve-debug-apk
+          path: apk
+      - name: Publish release
+        run: |
+          tag="build-${{ github.run_number }}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" apk/*.apk --clobber
+          else
+            gh release create "$tag" apk/*.apk --target "$GITHUB_SHA" --latest \
+              --title "빌드 ${{ github.run_number }}" --generate-notes
+          fi
+      - name: Delete old releases (keep newest 20)
+        run: |
+          gh release list --limit 100 --json tagName --jq '[.[].tagName | select(test("^build-[0-9]+$"))] | sort_by(ltrimstr("build-") | tonumber) | reverse | .[20:] | .[]' |
+          while read -r t; do gh release delete "$t" --cleanup-tag --yes || true; done

@@ -45,25 +45,6 @@ fun UpdateScreen(app: EveApp, modifier: Modifier = Modifier) {
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("현재 버전 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.titleSmall)
 
-        Text("GitHub 토큰", style = MaterialTheme.typography.titleSmall)
-        Text(
-            "GitHub → Settings → Developer settings → Fine-grained tokens\n" +
-                "• Repository access: Only select → Project-EVE\n" +
-                "• Permissions: Actions → Read-only",
-            color = EveColors.SubText, style = MaterialTheme.typography.bodyMedium,
-        )
-        OutlinedTextField(
-            token, { token = it }, Modifier.fillMaxWidth(),
-            placeholder = { Text(if (hasToken) "저장됨 (바꾸려면 새로 입력)" else "github_pat_…") },
-            visualTransformation = PasswordVisualTransformation(), singleLine = true,
-            shape = RoundedCornerShape(16.dp),
-        )
-        OutlinedButton(enabled = token.isNotBlank(), shape = ButtonShape, onClick = {
-            app.settings.githubToken = token
-            token = ""
-            hasToken = true
-        }) { Text("토큰 저장") }
-
         Text("기기 설정", style = MaterialTheme.typography.titleSmall)
         Text(
             "• 설정 → 애플리케이션 → 빌레 → 출처를 알 수 없는 앱 설치 허용\n" +
@@ -89,6 +70,25 @@ fun UpdateScreen(app: EveApp, modifier: Modifier = Modifier) {
             },
             color = if (state is UpdateUi.Error) EveColors.Error else EveColors.SubText,
         )
+        Text("GitHub 토큰 (선택)", style = MaterialTheme.typography.titleSmall)
+        Text(
+            "저장소가 공개면 없어도 돼요. 비공개로 바꿨을 때만 넣어 주세요.\n" +
+                "GitHub → Settings → Developer settings → Fine-grained tokens\n" +
+                "• Repository access: Only select → Project-EVE\n" +
+                "• Permissions: Contents → Read-only",
+            color = EveColors.SubText, style = MaterialTheme.typography.bodyMedium,
+        )
+        OutlinedTextField(
+            token, { token = it }, Modifier.fillMaxWidth(),
+            placeholder = { Text(if (hasToken) "저장됨 (바꾸려면 새로 입력)" else "github_pat_…") },
+            visualTransformation = PasswordVisualTransformation(), singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+        )
+        OutlinedButton(enabled = token.isNotBlank(), shape = ButtonShape, onClick = {
+            app.settings.githubToken = token
+            token = ""
+            hasToken = true
+        }) { Text("토큰 저장") }
         CrashSection(app.crashes)
     }
 }

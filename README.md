@@ -12,7 +12,7 @@
 - OpenAI / OpenRouter / Groq 등 OpenAI 호환 서비스 (주소·모델·키만 바꾸면 됨)
 
 ## APK 받기
-GitHub → Actions → **Build APK** → 최신 성공 실행 → Artifacts의 `eve-debug-apk` 다운로드(zip 안에 APK).
+GitHub → [Releases](https://github.com/Koonyang/Project-EVE/releases/latest) → 최신 빌드의 `app-release.apk` 다운로드.
 
 ## 설치 후 설정
 1. APK 설치 (출처를 알 수 없는 앱 허용). 막히면 PC에서 `adb install app-release.apk`.
@@ -98,19 +98,16 @@ AI 화면 조작 확인 체크리스트
 - [ ] 설정에서 'AI 화면 조작' 끄기 → 같은 명령에 AI가 화면 조작을 시도하지 않음
 
 ## 자동업데이트 (앱에서)
-1. GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token
-   - Repository access: Only select repositories → Project-EVE
-   - Permissions: Actions → Read-only (이것만)
-2. 빌레 → ⚙ → 업데이트 탭에 토큰 붙여넣고 '토큰 저장'.
-3. 폰 설정 → 애플리케이션 → 빌레 → '출처를 알 수 없는 앱 설치' 허용.
-4. 삼성 '자동 차단'이 켜져 있으면 설치가 막힐 수 있음 → 끄거나 아래 PC 방식 사용.
+1. 폰 설정 → 애플리케이션 → 빌레 → '출처를 알 수 없는 앱 설치' 허용.
+2. 삼성 '자동 차단'이 켜져 있으면 설치가 막힐 수 있음 → 끄거나 아래 PC 방식 사용.
 
 앱을 열 때 하루 1번 새 빌드를 확인하고, 있으면 채팅 위에 "새 버전이 있어요 · 설치"가 떠요. 누르면 받아서 설치 화면이 열리고, 설치 버튼만 누르면 돼요.
+토큰은 필요 없어요. 저장소를 비공개로 바꾸면 업데이트 화면에 GitHub 토큰(Fine-grained, Project-EVE만, Contents → Read-only)을 넣어 주세요.
 
 ## 업데이트 (PC, 무선)
 처음 한 번: PC에 platform-tools 받기 → 폰 개발자 옵션 → 무선 디버깅 → `adb pair IP:포트` 로 페어링.
 이후 매번:
-1. Actions에서 새 `eve-debug-apk` 받아 압축 풀기 → `app-release.apk` 를 platform-tools 폴더에 넣기
+1. 저장소의 Releases에서 최신 `app-release.apk` 를 받아 platform-tools 폴더에 넣기
 2. `tools/update.bat` 을 platform-tools 폴더에 한 번 복사해 두기
 3. 폰: 개발자 옵션 켜기 → 무선 디버깅 켜기
 4. `update.bat` 더블클릭 → "업데이트 완료!"
