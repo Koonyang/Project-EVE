@@ -15,12 +15,13 @@ OpenAI 호환 클라우드 AI를 안드로이드 기본 비서로 쓰는 개인�
 - sherpa-onnx AAR은 `:app:downloadSherpa`가 SHA-256 검증 후 `app/libs/`에 받는다. 버전 올리면 체크섬도 같이 바꾼다.
 - 서명 키·`app/signing.properties`·`local.properties`는 커밋 금지.
 - 앱 자동 업데이트(`GitHubUpdater`)는 `main` 브랜치의 성공한 CI 빌드 아티팩트를 받는다. 기본 브랜치 이름을 바꾸면 여기도 바꾼다.
+- 폰에 까는 건 release 빌드(R8, 이름은 안 바꿈). JNI·리플렉션으로 이름을 찾는 라이브러리를 새로 넣으면 `app/proguard-rules.pro`에 keep을 넣고 `tools/check-release-apk.py`에도 추가한다. CI 아티팩트 이름 `eve-debug-apk`는 깔린 앱의 업데이터가 찾으므로 바꾸지 않는다.
 - 린트 예외는 `app/lint.xml`에 이유와 함께. 에러·경고 0 유지.
 
 ## 검증 (푸시 전 필수)
 GitHub Actions는 분량 제한으로 막힐 수 있다 → 로컬 검증이 기준이다.
 ```
-./gradlew :core:test :app:lintDebug :app:assembleDebug -q
+./gradlew :core:test :app:lintDebug :app:assembleRelease -q && python3 tools/check-release-apk.py
 ```
 - 앱 모듈은 `local.properties`(sdk.dir) 또는 `ANDROID_HOME`이 있을 때만 포함된다. 클라우드 환경 `project-eve`의 설정 스크립트가 `/opt/android-sdk` 설치와 `local.properties` 생성을 해 준다.
 - 특정 테스트만: `./gradlew :core:test --tests 'eve.core.XxxTest'`

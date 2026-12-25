@@ -50,13 +50,16 @@ jobs:
             echo "::warning::EVE_KEYSTORE_BASE64 시크릿이 비어 있음"
           fi
       # Gradle 한 번에 실행(데몬·설정 단계 1회). 린트 에러가 있으면 실패한다.
-      - name: Test, lint, build debug APK
-        run: ./gradlew :core:test :app:lintDebug :app:assembleDebug
+      - name: Test, lint, build release APK
+        run: ./gradlew :core:test :app:lintDebug :app:assembleRelease
+      - name: Check release APK (JNI classes)
+        run: python3 tools/check-release-apk.py
       - uses: actions/upload-artifact@v4
-        if: hashFiles('app/build/outputs/apk/debug/*.apk') != ''
+        if: hashFiles('app/build/outputs/apk/release/*.apk') != ''
         with:
+          # 내용은 릴리스 빌드다. 이미 깔린 앱의 업데이터가 이 이름으로 찾으므로 바꾸지 않는다.
           name: eve-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/release/*.apk
           retention-days: 3
           # 압축 0(무압축)이면 zip 항목이 STORED+데이터 서술자가 되어, 앱 업데이터(구버전의 ZipInputStream)가
           # 빈 파일을 받아 설치가 "깨진 파일"로 실패한다. 이미 깔린 앱 호환을 위해 기본 압축을 쓴다.

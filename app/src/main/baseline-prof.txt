@@ -1,0 +1,11 @@
+HSPLdev/eve/assistant/EveApp;->**(**)**
+HSPLdev/eve/assistant/MainActivity**;->**(**)**
+HSPLdev/eve/assistant/ui/**;->**(**)**
+HSPLdev/eve/assistant/assist/**;->**(**)**
+HSPLdev/eve/assistant/wake/**;->**(**)**
+HSPLdev/eve/assistant/data/**;->**(**)**
+HSPLdev/eve/assistant/voice/VoiceHelper**;->**(**)**
+HSPLdev/eve/assistant/voice/SpeechInput**;->**(**)**
+HSPLeve/core/**;->**(**)**
+Ldev/eve/assistant/**;
+Leve/core/**;

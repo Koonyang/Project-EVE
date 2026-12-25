@@ -15,7 +15,7 @@
 GitHub → Actions → **Build APK** → 최신 성공 실행 → Artifacts의 `eve-debug-apk` 다운로드(zip 안에 APK).
 
 ## 설치 후 설정
-1. APK 설치 (출처를 알 수 없는 앱 허용). 막히면 PC에서 `adb install app-debug.apk`.
+1. APK 설치 (출처를 알 수 없는 앱 허용). 막히면 PC에서 `adb install app-release.apk`.
 2. 앱 실행 → **시작하기** 탭
    - 앱 정보 → ⋮ → **제한된 설정 허용** (문자 권한에 필요)
    - **권한 요청** → 마이크·연락처·문자·전화 허용
@@ -110,7 +110,7 @@ AI 화면 조작 확인 체크리스트
 ## 업데이트 (PC, 무선)
 처음 한 번: PC에 platform-tools 받기 → 폰 개발자 옵션 → 무선 디버깅 → `adb pair IP:포트` 로 페어링.
 이후 매번:
-1. Actions에서 새 `eve-debug-apk` 받아 압축 풀기 → `app-debug.apk` 를 platform-tools 폴더에 넣기
+1. Actions에서 새 `eve-debug-apk` 받아 압축 풀기 → `app-release.apk` 를 platform-tools 폴더에 넣기
 2. `tools/update.bat` 을 platform-tools 폴더에 한 번 복사해 두기
 3. 폰: 개발자 옵션 켜기 → 무선 디버깅 켜기
 4. `update.bat` 더블클릭 → "업데이트 완료!"
