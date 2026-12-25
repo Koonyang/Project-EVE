@@ -30,17 +30,19 @@ class VoiceHelper(context: Context, private val controller: ChatController, priv
     /** 핸즈프리에서 말을 못 알아들었거나 아무 말이 없을 때. */
     var onIdle: (() -> Unit)? = null
 
-    private val replyHook: (String) -> Unit = { text ->
-        speaker.speak(text, force = handsFree) { if (handsFree) startListening() }
-    }
+    private val reader = ReplyReader(speaker, force = handsFree)
+    private val replyHook: (String) -> Unit = { text -> reader.finish(text) { if (handsFree) startListening() } }
+    private val draftHook: (String?) -> Unit = reader::draft
 
     fun attach() {
         controller.onReply = replyHook
+        controller.onDraft = draftHook
     }
 
     fun detach() {
         stopMic()
         speaker.stop()
+        if (controller.onDraft === draftHook) controller.onDraft = null
         if (controller.onReply === replyHook) controller.onReply = null
     }
 

@@ -46,6 +46,8 @@ data class ChatRequest(
     val tools: List<ToolSpec>? = null,
     /** low|medium|high. null이면 보내지 않는다(모델 기본값). */
     @SerialName("reasoning_effort") val reasoningEffort: String? = null,
+    /** true면 답을 조각조각 받는다. null이면 보내지 않는다. */
+    val stream: Boolean? = null,
 )
 
 @Serializable

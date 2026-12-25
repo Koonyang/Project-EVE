@@ -22,6 +22,7 @@ import eve.core.routine.matchRoutine
 import eve.core.routine.routineSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,6 +56,15 @@ class ChatController(
     private val _background = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     /** 빌레 앱 화면을 뒤로 보내야 할 때 발생(앱 안 대화에서 지금 화면을 조작할 때). */
     val background: SharedFlow<Unit> = _background.asSharedFlow()
+
+    private val _draft = MutableStateFlow<String?>(null)
+    /** AI가 쓰는 중인 답. 아직 없으면 null. 다 쓰면 [messages]로 옮겨진다. */
+    val draft: StateFlow<String?> = _draft.asStateFlow()
+    /** 늦게 도착한 옛 요청의 조각을 거르는 번호. */
+    private var draftTurn = 0
+
+    /** 답을 쓰는 동안 지금까지 쓴 글로 호출(메인 스레드). null이면 지금까지 쓴 건 답이 아니다. */
+    var onDraft: ((String?) -> Unit)? = null
 
     /** 응답이 나오면 호출 (음성 출력용). */
     var onReply: ((String) -> Unit)? = null
@@ -153,6 +163,7 @@ class ChatController(
         _busy.value = true
         lastUserText = t
         val sentAt = System.currentTimeMillis()
+        val turn = ++draftTurn
         job = scope.launch {
             eve.core.ChatLog.sink("전송→처리 시작 ${System.currentTimeMillis() - sentAt}ms")
             val mark = history.size
@@ -175,7 +186,8 @@ class ChatController(
                     heardNote = heardNote,
                     strongClient = eve.core.strongClientFor(settings.baseUrl, settings.apiKey,
                         settings.model, settings.strongModel, settings.thinkingEffort),
-                    strongName = settings.strongModel)
+                    strongName = settings.strongModel,
+                    onDraft = { showDraft(turn, it) })
                 eve.core.ChatLog.sink("AI 호출 전 준비 ${System.currentTimeMillis() - sentAt}ms")
                 val out = agent.run(history, t).ifBlank { "완료했어요." }
                 eve.core.ChatLog.sink("답 완성 총 ${System.currentTimeMillis() - sentAt}ms")
@@ -184,21 +196,43 @@ class ChatController(
                     !eve.core.memory.Corrections.savedIn(history.drop(history.indexOfLast { it.role == "user" }.coerceAtLeast(0)))
                 ) memory.add(fixNote, eve.core.memory.MemoryTopic.CORRECTIONS)
                 talks.answered(history)
+                draftTurn++
+                _draft.value = null
                 add(out, note = listOfNotNull(agent.strongNote(), client.fallbackNote()).joinToString("\n").ifEmpty { null })
                 onReply?.invoke(out)
             } catch (e: CancellationException) {
+                dropDraft(turn)
                 rollback(mark)
                 throw e
             } catch (e: ChatApiException) {
+                dropDraft(turn)
                 rollback(mark)
                 add(e.userMessage, error = true)
             } catch (e: Exception) {
+                dropDraft(turn)
                 rollback(mark)
                 add("알 수 없는 오류: ${e.javaClass.simpleName}", error = true)
             } finally {
                 _busy.value = false
             }
         }
+    }
+
+    /** 네트워크 스레드에서도 불린다. 메인에서 부르면 바로 처리해 순서를 지킨다. */
+    private fun showDraft(turn: Int, text: String?) {
+        scope.launch(Dispatchers.Main.immediate) {
+            if (turn != draftTurn) return@launch
+            _draft.value = text?.takeIf { it.isNotBlank() }
+            onDraft?.invoke(text)
+        }
+    }
+
+    /** 답이 끝까지 못 나왔다. 새 요청이 이미 시작됐으면 그쪽 것은 건드리지 않는다. */
+    private fun dropDraft(turn: Int) {
+        if (turn != draftTurn) return
+        draftTurn++
+        _draft.value = null
+        onDraft?.invoke(null)
     }
 
     /** 부르는 말이 걸린 루틴은 AI 없이 바로 실행(무료 모델 한도 절약). */

@@ -11,10 +11,12 @@ fun cleanForSpeech(text: String): String = text
     .replace(Regex("\\s*\\n\\s*"), "\n")
     .trim()
 
+/** 문장 사이. "3.5도"의 점은 뒤에 공백이 없으니 문장 끝이 아니다. 일본어·중국어 마침표는 공백 없이 이어진다. */
+private val SENTENCE_GAP = Regex("(?<=[.!?…])\\s+|(?<=[。！？])(?![。！？])\\s*|\\n+")
+
 /** 긴 글을 문장 경계에서 maxLen 이하 조각으로 나눈다(첫 조각을 빨리 말하기 위해). */
 fun splitForSpeech(text: String, maxLen: Int = 200): List<String> {
-    val sentences = Regex("[^.!?。！？…\\n]+[.!?。！？…]*\\s*|\\n+").findAll(text)
-        .map { it.value.trim() }.filter { it.isNotEmpty() }.toList()
+    val sentences = text.split(SENTENCE_GAP).map { it.trim() }.filter { it.isNotEmpty() }
     val out = mutableListOf<String>()
     val cur = StringBuilder()
     for (s in sentences) {

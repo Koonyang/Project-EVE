@@ -40,17 +40,17 @@ class StrongRouter(
     }
 
     /** tools에는 [THINK_HARDER_SPEC]을 넣지 않는다. 넘길 수 있을 때만 여기서 붙인다. */
-    suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage {
+    suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>, onText: (String) -> Unit = {}): ChatMessage {
         if (active && strong != null) {
             try {
-                return strong.complete(messages, tools)
+                return strong.complete(messages, tools, onText)
             } catch (e: ChatApiException) {
                 ChatLog.sink("센 모델 $strongName 실패(${e.code}), 평소 모델로 답함")
                 active = false
                 failure = e
             }
         }
-        return normal.complete(messages, if (canEscalate && tools.isNotEmpty()) tools + THINK_HARDER_SPEC else tools)
+        return normal.complete(messages, if (canEscalate && tools.isNotEmpty()) tools + THINK_HARDER_SPEC else tools, onText)
     }
 
     /** 답 밑에 보여 줄 안내. 평소 모델만 썼으면 null. */

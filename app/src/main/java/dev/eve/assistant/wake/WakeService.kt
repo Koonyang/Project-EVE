@@ -44,6 +44,7 @@ import dev.eve.assistant.voice.SAMPLE_RATE
 import dev.eve.assistant.voice.Speaker
 import dev.eve.assistant.voice.SpeakerEngine
 import dev.eve.assistant.voice.SpeechInput
+import dev.eve.assistant.voice.ReplyReader
 import dev.eve.assistant.voice.speakAndWait
 import dev.eve.assistant.voice.WakeEngine
 import dev.eve.assistant.voice.attachEchoCanceler
@@ -461,6 +462,9 @@ class WakeService : Service() {
         val pcmCapable = async { OfflineAsr.isInstalled(this@WakeService) || input.canRecognizeOnDevice() }
         val savedReply = c.onReply
         c.onReply = null
+        val savedDraft = c.onDraft
+        val reader = ReplyReader(speaker, force = true)
+        c.onDraft = reader::draft
         c.handsFreeActive = true
         app.gate.setUiVisible(true)
         // 문자·전화 같은 확인은 목소리로 묻고 답을 듣는다.
@@ -497,7 +501,7 @@ class WakeService : Service() {
                 c.busy.first { !it }
                 val reply = c.messages.value.drop(before).lastOrNull { !it.fromUser }?.text ?: break
                 bubble.show(reply)
-                speaker.speakAndWait(reply)
+                reader.finishAndWait(reply)
                 bubble.show("더 말씀하세요…")
                 text = hear(input, hit.gate, waitChunks = 50, speaker, mic, pcmCapable.await())?.let { stripWakeName(it, s.assistantName) }
             }
@@ -510,6 +514,7 @@ class WakeService : Service() {
             speaker.shutdown()
             if (c.busy.value) c.cancelCurrent()
             app.gate.setUiVisible(false)
+            c.onDraft = savedDraft
             if (c.onReply == null) c.onReply = savedReply
             c.handsFreeActive = false
             c.security = SecurityContext()
