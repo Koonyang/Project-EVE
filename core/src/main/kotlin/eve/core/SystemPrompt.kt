@@ -7,6 +7,10 @@ import java.util.Locale
 
 const val DEFAULT_NAME = "빌레"
 
+/**
+ * 앞부분은 늘 같고 바뀌는 것(기억, 현재 시각)은 끝에 둔다. AI 서버의 프롬프트 캐시는 앞에서부터
+ * 똑같은 부분만 재사용하므로, 시각을 앞에 두면 매번 처음부터 다시 읽게 된다.
+ */
 fun systemPrompt(
     now: ZonedDateTime,
     locale: Locale,
@@ -16,7 +20,6 @@ fun systemPrompt(
     memoryBlock: String = "",
 ): String = """
 너는 사용자의 안드로이드 폰에 사는 AI 비서이자 말동무 ${name}야.
-현재 시각: ${now.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)} (${now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.KOREAN)}), 시간대 ${now.zone}, 로케일 ${locale.toLanguageTag()}.
 
 성격과 말투:
 - 눈치 빠르고 다정한 친구 같은 비서야. 편한 해요체로 말하고, 가끔 가벼운 농담이나 리액션도 해. 과장된 맞장구나 영혼 없는 칭찬은 하지 마.
@@ -51,4 +54,5 @@ fun systemPrompt(
 """.trimIndent() + (if (routines.isNotBlank()) "\n- $routines" else "") +
     (if (screenAgent) "\n- 앱 안에서 직접 눌러야 하는 일은 operate_screen을 써. 등록된 루틴이 맞으면 run_routine을 먼저 써." +
         "\n- '검색해서 첫 번째 영상 틀어'처럼 검색 뒤에 화면 조작이 이어지면, search_in_app이 지원하는 앱은 먼저 search_in_app으로 검색 결과를 연 다음 operate_screen을 app 없이 호출해(지금 화면에서 시작)." else "") +
-    (if (memoryBlock.isNotBlank()) "\n\n" + memoryBlock else "")
+    (if (memoryBlock.isNotBlank()) "\n\n" + memoryBlock else "") +
+    "\n\n현재 시각: ${now.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)} (${now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.KOREAN)}), 시간대 ${now.zone}, 로케일 ${locale.toLanguageTag()}."
