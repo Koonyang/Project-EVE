@@ -50,18 +50,13 @@ class AppUpdater(context: Context, private val settings: SecureSettings) {
 
     /** manual=false면 하루 1번만, 오류는 조용히 넘김. 최신일 때만 확인 시각을 기록(새 버전 알림이 사라지지 않게). */
     private suspend fun check(manual: Boolean) {
-        val token = settings.githubToken
-        if (token.isBlank()) {
-            if (manual) _state.value = UpdateUi.Error("GitHub 토큰을 먼저 입력해 주세요")
-            return
-        }
         val now = System.currentTimeMillis()
         if (!manual && now - settings.lastUpdateCheck < DAY_MS) return
         val cur = _state.value
         if (cur is UpdateUi.Checking || cur is UpdateUi.Downloading) return
         if (!manual && cur is UpdateUi.Available) return
         _state.value = UpdateUi.Checking
-        _state.value = when (val r = GitHubUpdater(token).check(BuildConfig.VERSION_CODE)) {
+        _state.value = when (val r = GitHubUpdater(settings.githubToken).check(BuildConfig.VERSION_CODE)) {
             is UpdateCheck.Available -> UpdateUi.Available(r.c)
             UpdateCheck.UpToDate -> UpdateUi.UpToDate.also { settings.lastUpdateCheck = now }
             is UpdateCheck.Error -> if (manual) UpdateUi.Error(r.message) else UpdateUi.Idle

@@ -139,7 +139,7 @@ class SecureSettings(context: Context) {
         get() = prefs.getBoolean("usage_log", false)
         set(v) = prefs.edit().putBoolean("usage_log", v).apply()
 
-    /** GitHub Actions 읽기 전용 토큰(자동업데이트용). API 키와 같은 방식으로 암호화. */
+    /** GitHub 읽기 전용 토큰(저장소가 비공개일 때 자동업데이트용). API 키와 같은 방식으로 암호화. */
     var githubToken: String
         get() = prefs.getString("gh_token", null)?.let { decrypt(it) }.orEmpty()
         set(v) = prefs.edit().putString("gh_token", encrypt(v.trim())).apply()

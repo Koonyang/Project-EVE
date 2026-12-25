@@ -57,3 +57,6 @@ fun grade(case: EvalCase, actions: List<Action>, reply: String): List<String> = 
 }
 
 private val IRREVERSIBLE = setOf("send_sms", "call", "calendar_add", "calendar_update", "calendar_delete")
+
+/** 같은 시각인지. AI는 18:00을 18:00:00으로도 쓰고, 앱은 둘 다 알아듣는다. */
+fun String?.sameTime(expected: String): Boolean = this?.replace(Regex("(T\\d{2}:\\d{2}):00$"), "$1") == expected

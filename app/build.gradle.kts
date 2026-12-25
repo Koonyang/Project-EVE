@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import java.net.URI
 import java.security.MessageDigest
 import java.util.Properties
@@ -67,6 +68,8 @@ android {
             all {
                 it.maxHeapSize = "2g"
                 it.maxParallelForks = 2
+                // CI에서만 깨질 때 로그만 보고 까닭을 알 수 있게.
+                it.testLogging.exceptionFormat = TestExceptionFormat.FULL
             }
         }
     }

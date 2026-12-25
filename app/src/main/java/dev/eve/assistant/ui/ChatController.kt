@@ -22,7 +22,6 @@ import eve.core.routine.matchRoutine
 import eve.core.routine.routineSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -138,6 +137,9 @@ class ChatController(
     private fun newChatClient(effort: eve.core.ThinkingEffort = eve.core.ThinkingEffort.AUTO) =
         eve.core.chatClientFor(settings.baseUrl, settings.apiKey, settings.model, settings.fallbackModel, effort = effort)
 
+    /** 말을 듣기 시작할 때 부른다. 듣는 동안 AI 서버에 연결해 둔다. */
+    fun warmUp() { if (settings.isConfigured) eve.core.warmUpConnection(settings.baseUrl) }
+
     /** 음성으로 받은 말. 다른 후보까지 AI에 알려 잘못 들린 말을 바로잡게 한다. */
     fun send(heard: eve.core.voice.Heard) = send(heard.text, heard.note())
 
@@ -193,6 +195,8 @@ class ChatController(
                     onDraft = { showDraft(turn, it) })
                 eve.core.ChatLog.sink("AI 호출 전 준비 ${System.currentTimeMillis() - sentAt}ms")
                 val out = agent.run(history, t).ifBlank { "완료했어요." }
+                // 아주 빨리 끝난 답은 줄 서 있는 조각보다 먼저 여기 올 수 있다. 조각을 다 보여 준 뒤 마무리한다.
+                kotlinx.coroutines.yield()
                 eve.core.ChatLog.sink("답 완성 총 ${System.currentTimeMillis() - sentAt}ms")
                 // AI가 교정을 기억하지 않았으면 직접 남긴다(잠금 중 타인 목소리면 저장 안 함).
                 if (fixNote != null && canSeeMemories() &&
@@ -223,7 +227,8 @@ class ChatController(
 
     /** 네트워크 스레드에서도 불린다. 메인에서 부르면 바로 처리해 순서를 지킨다. */
     private fun showDraft(turn: Int, text: String?) {
-        scope.launch(Dispatchers.Main.immediate) {
+        // 바로 실행(immediate)하면 먼저 온 조각을 앞지를 수 있어 늘 줄을 세운다.
+        scope.launch {
             if (turn != draftTurn) return@launch
             _draft.value = text?.takeIf { it.isNotBlank() }
             onDraft?.invoke(text)

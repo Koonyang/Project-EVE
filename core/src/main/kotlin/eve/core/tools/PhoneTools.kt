@@ -57,7 +57,7 @@ internal val deviceControl = tool<Action.DeviceControl>(
     "device_control", "손전등·볼륨·방해 금지·음악 재생을 직접 조작한다",
     text("action", DeviceOp.entries.joinToString("|") { it.wire }),
     optNumber("value", "volume_set일 때 0-100%"),
-    optText("stream", "media|ring, 기본 media. 벨소리면 ring"),
+    optText("stream", "media|ring. '소리', '볼륨'은 media. '벨소리'라고 콕 집어 말할 때만 ring"),
     lock = LockRule.ANYONE, usage = nameOnly,
 ) {
     val a = str("action")

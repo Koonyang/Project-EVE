@@ -3,14 +3,12 @@ package eve.core.update
 import eve.core.EveJson
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
-import java.util.zip.ZipException
-import java.util.zip.ZipFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -19,7 +17,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 
-data class UpdateCandidate(val runNumber: Int, val artifactUrl: String)
+/** size와 sha256은 받은 파일이 온전한지 확인할 값. 서버가 안 알려 주면 null. */
+data class UpdateCandidate(val runNumber: Int, val url: String, val size: Long? = null, val sha256: String? = null)
 
 sealed interface UpdateCheck {
     data class Available(val c: UpdateCandidate) : UpdateCheck
@@ -27,23 +26,22 @@ sealed interface UpdateCheck {
     data class Error(val message: String) : UpdateCheck
 }
 
-private const val MSG_NO_TOKEN = "GitHub 토큰을 먼저 입력해 주세요"
-private const val MSG_AUTH = "GitHub 토큰이 만료됐거나 권한이 없어요. Actions 읽기 권한 토큰인지 확인해 주세요"
-private const val MSG_EXPIRED = "새 빌드 파일이 만료됐거나 없어요. PC로 업데이트해 주세요"
+private const val MSG_NOT_FOUND = "올라온 빌드를 찾지 못했어요. 저장소가 비공개면 GitHub 토큰이 필요해요"
+private const val MSG_LIMIT = "GitHub가 잠시 요청을 막았어요. 한 시간쯤 뒤에 다시 시도해 주세요"
 private const val MSG_NETWORK = "업데이트 서버에 연결하지 못했어요"
-private const val MSG_NO_APK = "빌드 파일 안에 APK가 없어요"
-private const val MSG_CORRUPT = "받은 빌드 파일이 깨졌어요. 다시 시도해 주세요"
+private const val MSG_NO_APK = "새 빌드에 APK가 없어요"
+private const val MSG_CORRUPT = "받은 설치 파일이 깨졌어요. 다시 시도해 주세요"
 
 private class HttpFail(override val message: String) : Exception(message)
 
-/** GitHub Actions의 마지막 성공 빌드를 확인하고 APK를 받는다. 토큰은 로그에 남기지 않는다. */
+/**
+ * GitHub Releases의 최신 빌드(태그 `build-번호`, CI가 main에서 올린다)를 확인하고 APK를 받는다.
+ * 공개 저장소면 토큰이 필요 없다. 토큰은 로그에 남기지 않는다.
+ */
 class GitHubUpdater(
-    private val token: String,
+    private val token: String = "",
     private val apiBase: String = "https://api.github.com",
     private val repo: String = "Koonyang/Project-EVE",
-    private val branch: String = "main",
-    private val workflow: String = "android.yml",
-    private val artifactName: String = "eve-debug-apk",
     private val http: OkHttpClient = DEFAULT_HTTP,
 ) {
     companion object {
@@ -51,81 +49,86 @@ class GitHubUpdater(
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .build()
+        private val TAG = Regex("build-(\\d+)")
     }
 
-    private fun request(url: String) = Request.Builder().url(url)
-        .header("Authorization", "Bearer ${token.trim()}")
-        .header("Accept", "application/vnd.github+json")
-        .build()
+    private fun open(url: String, accept: String): Response {
+        fun ask(auth: Boolean) = http.newCall(
+            Request.Builder().url(url).header("Accept", accept)
+                .apply { if (auth) header("Authorization", "Bearer ${token.trim()}") }.build(),
+        ).execute()
+        if (token.isBlank()) return ask(false)
+        val r = ask(true)
+        // 만료됐거나 권한이 좁은 토큰이 남아 있어도 공개 저장소는 토큰 없이 받을 수 있다.
+        if (r.code !in setOf(401, 403, 404)) return r
+        r.close()
+        return ask(false)
+    }
 
-    /** 비공개 저장소는 권한이 없으면 404를 주므로, 확인 단계의 404는 토큰 문제로 본다. */
-    private fun failFor(r: Response, download: Boolean = false): HttpFail = HttpFail(
+    private fun failFor(r: Response) = HttpFail(
         when (r.code) {
-            401, 403 -> MSG_AUTH
-            404 -> if (download) MSG_EXPIRED else MSG_AUTH
-            410 -> MSG_EXPIRED
+            401, 404 -> MSG_NOT_FOUND
+            403, 429 -> MSG_LIMIT
             else -> "업데이트 확인 실패 (${r.code})"
         },
     )
 
-    private fun getJson(url: String): JsonObject = http.newCall(request(url)).execute().use { r ->
-        if (!r.isSuccessful) throw failFor(r)
-        EveJson.parseToJsonElement(r.body!!.string()).jsonObject
-    }
+    private fun JsonObject.text(key: String) = get(key)?.jsonPrimitive?.contentOrNull
 
-    suspend fun check(currentVersion: Int): UpdateCheck {
-        if (token.isBlank()) return UpdateCheck.Error(MSG_NO_TOKEN)
-        return withContext(Dispatchers.IO) {
-            try {
-                val runs = getJson("$apiBase/repos/$repo/actions/workflows/$workflow/runs?branch=$branch&status=success&per_page=1")
-                val run = runs["workflow_runs"]?.jsonArray?.firstOrNull()?.jsonObject ?: return@withContext UpdateCheck.UpToDate
-                val number = run["run_number"]?.jsonPrimitive?.intOrNull ?: return@withContext UpdateCheck.UpToDate
-                if (number <= currentVersion) return@withContext UpdateCheck.UpToDate
-                val id = run["id"]?.jsonPrimitive?.longOrNull ?: return@withContext UpdateCheck.Error(MSG_EXPIRED)
-                val arts = getJson("$apiBase/repos/$repo/actions/runs/$id/artifacts")["artifacts"]?.jsonArray.orEmpty()
-                val art = arts.map { it.jsonObject }.firstOrNull {
-                    it["name"]?.jsonPrimitive?.content == artifactName && it["expired"]?.jsonPrimitive?.booleanOrNull != true
-                }
-                val url = art?.get("archive_download_url")?.jsonPrimitive?.content ?: return@withContext UpdateCheck.Error(MSG_EXPIRED)
-                UpdateCheck.Available(UpdateCandidate(number, url))
-            } catch (e: HttpFail) {
-                UpdateCheck.Error(e.message)
-            } catch (e: IOException) {
-                UpdateCheck.Error(MSG_NETWORK)
-            } catch (e: Exception) {
-                UpdateCheck.Error("업데이트 확인 실패")
+    suspend fun check(currentVersion: Int): UpdateCheck = withContext(Dispatchers.IO) {
+        try {
+            val release = open("$apiBase/repos/$repo/releases/latest", "application/vnd.github+json").use { r ->
+                if (!r.isSuccessful) throw failFor(r)
+                EveJson.parseToJsonElement(r.body!!.string()).jsonObject
             }
+            val number = TAG.matchEntire(release.text("tag_name").orEmpty())?.groupValues?.get(1)?.toIntOrNull()
+                ?: return@withContext UpdateCheck.UpToDate
+            if (number <= currentVersion) return@withContext UpdateCheck.UpToDate
+            val apk = release["assets"]?.jsonArray.orEmpty().map { it.jsonObject }
+                .firstOrNull { it.text("name").orEmpty().endsWith(".apk") }
+            val url = apk?.text("url") ?: return@withContext UpdateCheck.Error(MSG_NO_APK)
+            UpdateCheck.Available(
+                UpdateCandidate(
+                    number, url, apk["size"]?.jsonPrimitive?.longOrNull,
+                    apk.text("digest")?.takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")?.lowercase(),
+                ),
+            )
+        } catch (e: HttpFail) {
+            UpdateCheck.Error(e.message)
+        } catch (e: IOException) {
+            UpdateCheck.Error(MSG_NETWORK)
+        } catch (e: Exception) {
+            UpdateCheck.Error("업데이트 확인 실패")
         }
     }
 
-    /**
-     * null이면 성공. zip의 첫 .apk를 dest에 쓴다.
-     * zip을 파일로 받은 뒤 중앙 디렉터리로 읽는다. 스트림(ZipInputStream)은 Actions가 만드는
-     * 무압축+데이터 서술자 항목을 못 읽고, 안드로이드에선 빈 파일을 내놔 설치가 "깨진 파일"로 실패했다.
-     */
+    /** null이면 성공, 아니면 사용자에게 보일 오류. 크기나 해시가 다르면 설치하지 않게 지운다. */
     suspend fun downloadApk(c: UpdateCandidate, dest: File): String? = withContext(Dispatchers.IO) {
-        val tmp = File(dest.path + ".zip")
         try {
-            http.newCall(request(c.artifactUrl)).execute().use { r ->
-                if (!r.isSuccessful) throw failFor(r, download = true)
-                tmp.outputStream().use { r.body!!.byteStream().copyTo(it) }
+            val sha = MessageDigest.getInstance("SHA-256")
+            open(c.url, "application/octet-stream").use { r ->
+                if (!r.isSuccessful) throw failFor(r)
+                dest.outputStream().use { out ->
+                    val input = r.body!!.byteStream()
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        sha.update(buf, 0, n)
+                        out.write(buf, 0, n)
+                    }
+                }
             }
-            ZipFile(tmp).use { zip ->
-                val e = zip.entries().asSequence().firstOrNull { !it.isDirectory && it.name.endsWith(".apk") }
-                    ?: return@withContext MSG_NO_APK
-                // ZipFile은 읽기 끝에서 CRC를 검사한다(불일치면 ZipException).
-                zip.getInputStream(e).use { input -> dest.outputStream().use { input.copyTo(it) } }
-                if (e.size >= 0 && dest.length() != e.size) return@withContext MSG_CORRUPT
-            }
-            null
+            val hash = sha.digest().joinToString("") { "%02x".format(it) }
+            if ((c.size != null && c.size != dest.length()) || (c.sha256 != null && c.sha256 != hash)) {
+                dest.delete()
+                MSG_CORRUPT
+            } else null
         } catch (e: HttpFail) {
             e.message
-        } catch (e: ZipException) {
-            MSG_CORRUPT
         } catch (e: IOException) {
+            dest.delete()
             MSG_NETWORK
-        } finally {
-            tmp.delete()
         }
     }
 }

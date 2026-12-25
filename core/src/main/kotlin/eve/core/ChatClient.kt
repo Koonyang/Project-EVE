@@ -4,6 +4,7 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -46,6 +47,18 @@ enum class ThinkingEffort(val wire: String?, val label: String) {
     companion object {
         fun of(name: String?): ThinkingEffort = entries.firstOrNull { it.name == name } ?: AUTO
     }
+}
+
+/**
+ * AI 서버에 미리 연결해 둔다. 말을 듣기 시작할 때 부르면, 말이 끝난 뒤 새로 연결하느라 기다리지 않는다.
+ * 연결만 열려는 것이라 키를 보내지 않고 AI도 부르지 않는다(한도를 안 쓴다). 실패하면 조용히 넘어간다.
+ */
+fun warmUpConnection(baseUrl: String, http: OkHttpClient = OpenAiChatClient.DEFAULT_HTTP) {
+    val url = normalizeBaseUrl(baseUrl).toHttpUrlOrNull()?.resolve("/") ?: return
+    http.newCall(Request.Builder().url(url).head().build()).enqueue(object : okhttp3.Callback {
+        override fun onFailure(call: okhttp3.Call, e: IOException) = Unit
+        override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) = response.close()
+    })
 }
 
 class OpenAiChatClient(

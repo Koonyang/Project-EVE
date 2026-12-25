@@ -62,6 +62,7 @@ internal class WakeConversation(private val context: Context, private val onStop
         }
         try {
             bubble.show("${s.assistantName} 듣는 중…")
+            c.warmUp()
             val verified = async(Dispatchers.Default) { OwnerVoice.matches(context, hit.clip, s.speakerThreshold) }
             // 인식 모델은 호출될 때만 올린다. 불러오는 데 시간이 걸리니 녹음하는 동안 미리.
             launch { OfflineAsr.warmUp(context) }
