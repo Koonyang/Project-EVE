@@ -86,28 +86,47 @@ class Agent(
         history += ChatMessage("user", userText)
         trimHistory(history, maxHistory)
         if (asksDeepThinking(userText)) router.escalate()
+        val casual = "반말" in memoryBlock && "존댓말" !in memoryBlock
+        var acted = false
+        /** 도구 없이 했다고만 한 답. 이걸 짚어 한 번만 다시 시킨다. */
+        var claim: ChatMessage? = null
+        // 했다고 말만 한 답은 읽어 주기 전에 잡아야 해서, 확인이 끝날 때까지 보여 주지 않는다.
+        val draft: (String?) -> Unit = { if (it == null || acted || !ClaimCheck.claims(userText, it)) onDraft(it) }
         repeat(maxSteps) { step ->
             ChatLog.sink("에이전트 ${step + 1}번째 호출")
-            var raw = router.complete(history.toList(), tools, onDraft)
+            val messages = claim?.let { history + it + ChatMessage("user", ClaimCheck.NUDGE) } ?: history.toList()
+            var raw = router.complete(messages, tools, draft)
             if (router.canEscalate && raw.toolCalls.orEmpty().any { it.function.name == THINK_HARDER }) {
                 // 넘긴다는 답은 버리고(함께 부른 도구도 실행 안 함) 같은 요청을 센 모델에 다시 보낸다.
                 ChatLog.sink("센 모델로 넘김")
                 onDraft(null)
                 router.escalate()
-                raw = router.complete(history.toList(), tools, onDraft)
+                raw = router.complete(messages, tools, draft)
             }
-            val reply = normalizeReply(raw, history.size)
-            history += reply
+            var reply = normalizeReply(raw, history.size)
             val calls = reply.toolCalls.orEmpty()
+            if (calls.isEmpty() && !acted) {
+                val said = reply.content.orEmpty()
+                if (claim == null && step < maxSteps - 1 && ClaimCheck.claims(userText, said)) {
+                    ChatLog.sink("도구 없이 했다고 답함, 다시 시킴")
+                    onDraft(null)
+                    claim = reply
+                    return@repeat
+                }
+                if (claim != null && ClaimCheck.stillClaims(userText, said)) reply = ChatMessage("assistant", ClaimCheck.NOT_DONE)
+            }
+            history += reply
             if (calls.isEmpty()) return reply.content.orEmpty()
+            claim = null
             onDraft(null)
             ChatLog.sink("도구 호출: " + calls.joinToString { it.function.name })
             var terminal: String? = null
+            val done = mutableListOf<Pair<Action, String>>()
             for (call in calls) {
                 val result = ToolParser.parse(call.function.name, call.function.arguments).fold(
                     onSuccess = { action ->
                         try {
-                            executor.execute(action)
+                            executor.execute(action).also { done += action to it }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -118,6 +137,11 @@ class Agent(
                 )
                 history += ChatMessage("tool", result, toolCallId = call.id)
                 if (call.function.name in terminalTools) terminal = result
+                if (ClaimCheck.acted(call.function.name, result)) acted = true
+            }
+            // 교정하는 말이면 무엇을 틀렸는지 AI가 기억까지 해야 하니 끝내지 않는다.
+            if (terminal == null && !fix && done.size == calls.size) {
+                terminal = QuickReply.of(userText, done, clock(), casual)?.also { ChatLog.sink("AI를 다시 부르지 않고 답함") }
             }
             if (terminal != null) {
                 history += ChatMessage("assistant", terminal)

@@ -8,6 +8,7 @@ import android.os.Build
 import android.provider.AlarmClock
 import android.telephony.SmsManager
 import eve.core.Action
+import eve.core.QuickReply
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -23,7 +24,7 @@ class PhoneHandler(private val context: Context, private val launcher: Launcher,
                 .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
             action.label?.let { i.putExtra(AlarmClock.EXTRA_MESSAGE, it) }
             action.days?.let { i.putExtra(AlarmClock.EXTRA_DAYS, ArrayList(it)) }
-            launcher.start(i, launches = false) ?: "알람을 %02d:%02d에 맞춤".format(action.hour, action.minute)
+            launcher.start(i, launches = false) ?: QuickReply.Result.alarm(action)
         }
 
         is Action.SetTimer -> {
@@ -31,7 +32,7 @@ class PhoneHandler(private val context: Context, private val launcher: Launcher,
                 .putExtra(AlarmClock.EXTRA_LENGTH, action.seconds)
                 .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
             action.label?.let { i.putExtra(AlarmClock.EXTRA_MESSAGE, it) }
-            launcher.start(i, launches = false) ?: "타이머 ${action.seconds}초 시작"
+            launcher.start(i, launches = false) ?: QuickReply.Result.timer(action)
         }
 
         is Action.FindContact -> context.missing(Manifest.permission.READ_CONTACTS) ?: contacts.find(action.name)
