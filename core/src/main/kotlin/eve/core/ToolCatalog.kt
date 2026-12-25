@@ -1,0 +1,52 @@
+package eve.core
+
+import eve.core.tools.LockRule
+import eve.core.tools.Tool
+import eve.core.tools.appTools
+import eve.core.tools.calendarTools
+import eve.core.tools.deviceControl
+import eve.core.tools.interpret
+import eve.core.tools.lookAtScreen
+import eve.core.tools.memoryTools
+import eve.core.tools.operateScreen
+import eve.core.tools.phoneTools
+import eve.core.tools.runRoutine
+import eve.core.tools.str
+import eve.core.tools.text
+import eve.core.tools.tool
+import eve.core.tools.travelTools
+import eve.core.tools.webTools
+import kotlinx.serialization.json.jsonObject
+
+object ToolCatalog {
+    private val calculate = tool<Action.Calculate>(
+        "calculate", "수식을 정확히 계산한다. 숫자 계산은 암산하지 말고 이것을 쓴다",
+        text("expr", "계산할 식. 예: 35000/3, 50000*0.85, 3만+2천"),
+        lock = LockRule.ANYONE,
+    ) { Action.Calculate(str("expr")) }
+
+    /** AI에 보내는 순서 그대로. */
+    internal val tools: List<Tool<*>> = phoneTools + appTools + operateScreen + memoryTools +
+        calculate + lookAtScreen + deviceControl + calendarTools + webTools + travelTools + interpret + runRoutine
+
+    private val byName = tools.associateBy { it.name }
+    private val byType = tools.associateBy { it.type }
+
+    val specs: List<ToolSpec> = tools.map { it.spec }
+
+    internal fun byName(name: String): Tool<*>? = byName[name]
+
+    fun of(action: Action): Tool<*> = byType[action.javaClass] ?: error("ToolCatalog에 없는 동작: ${action.javaClass.simpleName}")
+}
+
+object ToolParser {
+    fun parse(name: String, argumentsJson: String): Result<Action> = runCatching {
+        val o = try {
+            EveJson.parseToJsonElement(argumentsJson.ifBlank { "{}" }).jsonObject
+        } catch (e: Exception) {
+            throw IllegalArgumentException("인자 JSON 형식 오류")
+        }
+        val tool = ToolCatalog.byName(name) ?: throw IllegalArgumentException("알 수 없는 도구: $name")
+        tool.parse(o)
+    }
+}

@@ -3,6 +3,7 @@ package dev.eve.assistant.ui
 import android.content.Context
 import dev.eve.assistant.data.SecureSettings
 import dev.eve.assistant.exec.AndroidActionExecutor
+import dev.eve.assistant.exec.ScreenHooks
 import eve.core.ConfirmGate
 import eve.core.Agent
 import eve.core.ChatApiException
@@ -78,31 +79,31 @@ class ChatController(
         },
     )
     private val executor = AndroidActionExecutor(
-        appContext, gate,
+        appContext, settings, gate, memory, talks,
         securityProvider = {
             val locked = appContext.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked ?: true
             effectiveSecurity(security, locked, handsFreeActive)
         },
-        unlockerProvider = { unlocker },
-        onLaunched = { _launched.tryEmit(Unit) },
-        routines = { routines.routines.value },
-        onRoutineResult = { routineSpeaker.speak(it) },
-        onNeedBackground = { _background.tryEmit(Unit) },
-        memory = memory,
-        talks = talks,
-        screenClient = {
-            if (settings.isConfigured) newChatClient() else null
-        },
-        onScreenLearned = { goal, pkg, steps ->
-            eve.core.screen.LearnedRoutines.suggest(
-                lastUserText, goal, pkg, steps, routines.routines.value, System.currentTimeMillis(),
-            )?.let { axiom?.offer(it) }
-        },
-        onRoutineRepaired = { r, index, steps ->
-            axiom?.clearRoutineFailures(r.name) // 고친 경로 제안이 '다시 녹화' 제안보다 낫다
-            eve.core.screen.LearnedRoutines.repair(r, index, steps, System.currentTimeMillis())?.let { axiom?.offer(it) }
-        },
-        onFailure = { e -> axiom?.recordFailure(e, routines.routines.value) },
+        screenHooks = ScreenHooks(
+            unlocker = { unlocker },
+            onLaunched = { _launched.tryEmit(Unit) },
+            routines = { routines.routines.value },
+            onResult = { routineSpeaker.speak(it) },
+            onNeedBackground = { _background.tryEmit(Unit) },
+            client = {
+                if (settings.isConfigured) newChatClient() else null
+            },
+            onLearned = { goal, pkg, steps ->
+                eve.core.screen.LearnedRoutines.suggest(
+                    lastUserText, goal, pkg, steps, routines.routines.value, System.currentTimeMillis(),
+                )?.let { axiom?.offer(it) }
+            },
+            onRepaired = { r, index, steps ->
+                axiom?.clearRoutineFailures(r.name) // 고친 경로 제안이 '다시 녹화' 제안보다 낫다
+                eve.core.screen.LearnedRoutines.repair(r, index, steps, System.currentTimeMillis())?.let { axiom?.offer(it) }
+            },
+            onFailure = { e -> axiom?.recordFailure(e, routines.routines.value) },
+        ),
     )
 
     /** 마지막으로 AI에 넘긴 사용자 말. 화면 조작 성공 경로를 루틴으로 제안할 때 부르는 말로 쓴다. */

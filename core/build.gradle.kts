@@ -21,4 +21,8 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }
 
-tasks.test { useJUnitPlatform() }
+tasks.test {
+    useJUnitPlatform()
+    // 네트워크 시간 초과를 재는 테스트가 있어 클래스별로 나눠 돌린다. 전역 상태가 섞이지 않게 프로세스로 나눈다.
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+}

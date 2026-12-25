@@ -37,13 +37,12 @@ class CalendarActions(
     private val zone: ZoneId = ZoneId.systemDefault(),
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    suspend fun run(action: Action): String = withContext(Dispatchers.IO) {
+    suspend fun run(action: Action.Calendar): String = withContext(Dispatchers.IO) {
         when (action) {
             is Action.CalendarList -> if (!repo.hasRead()) CALENDAR_PERMISSION_MSG else list(action)
             is Action.CalendarAdd -> if (!repo.hasWrite()) CALENDAR_PERMISSION_MSG else add(action)
             is Action.CalendarUpdate -> if (!repo.hasWrite() || !repo.hasRead()) CALENDAR_PERMISSION_MSG else update(action)
             is Action.CalendarDelete -> if (!repo.hasWrite() || !repo.hasRead()) CALENDAR_PERMISSION_MSG else delete(action)
-            else -> "캘린더 도구가 아님"
         }
     }
 

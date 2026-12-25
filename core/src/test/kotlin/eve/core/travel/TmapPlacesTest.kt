@@ -89,7 +89,8 @@ class TmapPlacesTest {
             server.enqueue(MockResponse().setBody(bad))
             assertEquals(TravelError.SERVER, assertFailsWith<TravelException> { places.find("q") }.error)
         }
-        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        // OkHttp가 한 번 다시 시도하므로 두 번 끊는다(하나면 읽기 제한 10초를 다 기다린다)
+        repeat(2) { server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)) }
         assertEquals(TravelError.NETWORK, assertFailsWith<TravelException> { places.find("q") }.error)
     }
 }

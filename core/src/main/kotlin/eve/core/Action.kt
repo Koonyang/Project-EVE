@@ -1,0 +1,62 @@
+package eve.core
+
+import eve.core.calendar.CalScope
+import eve.core.memory.MemoryTopic
+import eve.core.web.SearchKind
+
+/**
+ * AI가 시킬 수 있는 일. 묶음(Phone, Apps, …)마다 app의 처리기 하나가 맡는다.
+ * 도구 설명·인자 해석·잠금 규칙은 `tools/`의 [eve.core.tools.Tool] 정의에 있다.
+ */
+sealed interface Action {
+    sealed interface Phone : Action
+    sealed interface Apps : Action
+    sealed interface Screen : Action
+    sealed interface Memory : Action
+    sealed interface Calendar : Action
+    sealed interface Web : Action
+    sealed interface Travel : Action
+
+    /** days: 1=일 … 7=토 (java.util.Calendar 규약) */
+    data class SetAlarm(val hour: Int, val minute: Int, val label: String?, val days: List<Int>?) : Phone
+    data class SetTimer(val seconds: Int, val label: String?) : Phone
+    data class FindContact(val name: String) : Phone
+    data class SendSms(val to: String, val body: String) : Phone
+    data class Call(val to: String) : Phone
+    data class DeviceControl(val op: DeviceOp, val value: Int?, val stream: VolumeStream) : Phone
+
+    data class OpenApp(val name: String) : Apps
+    data class SearchInApp(val app: String, val query: String) : Apps
+    data class OpenUrl(val url: String) : Apps
+    /** 마주 앉은 상대와 말하는 통역 화면을 연다. language가 null이면 마지막에 쓴 언어. */
+    data class Interpret(val language: String?) : Apps
+
+    data class RunRoutine(val name: String) : Screen
+    data class OperateScreen(val goal: String, val app: String?) : Screen
+    /** 지금 보고 있는 화면의 글자를 읽는다("이거 봐줘"). */
+    data class LookAtScreen(val question: String?) : Screen
+
+    data class Remember(val fact: String, val topic: MemoryTopic? = null) : Memory
+    data class Forget(val fact: String) : Memory
+    data class RecallMemory(val query: String) : Memory
+
+    /** from/to: YYYY-MM-DD (to 포함). */
+    data class CalendarList(val from: String, val to: String) : Calendar
+    data class CalendarAdd(val title: String, val start: String, val end: String?, val place: String?, val repeat: String?) : Calendar
+    data class CalendarUpdate(
+        val ref: String, val title: String?, val start: String?, val end: String?, val place: String?, val scope: CalScope?,
+    ) : Calendar
+    data class CalendarDelete(val ref: String, val scope: CalScope?) : Calendar
+
+    data class WebSearch(val query: String, val kind: SearchKind) : Web
+    data class ReadPage(val url: String) : Web
+
+    /** arriveBy: YYYY-MM-DDTHH:mm */
+    data class TravelTime(val to: String, val arriveBy: String?) : Travel
+    data class DepartureAlert(val to: String, val arriveBy: String) : Travel
+    data class DepartureCancel(val to: String, val arriveBy: String? = null) : Travel
+    /** 지금 있는 곳에서 가까운 곳을 찾는다. */
+    data class NearbyPlace(val query: String) : Travel
+
+    data class Calculate(val expr: String) : Action
+}
