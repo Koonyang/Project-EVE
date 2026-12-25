@@ -68,6 +68,9 @@ class TmapTransitTest {
         check(TravelError.SERVER, MockResponse().setResponseCode(502))
         check(TravelError.SERVER, MockResponse().setBody("<html>"))
         check(TravelError.SERVER, MockResponse().setBody("""{"metaData":{"plan":{"itineraries":[{"legs":[]}]}}}"""))
-        check(TravelError.NETWORK, MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        // OkHttp가 한 번 다시 시도하므로 하나 더 넣어 둔다(없으면 읽기 제한 10초를 다 기다린다)
+        val cut = MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
+        server.enqueue(cut)
+        check(TravelError.NETWORK, cut)
     }
 }

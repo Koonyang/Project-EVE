@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,9 +65,24 @@ fun ChatScreen(
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
 
+    // 쓰는 중인 답을 따라 내려간다. 사용자가 위로 올려 읽고 있으면 그대로 둔다.
+    var follow by remember { mutableStateOf(true) }
+    var streamed by remember { mutableStateOf(false) }
     LaunchedEffect(messages.size, busy) {
+        if (messages.lastOrNull()?.fromUser != false && busy) { follow = true; streamed = false }
         val last = messages.size + (if (busy) 1 else 0) - 1
-        if (last >= 0) listState.animateScrollToItem(last)
+        // 써지는 걸 따라 읽은 답은 다 됐다고 첫머리로 되돌리지 않는다.
+        if (last >= 0 && !streamed) listState.animateScrollToItem(last)
+    }
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (!listState.isScrollInProgress) follow = !listState.canScrollForward
+    }
+    LaunchedEffect(controller) {
+        controller.draft.collect { text ->
+            if (text == null) return@collect
+            streamed = true
+            if (follow && !listState.isScrollInProgress) listState.scrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0), Int.MAX_VALUE / 2)
+        }
     }
 
     Column(modifier) {
@@ -84,7 +100,10 @@ fun ChatScreen(
             ) {
                 item { Spacer(Modifier.size(4.dp)) }
                 items(messages) { Message(it) }
-                if (busy) item { Thinking() }
+                if (busy) item {
+                    val draft by controller.draft.collectAsState()
+                    draft?.let { Draft(it) } ?: Thinking()
+                }
             }
         }
         Composer(
@@ -129,6 +148,15 @@ private fun Message(m: UiMessage) {
         CopyButton(m.text)
     }
 }
+
+/** 쓰는 중인 답. 다 쓰면 [Message]로 바뀐다. */
+@Composable
+private fun Draft(text: String) = Text(
+    text,
+    color = EveColors.Text,
+    style = MaterialTheme.typography.bodyLarge,
+    modifier = Modifier.fillMaxWidth().padding(end = 24.dp),
+)
 
 @Composable
 private fun CopyButton(text: String) {

@@ -26,11 +26,13 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -62,7 +64,7 @@ class Speaker(context: Context, private val settings: SecureSettings) : TextToSp
 
     /** force: 설정에서 읽기를 꺼도 말함(핸즈프리). onDone: 말이 끝나면 메인 스레드에서 호출(중간에 멈추면 안 부름). */
     fun speak(text: String, force: Boolean = false, onDone: (() -> Unit)? = null) {
-        if (!force && !settings.ttsEnabled) {
+        if (!willSpeak(force)) {
             onDone?.let { main.post(it) }
             return
         }
@@ -104,6 +106,86 @@ class Speaker(context: Context, private val settings: SecureSettings) : TextToSp
             if (!spoken) speakSystem(text, lang)
             onDone()
         }
+    }
+
+    fun willSpeak(force: Boolean): Boolean = force || settings.ttsEnabled
+
+    fun post(action: () -> Unit) { main.post(action) }
+
+    /** 이어서 읽기를 시작한다. 읽을 글은 [Reading.add]로 차례로 넣는다. 다른 말을 시작하거나 [stop]하면 끝난다. */
+    fun startReading(): Reading {
+        stop()
+        return Reading().also { r -> job = r.job }
+    }
+
+    /** 글이 다 나오기 전에 앞에서부터 읽는다. 메인 스레드에서 쓸 것. */
+    inner class Reading internal constructor() {
+        private inner class Piece(val text: String, val epoch: Int) {
+            val stale get() = epoch != this@Reading.epoch
+        }
+
+        private var epoch = 0
+        private var onDone: () -> Unit = {}
+        private val queue = Channel<Piece>(Channel.UNLIMITED)
+        internal val job: Job = scope.launch {
+            readAll()
+            onDone()
+        }
+        val active: Boolean get() = job.isActive
+
+        fun add(text: String) { queue.trySend(Piece(text, epoch)) }
+
+        /** 넣었지만 아직 소리 내지 않은 글을 버린다. */
+        fun dropPending() { epoch++ }
+
+        /** 더 넣을 글이 없다. 다 읽으면 onDone을 부른다. */
+        fun end(onDone: () -> Unit) {
+            this.onDone = onDone
+            queue.close()
+        }
+
+        private suspend fun readAll() = coroutineScope {
+            val voice = if (settings.voiceMale) InterpretLang.KO.maleVoice else InterpretLang.KO.femaleVoice
+            var edge = true // 한 번 실패하면 이 답 동안은 다시 기다리지 않는다
+            // 말하는 동안 다음 조각을 미리 받는다.
+            val ready = Channel<Pair<Piece, Deferred<ByteArray?>?>>(1)
+            launch {
+                for (p in queue) {
+                    if (p.stale) continue
+                    ready.send(p to if (!edge || !isOnline()) null else async(Dispatchers.IO) {
+                        try {
+                            EdgeTts.synthesize(OpenAiChatClient.DEFAULT_HTTP, p.text, voice, timeoutMs = 10_000)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Edge TTS 실패", e)
+                            null
+                        }
+                    })
+                }
+                ready.close()
+            }
+            for ((p, audio) in ready) {
+                if (p.stale) { audio?.cancel(); continue }
+                val mp3 = audio?.await()
+                if (audio != null && mp3 == null) edge = false
+                when {
+                    p.stale -> Unit
+                    mp3 != null -> playMp3(mp3)
+                    audio == null && OfflineVoice.isInstalled(app) -> speakOfflineOrSystem(p.text)
+                    else -> speakSystem(p.text)
+                }
+            }
+        }
+    }
+
+    private suspend fun speakOfflineOrSystem(text: String) = try {
+        speakOffline(text)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "오프라인 음성 실패, 기본 TTS로", e)
+        speakSystem(text)
     }
 
     fun stop() {

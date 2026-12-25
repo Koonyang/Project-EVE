@@ -1,8 +1,11 @@
 package eve.core.screen
 
 import eve.core.EveJson
-import eve.core.ToolCatalog
 import eve.core.ToolSpec
+import eve.core.tools.number
+import eve.core.tools.optNumber
+import eve.core.tools.text
+import eve.core.tools.toolSpec
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
@@ -42,29 +45,21 @@ fun isRisky(label: String): Boolean {
 }
 
 object ScreenTools {
-    private fun t(name: String, desc: String, required: List<String> = emptyList(), props: Map<String, Pair<String, String>> = emptyMap()) =
-        ToolCatalog.tool(name, desc, required, props)
-
     val specs: List<ToolSpec> = listOf(
-        t("tap", "번호 항목을 누른다", listOf("index"), mapOf("index" to ("integer" to "화면 목록의 번호"))),
-        t("tap_xy", "화면 좌표를 누른다(스크린샷을 볼 때)", listOf("x", "y", "label"), mapOf(
-            "x" to ("integer" to "가로 0~1000"),
-            "y" to ("integer" to "세로 0~1000"),
-            "label" to ("string" to "누르는 것의 글자나 모양(필수)"),
-        )),
-        t("type_text", "입력칸에 글자를 넣는다", listOf("index", "text"), mapOf(
-            "index" to ("integer" to "입력칸 번호"),
-            "text" to ("string" to "넣을 글자"),
-        )),
-        t("scroll", "화면을 스크롤한다", listOf("direction"), mapOf(
-            "direction" to ("string" to "up 또는 down"),
-            "index" to ("integer" to "스크롤 영역 번호(없으면 가장 큰 영역)"),
-        )),
-        t("back", "뒤로 가기를 누른다"),
-        t("wait", "로딩이나 광고를 기다린다", listOf("seconds"), mapOf("seconds" to ("integer" to "1~5초"))),
-        t("need_screenshot", "다음 화면을 이미지로 보여 달라고 한다"),
-        t("done", "목표를 끝냈다", listOf("summary"), mapOf("summary" to ("string" to "사용자에게 할 한국어 한 문장"))),
-        t("fail", "목표를 할 수 없다", listOf("reason"), mapOf("reason" to ("string" to "사용자에게 할 한국어 한 문장"))),
+        toolSpec("tap", "번호 항목을 누른다", number("index", "화면 목록의 번호")),
+        toolSpec("tap_xy", "화면 좌표를 누른다(스크린샷을 볼 때)",
+            number("x", "가로 0~1000"),
+            number("y", "세로 0~1000"),
+            text("label", "누르는 것의 글자나 모양(필수)")),
+        toolSpec("type_text", "입력칸에 글자를 넣는다", number("index", "입력칸 번호"), text("text", "넣을 글자")),
+        toolSpec("scroll", "화면을 스크롤한다",
+            text("direction", "up 또는 down"),
+            optNumber("index", "스크롤 영역 번호(없으면 가장 큰 영역)")),
+        toolSpec("back", "뒤로 가기를 누른다"),
+        toolSpec("wait", "로딩이나 광고를 기다린다", number("seconds", "1~5초")),
+        toolSpec("need_screenshot", "다음 화면을 이미지로 보여 달라고 한다"),
+        toolSpec("done", "목표를 끝냈다", text("summary", "사용자에게 할 한국어 한 문장")),
+        toolSpec("fail", "목표를 할 수 없다", text("reason", "사용자에게 할 한국어 한 문장")),
     )
 
     fun parse(name: String, args: String): Result<ScreenAction> = runCatching {

@@ -19,6 +19,13 @@ import kotlinx.serialization.json.putJsonObject
 
 interface ChatClient {
     suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage
+
+    /**
+     * 답을 쓰는 대로 받는다. onText에는 지금까지 쓴 글 전체가 온다(조각이 아님). 다른 모델로 넘어가 다시 쓰면
+     * 처음부터 새 글이 온다. 아무 스레드에서나 불릴 수 있다. 조각 전송을 못 하면 부르지 않고 완성된 답만 돌려준다.
+     */
+    suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>, onText: (String) -> Unit): ChatMessage =
+        complete(messages, tools)
 }
 
 class ChatApiException(
@@ -58,6 +65,8 @@ class OpenAiChatClient(
 
         /** 생각 강도를 받지 않는다고 확인된 '주소 모델 강도'. 매번 거절당하고 다시 보내지 않게 앱이 떠 있는 동안 기억한다. */
         private val effortRejected: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+        /** 조각 전송을 받지 않는다고 확인된 '주소 모델'. */
+        private val streamRejected: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         private val REJECT_CODES = setOf(400, 422)
     }
 
@@ -83,41 +92,74 @@ class OpenAiChatClient(
         }
     }
 
-    private suspend fun send(messages: List<ChatMessage>, tools: List<ToolSpec>, effortWire: String?): ChatMessage =
-        withContext(Dispatchers.IO) {
-            val body = requestBody(ChatRequest(model, messages, tools.ifEmpty { null }, effortWire))
-            ChatLog.sink("요청 $model: ${body.length / 1024}KB, 메시지 ${messages.size}개, 도구 ${tools.size}개")
-            val request = try {
-                Request.Builder()
-                    .url(endpoint)
-                    .header("Authorization", "Bearer $apiKey")
-                    .post(body.toRequestBody("application/json".toMediaType()))
-                    .build()
-            } catch (e: IllegalArgumentException) {
-                throw ChatApiException("서버 주소(Base URL)가 올바르지 않아요.", e)
-            }
-            val (code, text, retryAfter) = try {
-                awaitCall(client.newCall(request))
-            } catch (e: java.net.SocketTimeoutException) {
-                throw ChatApiException("AI 응답 시간이 너무 오래 걸려요. 잠시 후 다시 시도해 주세요.", e)
-            } catch (e: IOException) {
-                throw ChatApiException("네트워크 연결에 실패했어요.", e)
-            }
-            val detail = serverErrorMessage(text)?.let { "\n서버 메시지: $it" }.orEmpty()
-            when {
-                code == 401 || code == 403 -> throw ChatApiException("API 키가 올바르지 않거나 권한이 없어요. ($code)$detail", code = code)
-                code == 429 -> throw ChatApiException("요청 한도를 넘었어요. 잠시 후 다시 시도해 주세요. (429)$detail", code = code, retryAfterSec = quotaRetrySec(text, retryAfter))
-                code !in 200..299 -> throw ChatApiException("AI 서버 오류가 발생했어요. ($code)$detail", code = code)
-            }
-            try {
-                EveJson.decodeFromString(ChatResponse.serializer(), text).choices.firstOrNull()?.message
-                    ?: throw ChatApiException("AI 응답이 비어 있어요.")
-            } catch (e: SerializationException) {
-                throw ChatApiException("AI 응답을 해석할 수 없어요.", e)
-            } catch (e: IllegalArgumentException) {
-                throw ChatApiException("AI 응답을 해석할 수 없어요.", e)
+    /** 조각 전송을 거절하면(400/422) 한 번에 받는 방식으로 다시 보낸다. */
+    override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>, onText: (String) -> Unit): ChatMessage {
+        val key = "$endpoint $model"
+        if (key in streamRejected) return complete(messages, tools)
+        val wire = effort.wire?.takeUnless { "$key $it" in effortRejected }
+        return try {
+            send(messages, tools, wire, onText)
+        } catch (e: ChatApiException) {
+            if (e.code !in REJECT_CODES) throw e
+            complete(messages, tools).also {
+                // 생각 강도 때문에 거절당한 거라면 조각 전송 탓이 아니다.
+                if (wire == null || "$key $wire" !in effortRejected) {
+                    streamRejected += key
+                    ChatLog.sink("$model: 조각 전송 미지원, 한 번에 받음")
+                }
             }
         }
+    }
+
+    private suspend fun send(
+        messages: List<ChatMessage>, tools: List<ToolSpec>, effortWire: String?, onText: ((String) -> Unit)? = null,
+    ): ChatMessage = withContext(Dispatchers.IO) {
+        val body = requestBody(ChatRequest(model, messages, tools.ifEmpty { null }, effortWire, if (onText != null) true else null))
+        ChatLog.sink("요청 $model: ${body.length / 1024}KB, 메시지 ${messages.size}개, 도구 ${tools.size}개")
+        val request = try {
+            Request.Builder()
+                .url(endpoint)
+                .header("Authorization", "Bearer $apiKey")
+                .post(body.toRequestBody("application/json".toMediaType()))
+                .build()
+        } catch (e: IllegalArgumentException) {
+            throw ChatApiException("서버 주소(Base URL)가 올바르지 않아요.", e)
+        }
+        try {
+            awaitCall(client.newCall(request)) { r, alive ->
+                if (!r.isSuccessful) throw httpError(r.code, r.body?.string().orEmpty(), r.header("Retry-After")?.trim()?.toLongOrNull())
+                val source = r.body!!.source()
+                // 조각 전송을 부탁해도 한 번에 보내는 서버가 있다.
+                if (onText != null && r.header("Content-Type").orEmpty().startsWith("text/event-stream")) {
+                    readStream(source) { if (alive()) onText(it) }
+                } else {
+                    wholeReply(source.readUtf8())
+                }
+            }
+        } catch (e: java.net.SocketTimeoutException) {
+            throw ChatApiException("AI 응답 시간이 너무 오래 걸려요. 잠시 후 다시 시도해 주세요.", e)
+        } catch (e: IOException) {
+            throw ChatApiException("네트워크 연결에 실패했어요.", e)
+        }
+    }
+}
+
+private fun wholeReply(text: String): ChatMessage = try {
+    EveJson.decodeFromString(ChatResponse.serializer(), text).choices.firstOrNull()?.message
+        ?: throw ChatApiException("AI 응답이 비어 있어요.")
+} catch (e: SerializationException) {
+    throw ChatApiException("AI 응답을 해석할 수 없어요.", e)
+} catch (e: IllegalArgumentException) {
+    throw ChatApiException("AI 응답을 해석할 수 없어요.", e)
+}
+
+internal fun httpError(code: Int, text: String, retryAfter: Long?): ChatApiException {
+    val detail = serverErrorMessage(text)?.let { "\n서버 메시지: $it" }.orEmpty()
+    return when (code) {
+        401, 403 -> ChatApiException("API 키가 올바르지 않거나 권한이 없어요. ($code)$detail", code = code)
+        429 -> ChatApiException("요청 한도를 넘었어요. 잠시 후 다시 시도해 주세요. (429)$detail", code = code, retryAfterSec = quotaRetrySec(text, retryAfter))
+        else -> ChatApiException("AI 서버 오류가 발생했어요. ($code)$detail", code = code)
+    }
 }
 
 /**
@@ -140,8 +182,11 @@ private class ChatTimingListener : okhttp3.EventListener() {
     override fun canceled(call: okhttp3.Call) { mark("취소") }
 }
 
-/** 코루틴이 취소되면 진행 중인 HTTP 요청도 바로 끊는다(화면 조작 중지 등). */
-private suspend fun awaitCall(call: okhttp3.Call): Triple<Int, String, Long?> =
+/**
+ * 코루틴이 취소되면 진행 중인 HTTP 요청도 바로 끊는다(화면 조작 중지 등).
+ * read는 응답 본문을 읽는다(OkHttp 스레드). alive는 아직 기다리는 쪽이 있는지.
+ */
+private suspend fun <T> awaitCall(call: okhttp3.Call, read: (okhttp3.Response, alive: () -> Boolean) -> T): T =
     kotlinx.coroutines.suspendCancellableCoroutine { cont ->
         cont.invokeOnCancellation { call.cancel() }
         call.enqueue(object : okhttp3.Callback {
@@ -150,11 +195,7 @@ private suspend fun awaitCall(call: okhttp3.Call): Triple<Int, String, Long?> =
             }
 
             override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
-                val r = try {
-                    response.use { Result.success(Triple(it.code, it.body?.string().orEmpty(), it.header("Retry-After")?.trim()?.toLongOrNull())) }
-                } catch (e: IOException) {
-                    Result.failure(e)
-                }
+                val r = runCatching { response.use { read(it) { cont.isActive } } }
                 if (cont.isActive) cont.resumeWith(r)
             }
         })

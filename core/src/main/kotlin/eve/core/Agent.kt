@@ -43,6 +43,11 @@ class Agent(
     /** 어려운 질문에만 쓸 센 모델. null이면 안 씀. */
     strongClient: ChatClient? = null,
     strongName: String = "",
+    /**
+     * 답을 쓰는 동안 지금까지 쓴 글 전체를 받는다([ChatClient.complete]의 onText). null이면 지금까지 쓴 건 답이 아니니
+     * 버리라는 뜻(도구를 부르기 전에 한 말). 마지막 답은 [run]의 결과로도 돌려준다.
+     */
+    private val onDraft: (String?) -> Unit = {},
 ) {
     private val router = StrongRouter(client, strongClient, strongName)
 
@@ -83,17 +88,19 @@ class Agent(
         if (asksDeepThinking(userText)) router.escalate()
         repeat(maxSteps) { step ->
             ChatLog.sink("에이전트 ${step + 1}번째 호출")
-            var raw = router.complete(history.toList(), tools)
+            var raw = router.complete(history.toList(), tools, onDraft)
             if (router.canEscalate && raw.toolCalls.orEmpty().any { it.function.name == THINK_HARDER }) {
                 // 넘긴다는 답은 버리고(함께 부른 도구도 실행 안 함) 같은 요청을 센 모델에 다시 보낸다.
                 ChatLog.sink("센 모델로 넘김")
+                onDraft(null)
                 router.escalate()
-                raw = router.complete(history.toList(), tools)
+                raw = router.complete(history.toList(), tools, onDraft)
             }
             val reply = normalizeReply(raw, history.size)
             history += reply
             val calls = reply.toolCalls.orEmpty()
             if (calls.isEmpty()) return reply.content.orEmpty()
+            onDraft(null)
             ChatLog.sink("도구 호출: " + calls.joinToString { it.function.name })
             var terminal: String? = null
             for (call in calls) {
@@ -129,7 +136,7 @@ class Agent(
             if (i == 0) m.copy(content = m.content.orEmpty() + "\n\n$WRAP_UP_HINT") else m
         }
         return try {
-            router.complete(messages, emptyList()).content?.takeIf { it.isNotBlank() } ?: TOO_MANY_STEPS
+            router.complete(messages, emptyList(), onDraft).content?.takeIf { it.isNotBlank() } ?: TOO_MANY_STEPS
         } catch (e: ChatApiException) {
             TOO_MANY_STEPS
         }

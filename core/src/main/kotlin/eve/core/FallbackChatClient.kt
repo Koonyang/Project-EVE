@@ -74,26 +74,32 @@ class FallbackChatClient(
         else -> "과부하로 예비 모델($fallbackName)이 답했어요"
     }
 
-    override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage {
-        if (fallback == null) return callPrimary(messages, tools)
+    override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage =
+        route { it.complete(messages, tools) }
+
+    override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>, onText: (String) -> Unit): ChatMessage =
+        route { it.complete(messages, tools, onText) }
+
+    private suspend fun route(ask: suspend (ChatClient) -> ChatMessage): ChatMessage {
+        if (fallback == null) return callPrimary(ask)
         if (usingFallback || hold.active()) {
             if (!usingFallback) quota = hold.quota
             usingFallback = true
             try {
-                return timed(fallbackName, "예비 유지", fallback, messages, tools)
+                return timed(fallbackName, "예비 유지", fallback, ask)
             } catch (e: ChatApiException) {
                 if (e.code != QUOTA_CODE) throw e
                 if (triedPrimary) throw if (quota) bothUsedUp(e) else e
                 // 예비도 한도에 걸렸다. 쉬게 해 둔 원래 모델이 그새 풀렸을 수 있다.
                 return try {
-                    callPrimary(messages, tools).also { usingFallback = false; hold.reset() }
+                    callPrimary(ask).also { usingFallback = false; hold.reset() }
                 } catch (p: ChatApiException) {
                     throw if (p.code == QUOTA_CODE) bothUsedUp(e) else p
                 }
             }
         }
         try {
-            return callPrimary(messages, tools)
+            return callPrimary(ask)
         } catch (e: ChatApiException) {
             quota = e.code == QUOTA_CODE
             if (!quota && e.code !in OVERLOAD_CODES) throw e
@@ -101,7 +107,7 @@ class FallbackChatClient(
             if (quota) hold.tripQuota(e.retryAfterSec) else hold.trip()
         }
         return try {
-            timed(fallbackName, "예비 전환", fallback, messages, tools)
+            timed(fallbackName, "예비 전환", fallback, ask)
         } catch (e: ChatApiException) {
             throw when {
                 !quota -> e
@@ -116,11 +122,11 @@ class FallbackChatClient(
         e, QUOTA_CODE, e.retryAfterSec,
     )
 
-    private suspend fun callPrimary(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage {
+    private suspend fun callPrimary(ask: suspend (ChatClient) -> ChatMessage): ChatMessage {
         val start = clock()
         triedPrimary = true
         return try {
-            primary.complete(messages, tools).also { log("$primaryName 성공 ${clock() - start}ms") }
+            ask(primary).also { log("$primaryName 성공 ${clock() - start}ms") }
         } catch (e: ChatApiException) {
             val ms = clock() - start
             log(when {
@@ -134,10 +140,10 @@ class FallbackChatClient(
         }
     }
 
-    private suspend fun timed(name: String, why: String, c: ChatClient, messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage {
+    private suspend fun timed(name: String, why: String, c: ChatClient, ask: suspend (ChatClient) -> ChatMessage): ChatMessage {
         val start = clock()
         return try {
-            c.complete(messages, tools).also { log("$name 성공 ${clock() - start}ms ($why)") }
+            ask(c).also { log("$name 성공 ${clock() - start}ms ($why)") }
         } catch (e: ChatApiException) {
             log("$name 실패(${e.code ?: e.cause?.javaClass?.simpleName}) ${clock() - start}ms ($why)")
             throw e

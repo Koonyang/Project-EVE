@@ -47,7 +47,28 @@ android {
     }
     buildTypes {
         // 키가 없으면(로컬) 기본 디버그 키로 서명 — 기존 설치본 위에 업데이트는 안 됨.
-        signingConfigs.findByName("eve")?.let { cfg -> getByName("debug") { signingConfig = cfg } }
+        val eve = signingConfigs.findByName("eve")
+        debug { eve?.let { signingConfig = it } }
+        // 폰에 까는 빌드. debug는 최적화가 꺼져 화면이 눈에 띄게 느리다.
+        release {
+            signingConfig = eve ?: signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+
+    // assembleRelease에 딸린 린트는 lintDebug와 같은 검사라 끈다(검증은 lintDebug로 한다).
+    lint { checkReleaseBuilds = false }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                it.maxHeapSize = "2g"
+                it.maxParallelForks = 2
+            }
+        }
     }
 
     buildFeatures {
@@ -113,6 +134,17 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    // baseline-prof.txt를 스토어 없이 깐 앱에도 적용해 준다(자주 쓰는 코드를 미리 컴파일).
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("androidx.savedstate:savedstate-ktx:1.2.1")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+
+    // 폰 없이 도는 안드로이드 테스트(Robolectric). 안드로이드 이미지는 처음 한 번 메이븐에서 받는다.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core-ktx:1.6.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation(kotlin("test-junit"))
 }

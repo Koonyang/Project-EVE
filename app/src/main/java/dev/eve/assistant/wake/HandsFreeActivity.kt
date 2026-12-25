@@ -61,7 +61,7 @@ class HandsFreeActivity : ComponentActivity() {
         setShowWhenLocked(true)
         setTurnScreenOn(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        getSystemService(NotificationManager::class.java).cancel(WakeService.ALERT_ID)
+        getSystemService(NotificationManager::class.java).cancel(WakeNotices.ALERT_ID)
 
         val controller = app.controller
         controller.handsFreeActive = true

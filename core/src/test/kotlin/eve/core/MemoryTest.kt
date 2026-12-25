@@ -24,7 +24,7 @@ class MemoryTest {
     @Test fun promptIncludesMemoryBlockAndRules() {
         val now = ZonedDateTime.parse("2026-12-11T09:00+09:00[Asia/Seoul]")
         val p = systemPrompt(now, Locale.KOREA, memoryBlock = "사용자에 대해 기억하는 것:\n- 이름은 수현")
-        assertTrue(p.endsWith("사용자에 대해 기억하는 것:\n- 이름은 수현"))
+        assertTrue(p.contains("\n\n사용자에 대해 기억하는 것:\n- 이름은 수현\n\n현재 시각"))
         assertTrue(p.contains("corrections"))
         assertTrue(p.contains("recall_memory"))
         assertFalse(systemPrompt(now, Locale.KOREA).contains("기억하는 것:"))

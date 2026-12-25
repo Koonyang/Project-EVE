@@ -14,7 +14,7 @@ if not exist adb.exe (
 set APK=
 for /f "delims=" %%f in ('dir /b /o-d *.apk 2^>nul') do if not defined APK set APK=%%f
 if not defined APK (
-  echo [오류] 이 폴더에 APK 파일이 없어요. 받은 zip을 풀어서 app-debug.apk 를 넣어 주세요.
+  echo [오류] 이 폴더에 APK 파일이 없어요. 받은 zip을 풀어서 app-release.apk 를 넣어 주세요.
   pause
   exit /b 1
 )

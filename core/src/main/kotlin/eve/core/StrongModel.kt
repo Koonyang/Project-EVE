@@ -1,15 +1,16 @@
 package eve.core
 
+import eve.core.tools.toolSpec
+
 const val THINK_HARDER = "think_harder"
 
 /** 평소 모델이 어렵다고 판단하면 부르는 도구. 실행하지 않고, 같은 요청을 센 모델에 다시 보내는 신호로만 쓴다. */
-val THINK_HARDER_SPEC: ToolSpec = ToolCatalog.tool(
+val THINK_HARDER_SPEC: ToolSpec = toolSpec(
     THINK_HARDER,
     "어려운 질문을 더 똑똑한 모델에 넘긴다. 여러 조건을 따지는 비교·추천, 논리·수학 문제, 긴 계획, 코딩, " +
         "법·의료·돈 관련 판단처럼 깊이 따져야 하거나 네 답에 확신이 없을 때 쓴다. " +
         "답하거나 다른 도구를 부르기 전에 맨 먼저 이것만 부른다. " +
         "폰 조작, 일정, 단순 검색, 잡담, 짧은 사실 질문에는 쓰지 않는다",
-    emptyList(), emptyMap(),
 )
 
 private val ASKS_DEPTH = Regex(
@@ -39,17 +40,17 @@ class StrongRouter(
     }
 
     /** tools에는 [THINK_HARDER_SPEC]을 넣지 않는다. 넘길 수 있을 때만 여기서 붙인다. */
-    suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage {
+    suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>, onText: (String) -> Unit = {}): ChatMessage {
         if (active && strong != null) {
             try {
-                return strong.complete(messages, tools)
+                return strong.complete(messages, tools, onText)
             } catch (e: ChatApiException) {
                 ChatLog.sink("센 모델 $strongName 실패(${e.code}), 평소 모델로 답함")
                 active = false
                 failure = e
             }
         }
-        return normal.complete(messages, if (canEscalate && tools.isNotEmpty()) tools + THINK_HARDER_SPEC else tools)
+        return normal.complete(messages, if (canEscalate && tools.isNotEmpty()) tools + THINK_HARDER_SPEC else tools, onText)
     }
 
     /** 답 밑에 보여 줄 안내. 평소 모델만 썼으면 null. */

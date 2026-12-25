@@ -1,5 +1,7 @@
 package eve.core
 
+import eve.core.tools.LockRule
+
 /** 이번 호출의 보안 상태. 잠금 아님이 기본. */
 data class SecurityContext(
     val locked: Boolean = false,
@@ -14,32 +16,22 @@ fun interface Unlocker {
     suspend fun unlock(): Boolean
 }
 
-/** 설계 문서의 잠금 상태 규칙 표. */
+/** 설계 문서의 잠금 상태 규칙 표. 도구마다의 규칙은 도구 정의에 있다. */
 fun decide(action: Action, ctx: SecurityContext, isFavorite: Boolean): Decision {
-    val harmless = action is Action.SetAlarm || action is Action.SetTimer || action is Action.Calculate || action is Action.DeviceControl ||
-        action is Action.WebSearch || action is Action.ReadPage
-    val contactAction = action is Action.SendSms || action is Action.Call
-
-    if (!ctx.locked) return if (contactAction) Decision.CONFIRM else Decision.ALLOW
-    // 화면 읽기와 통역 화면은 잠금 상태에서는 늘 잠금 해제가 필요하다.
-    if (action is Action.LookAtScreen || action is Action.Interpret) return Decision.REQUIRE_UNLOCK
-    // 기억·캘린더는 본인 목소리일 때만 바꾼다(남이 잠금화면에서 엉뚱한 걸 심지 못하게).
-    if (action is Action.Remember || action is Action.Forget || action is Action.RecallMemory ||
-        action is Action.CalendarList || action is Action.CalendarAdd || action is Action.CalendarUpdate || action is Action.CalendarDelete
-    ) return if (ctx.voiceVerified) Decision.ALLOW else Decision.REQUIRE_UNLOCK
-    if (harmless) return Decision.ALLOW
-    if (!ctx.rulesEnabled || !ctx.voiceVerified) return Decision.REQUIRE_UNLOCK
-    if (action is Action.FindContact) return Decision.ALLOW
-
-    return if (ctx.styleOk) {
-        when {
-            contactAction && isFavorite -> Decision.ALLOW
-            else -> Decision.CONFIRM
-        }
-    } else {
-        when {
-            contactAction && isFavorite -> Decision.CONFIRM
-            else -> Decision.REQUIRE_UNLOCK
+    val rule = ToolCatalog.of(action).lock
+    if (!ctx.locked) return if (rule == LockRule.CONTACT) Decision.CONFIRM else Decision.ALLOW
+    val owner = ctx.voiceVerified
+    val trusted = owner && ctx.rulesEnabled
+    return when (rule) {
+        LockRule.ANYONE -> Decision.ALLOW
+        LockRule.UNLOCK -> Decision.REQUIRE_UNLOCK
+        LockRule.OWNER_VOICE -> if (owner) Decision.ALLOW else Decision.REQUIRE_UNLOCK
+        LockRule.LOOKUP -> if (trusted) Decision.ALLOW else Decision.REQUIRE_UNLOCK
+        LockRule.APP -> if (trusted && ctx.styleOk) Decision.CONFIRM else Decision.REQUIRE_UNLOCK
+        LockRule.CONTACT -> when {
+            !trusted -> Decision.REQUIRE_UNLOCK
+            ctx.styleOk -> if (isFavorite) Decision.ALLOW else Decision.CONFIRM
+            else -> if (isFavorite) Decision.CONFIRM else Decision.REQUIRE_UNLOCK
         }
     }
 }
