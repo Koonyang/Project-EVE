@@ -31,7 +31,7 @@ internal val calendarTools = listOf<Tool<*>>(
         text("title", "일정 제목"),
         text("start", WHEN_DESC),
         optText("end", "$WHEN_DESC. 종일이면 마지막 날짜(포함). 없으면 1시간(종일은 하루)"),
-        optText("place", "장소"),
+        optText("place", "장소. 말에 장소가 나오면 꼭 넣는다. 예: '스타벅스에서 스터디'면 스타벅스"),
         optText("repeat", "none|daily|weekly|monthly|yearly"),
         lock = LockRule.OWNER_VOICE,
     ) {
