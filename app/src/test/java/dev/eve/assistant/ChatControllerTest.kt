@@ -56,14 +56,41 @@ class ChatControllerTest {
         assertNull(c.draft.value)
     }
 
-    @Test fun toolRunsAndEarlierWordsAreDropped() {
-        server.enqueue(answer(text("잠깐만요"), call("set_alarm", """{"hour":7,"minute":30}""")))
-        server.enqueue(answer(text("맞췄어요")))
-        say("7시 반 알람")
-        assertEquals(listOf("초안:잠깐만요", "초안:null", "초안:맞췄어요", "답:맞췄어요"), heard)
+    /** 알람 하나처럼 뻔한 명령은 AI를 한 번만 부르고 앱이 답한다. */
+    @Test fun simpleCommandAsksTheAiOnce() {
+        server.enqueue(answer(text("잠깐만요"), call("set_alarm", """{"hour":7,"minute":30,"days":[2,3,4,5,6]}""")))
+        say("평일 7시 반 알람")
+        assertEquals(listOf("초안:잠깐만요", "초안:null", "답:평일 오전 7시 30분 알람 맞췄어요."), heard)
+        assertEquals(1, server.requestCount)
         val i: Intent = shadowOf(app).nextStartedActivity
         assertEquals(AlarmClock.ACTION_SET_ALARM, i.action)
         assertEquals(7 to 30, i.getIntExtra(AlarmClock.EXTRA_HOUR, -1) to i.getIntExtra(AlarmClock.EXTRA_MINUTES, -1))
+    }
+
+    @Test fun volumeAnswerUsesTheRealLevel() {
+        server.enqueue(answer(call("device_control", """{"action":"volume_set","value":0}""")))
+        say("소리 0으로")
+        assertEquals("답:소리 껐어요.", heard.last())
+        assertEquals(1, server.requestCount)
+    }
+
+    /** 할 일이 둘이면 끝까지 AI가 이어서 한다. */
+    @Test fun earlierWordsAreDroppedWhenMoreIsLeft() {
+        server.enqueue(answer(text("잠깐만요"), call("set_timer", """{"seconds":60}""")))
+        server.enqueue(answer(text("다 됐어요")))
+        say("1분 타이머 맞추고 유튜브 켜줘")
+        assertEquals(listOf("초안:잠깐만요", "초안:null", "초안:다 됐어요", "답:다 됐어요"), heard)
+    }
+
+    /** 도구 없이 "기억할게요"라고만 하면 화면에 보이기 전에 다시 시킨다. */
+    @Test fun emptyClaimIsNeverShown() {
+        server.enqueue(answer(text("고수 못 먹는 거 기억할게요.")))
+        server.enqueue(answer(call("remember", """{"fact":"고수를 못 먹음"}""")))
+        server.enqueue(answer(text("기억했어요.")))
+        say("나 고수 못 먹어 기억해둬")
+        assertTrue(heard.none { "기억할게요" in it }, heard.toString())
+        assertEquals("답:기억했어요.", heard.last())
+        assertTrue(c.memory.book.value.items.any { "고수" in it.text })
     }
 
     @Test fun brokenAnswerLeavesNoHalfReply() {
@@ -84,7 +111,7 @@ class ChatControllerTest {
         repeat(22) { server.enqueue(answer(text("응"))); say("말$it") }
         server.enqueue(answer(call("set_alarm", """{"hour":7,"minute":30}""")))
         server.enqueue(sse(failure))
-        say("실패할 말")
+        say("실패할 말 하고 또")
         assertTrue(c.messages.value.last().isError)
         server.enqueue(answer(text("네")))
         say("다음")

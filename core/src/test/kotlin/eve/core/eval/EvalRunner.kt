@@ -22,12 +22,21 @@ import kotlinx.coroutines.sync.withPermit
 /** 문제 하나를 푼 결과. error는 AI를 못 불러 채점하지 못한 경우. */
 class EvalResult(
     val case: EvalCase, val problems: List<String>, val reply: String, val firstMs: Long?, val totalMs: Long, val error: String? = null,
-    val did: List<String> = emptyList(),
+    val did: List<String> = emptyList(), val asks: Int = 0,
 ) {
     val passed: Boolean get() = error == null && problems.isEmpty()
 }
 
-suspend fun runCase(case: EvalCase, client: ChatClient): EvalResult {
+/** 한 문제에 AI를 몇 번 불렀는지 센다(한도를 얼마나 쓰는지). */
+private class CountingClient(private val inner: ChatClient) : ChatClient {
+    var count = 0
+    override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>) = inner.complete(messages, tools).also { count++ }
+    override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>, onText: (String) -> Unit) =
+        inner.complete(messages, tools, onText).also { count++ }
+}
+
+suspend fun runCase(case: EvalCase, ai: ChatClient): EvalResult {
+    val client = CountingClient(ai)
     val phone = FakePhone()
     val history = mutableListOf<ChatMessage>()
     val start = System.nanoTime()
@@ -44,7 +53,7 @@ suspend fun runCase(case: EvalCase, client: ChatClient): EvalResult {
                 onDraft = { if (it != null && first == null) first = ms() },
             ).run(history, turn)
         }
-        EvalResult(case, grade(case, phone.actions, reply), reply, first, ms(), did = phone.actions.map { it.toString() })
+        EvalResult(case, grade(case, phone.actions, reply), reply, first, ms(), did = phone.actions.map { it.toString() }, asks = client.count)
     } catch (e: ChatApiException) {
         EvalResult(case, emptyList(), reply, first, ms(), e.userMessage)
     }
@@ -75,10 +84,10 @@ fun report(model: String, results: List<EvalResult>): String = buildString {
     val graded = results.filter { it.error == null }
     fun List<Long>.median() = sorted().let { if (it.isEmpty()) "-" else "%.1f초".format(it[it.size / 2] / 1000.0) }
     appendLine("# $model: ${graded.count { it.passed }}/${graded.size}" + if (graded.isEmpty()) "" else " (${graded.count { it.passed } * 100 / graded.size}%)")
-    appendLine("첫 글자 ${graded.mapNotNull { it.firstMs }.median()}, 끝까지 ${graded.map { it.totalMs }.median()} (가운데 값)")
+    appendLine("첫 글자 ${graded.mapNotNull { it.firstMs }.median()}, 끝까지 ${graded.map { it.totalMs }.median()} (가운데 값), AI 호출 ${graded.sumOf { it.asks }}번")
     if (graded.size < results.size) appendLine("AI 오류로 채점 못 함: ${results.size - graded.size}개")
     appendLine()
-    graded.groupBy { it.case.group }.forEach { (g, r) -> appendLine("- $g ${r.count { it.passed }}/${r.size}") }
+    graded.groupBy { it.case.group }.forEach { (g, r) -> appendLine("- $g ${r.count { it.passed }}/${r.size}, AI 호출 ${r.sumOf { it.asks }}번") }
     results.filter { !it.passed }.forEach { r ->
         appendLine("\n## ${r.case.id}\n말: ${r.case.turns.joinToString(" → ")}")
         r.error?.let { appendLine("- 오류: ${it.replace("\n", " ")}") }

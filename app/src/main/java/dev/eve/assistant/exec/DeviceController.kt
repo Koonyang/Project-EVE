@@ -10,6 +10,7 @@ import android.provider.Settings
 import android.view.KeyEvent
 import eve.core.Action
 import eve.core.DeviceOp
+import eve.core.QuickReply.Result
 import eve.core.Volume
 import eve.core.VolumeStream
 
@@ -23,10 +24,10 @@ class DeviceController(private val context: Context) {
         DeviceOp.VOLUME_UP, DeviceOp.VOLUME_DOWN, DeviceOp.VOLUME_SET, DeviceOp.VOLUME_MUTE -> volume(a)
         DeviceOp.DND_ON -> dnd(true)
         DeviceOp.DND_OFF -> dnd(false)
-        DeviceOp.MEDIA_PLAY -> media(KeyEvent.KEYCODE_MEDIA_PLAY, "재생")
-        DeviceOp.MEDIA_PAUSE -> media(KeyEvent.KEYCODE_MEDIA_PAUSE, "일시정지")
-        DeviceOp.MEDIA_NEXT -> media(KeyEvent.KEYCODE_MEDIA_NEXT, "다음 곡")
-        DeviceOp.MEDIA_PREVIOUS -> media(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "이전 곡")
+        DeviceOp.MEDIA_PLAY -> media(KeyEvent.KEYCODE_MEDIA_PLAY, a.op)
+        DeviceOp.MEDIA_PAUSE -> media(KeyEvent.KEYCODE_MEDIA_PAUSE, a.op)
+        DeviceOp.MEDIA_NEXT -> media(KeyEvent.KEYCODE_MEDIA_NEXT, a.op)
+        DeviceOp.MEDIA_PREVIOUS -> media(KeyEvent.KEYCODE_MEDIA_PREVIOUS, a.op)
     }
 
     private fun torch(on: Boolean): String {
@@ -35,12 +36,11 @@ class DeviceController(private val context: Context) {
             cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
         }.getOrNull() ?: return "이 폰은 손전등을 못 써요"
         return runCatching { cm.setTorchMode(id, on) }
-            .fold({ if (on) "손전등 켬" else "손전등 끔" }, { "손전등을 조작하지 못했어요(카메라 사용 중일 수 있음)" })
+            .fold({ Result.device(if (on) DeviceOp.FLASHLIGHT_ON else DeviceOp.FLASHLIGHT_OFF) }, { "손전등을 조작하지 못했어요(카메라 사용 중일 수 있음)" })
     }
 
     private fun volume(a: Action.DeviceControl): String {
         val stream = if (a.stream == VolumeStream.RING) AudioManager.STREAM_RING else AudioManager.STREAM_MUSIC
-        val label = if (a.stream == VolumeStream.RING) "벨소리 볼륨" else "미디어 볼륨"
         val am = audio
         val max = am.getStreamMaxVolume(stream)
         val cur = am.getStreamVolume(stream)
@@ -52,7 +52,7 @@ class DeviceController(private val context: Context) {
         }.coerceIn(0, max)
         return try {
             am.setStreamVolume(stream, target, 0)
-            "$label ${Volume.toPercent(am.getStreamVolume(stream), max)}%"
+            Result.volume(a.stream, Volume.toPercent(am.getStreamVolume(stream), max))
         } catch (_: SecurityException) {
             "방해 금지 중이라 벨소리 볼륨을 못 바꿔요"
         }
@@ -67,13 +67,13 @@ class DeviceController(private val context: Context) {
             return "설정에서 빌레의 방해 금지 접근을 허용해 주세요"
         }
         nm.setInterruptionFilter(if (on) NotificationManager.INTERRUPTION_FILTER_PRIORITY else NotificationManager.INTERRUPTION_FILTER_ALL)
-        return if (on) "방해 금지 켬" else "방해 금지 끔"
+        return Result.device(if (on) DeviceOp.DND_ON else DeviceOp.DND_OFF)
     }
 
-    private fun media(code: Int, label: String): String {
+    private fun media(code: Int, op: DeviceOp): String {
         val am = audio
         am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
         am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-        return label
+        return Result.device(op)
     }
 }

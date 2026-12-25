@@ -2,6 +2,8 @@ package eve.core.eval
 
 import eve.core.Action
 import eve.core.ActionExecutor
+import eve.core.DeviceOp
+import eve.core.QuickReply
 import eve.core.calc.Calc
 import java.time.ZonedDateTime
 
@@ -12,8 +14,8 @@ class FakePhone : ActionExecutor {
     override suspend fun execute(action: Action): String {
         actions += action
         return when (action) {
-            is Action.SetAlarm -> "알람을 %02d:%02d에 맞춤".format(action.hour, action.minute)
-            is Action.SetTimer -> "타이머 ${action.seconds}초 시작"
+            is Action.SetAlarm -> QuickReply.Result.alarm(action)
+            is Action.SetTimer -> QuickReply.Result.timer(action)
             is Action.FindContact -> when {
                 "어머니" in action.name -> "어머니: 01011112222"
                 "민수" in action.name -> "김민수: 01033334444\n박민수(회사): 01055556666"
@@ -21,8 +23,11 @@ class FakePhone : ActionExecutor {
             }
             is Action.SendSms -> "문자 전송함: ${action.to}"
             is Action.Call -> "전화 거는 중: ${action.to}"
-            is Action.DeviceControl -> "처리함"
-            is Action.OpenApp -> "${action.name} 실행함"
+            is Action.DeviceControl -> when (action.op) {
+                DeviceOp.VOLUME_UP, DeviceOp.VOLUME_DOWN, DeviceOp.VOLUME_SET, DeviceOp.VOLUME_MUTE -> QuickReply.Result.volume(action.stream, action.value ?: 0)
+                else -> QuickReply.Result.device(action.op)
+            }
+            is Action.OpenApp -> QuickReply.Result.opened(action.name)
             is Action.SearchInApp -> "${action.app}에서 '${action.query}' 검색 결과를 엶"
             is Action.OpenUrl -> "열었음: ${action.url}"
             is Action.Interpret -> "${action.language ?: "영어"} 통역 화면을 열었어요"

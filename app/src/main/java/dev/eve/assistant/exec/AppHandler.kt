@@ -4,6 +4,7 @@ import android.content.Context
 import dev.eve.assistant.data.SecureSettings
 import dev.eve.assistant.interpret.InterpretActivity
 import eve.core.Action
+import eve.core.QuickReply
 import eve.core.appNotFound
 import eve.core.interpret.interpretLang
 import eve.core.matchApp
@@ -19,7 +20,7 @@ class AppHandler(private val context: Context, private val launcher: Launcher, p
             else {
                 val i = context.packageManager.getLaunchIntentForPackage(app.packageName)
                 if (i == null) "앱을 실행할 수 없음: ${app.label}"
-                else launcher.start(i, launches = true) ?: "${app.label} 실행함"
+                else launcher.start(i, launches = true) ?: QuickReply.Result.opened(app.label)
             }
         }
 
