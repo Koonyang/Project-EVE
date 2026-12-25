@@ -60,6 +60,7 @@ class VoiceHelper(context: Context, private val controller: ChatController, priv
     private fun beginMic(onHeard: (Heard) -> Unit, onFail: (String) -> Unit) {
         startJob?.cancel()
         _mic.value = MicState.PREPARING
+        controller.warmUp()
         startJob = scope.launch {
             MicShare.awaitFree()
             input.listen(

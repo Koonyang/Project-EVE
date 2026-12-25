@@ -138,6 +138,9 @@ class ChatController(
     private fun newChatClient(effort: eve.core.ThinkingEffort = eve.core.ThinkingEffort.AUTO) =
         eve.core.chatClientFor(settings.baseUrl, settings.apiKey, settings.model, settings.fallbackModel, effort = effort)
 
+    /** 말을 듣기 시작할 때 부른다. 듣는 동안 AI 서버에 연결해 둔다. */
+    fun warmUp() { if (settings.isConfigured) eve.core.warmUpConnection(settings.baseUrl) }
+
     /** 음성으로 받은 말. 다른 후보까지 AI에 알려 잘못 들린 말을 바로잡게 한다. */
     fun send(heard: eve.core.voice.Heard) = send(heard.text, heard.note())
 
