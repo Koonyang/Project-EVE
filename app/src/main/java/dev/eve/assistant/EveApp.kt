@@ -25,10 +25,13 @@ class EveApp : Application() {
     /** 화면이 닫혀도 끝까지 해야 하는 짧은 일(제안 저장 등). */
     val scope = MainScope()
 
+    val crashes by lazy { CrashStore(this) }
+
     override fun onCreate() {
         super.onCreate()
+        crashes.install()
         dev.eve.assistant.voice.Speaker.clearLeftovers(this)
-        eve.core.ChatLog.sink = { android.util.Log.i("EveChat", it) }
+        eve.core.ChatLog.sink = { crashes.recent.add(it); android.util.Log.i("EveChat", it) }
         dev.eve.assistant.axiom.scheduleAxiomSync(this, settings.axiomConfigured)
         if (settings.callFollowUpEnabled) dev.eve.assistant.call.scheduleCallWatch(this)
         if (settings.departureEnabled) departures.start()

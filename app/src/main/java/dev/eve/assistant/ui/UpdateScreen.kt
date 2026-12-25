@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -23,9 +24,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.eve.assistant.BuildConfig
+import dev.eve.assistant.CrashStore
 import dev.eve.assistant.EveApp
 import dev.eve.assistant.update.UpdateUi
 import kotlinx.coroutines.launch
@@ -85,7 +89,29 @@ fun UpdateScreen(app: EveApp, modifier: Modifier = Modifier) {
             },
             color = if (state is UpdateUi.Error) EveColors.Error else EveColors.SubText,
         )
+        CrashSection(app.crashes)
     }
+}
+
+/** 앱이 꺼진 기록. 폰 밖으로 보내지 않고, 고칠 때 붙여 넣을 수 있게 복사만 해 준다. */
+@Composable
+private fun CrashSection(store: CrashStore) {
+    val clipboard = LocalClipboardManager.current
+    var logs by remember { mutableStateOf(store.all()) }
+    var open by remember { mutableStateOf(false) }
+    Text("오류 기록", style = MaterialTheme.typography.titleSmall)
+    Text(
+        if (logs.isEmpty()) "앱이 갑자기 꺼진 적이 없어요."
+        else "앱이 꺼진 기록 ${logs.size}건 · 최근 ${logs.first().lineSequence().first().take(19)}",
+        color = EveColors.SubText, style = MaterialTheme.typography.bodyMedium,
+    )
+    if (logs.isEmpty()) return
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(shape = ButtonShape, onClick = { open = !open }) { Text(if (open) "접기" else "보기") }
+        OutlinedButton(shape = ButtonShape, onClick = { clipboard.setText(AnnotatedString(logs.first())) }) { Text("최근 것 복사") }
+        OutlinedButton(shape = ButtonShape, onClick = { store.clear(); logs = emptyList() }) { Text("지우기") }
+    }
+    if (open) SelectionContainer { Text(logs.first(), style = MaterialTheme.typography.bodySmall) }
 }
 
 /** 채팅 상단 배너. 새 버전이 있거나 받는 중일 때만 보인다. */
