@@ -36,6 +36,12 @@ jobs:
           path: app/libs
           key: sherpa-${{ hashFiles('app/build.gradle.kts') }}
           restore-keys: sherpa-
+      # Robolectric 안드로이드 이미지(약 150MB씩)도 매번 받지 않는다.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/src/test/resources/robolectric.properties', 'app/build.gradle.kts') }}
+          restore-keys: robolectric-
       - name: Check Android SDK
         run: echo "ANDROID_HOME=$ANDROID_HOME"
       - name: Restore signing key
@@ -51,7 +57,7 @@ jobs:
           fi
       # Gradle 한 번에 실행(데몬·설정 단계 1회). 린트 에러가 있으면 실패한다.
       - name: Test, lint, build release APK
-        run: ./gradlew :core:test :app:lintDebug :app:assembleRelease
+        run: ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
       - name: Check release APK (JNI classes)
         run: python3 tools/check-release-apk.py
       - uses: actions/upload-artifact@v4

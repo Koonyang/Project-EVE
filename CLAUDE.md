@@ -3,8 +3,9 @@
 OpenAI 호환 클라우드 AI를 안드로이드 기본 비서로 쓰는 개인용 앱. 사용자 문서는 README.md.
 
 ## 구조
-- `core/` — 순수 Kotlin/JVM(안드로이드 의존 없음). 판단 로직·AI 호출·도구·직렬화 모델. 테스트는 전부 여기 (`core/src/test`, JUnit5 + kotlin.test, MockWebServer).
-- `app/` — 안드로이드(Compose) 셸: 서비스·UI·실행기. 패키지 `dev.eve.assistant`.
+- `core/` — 순수 Kotlin/JVM(안드로이드 의존 없음). 판단 로직·AI 호출·도구·직렬화 모델. 테스트도 되도록 여기 (`core/src/test`, JUnit5 + kotlin.test, MockWebServer).
+- `app/` — 안드로이드(Compose) 셸: 서비스·UI·실행기. 패키지 `dev.eve.assistant`. 안드로이드에 붙는 흐름(대화·읽기·이름 호출·화면)은 `app/src/test`에 Robolectric + JUnit4로 테스트한다. 앱은 `TestApp`, 기다릴 땐 `waitUntil`.
+- `app/wake/`: `WakeService`(언제 들을지) → `WakeListener`(호출어) → `WakeConversation`(목소리 대화). 폰 상황은 `WakeSignals`, 알림은 `WakeNotices`, 마이크 나눠 쓰기는 `MicShare`.
 - AI 도구 추가: ① `core/Action.kt`에 동작 한 줄 ② `core/tools/XxxTools.kt`에 정의(설명·인자·잠금 규칙·확인 문구·사용 기록) ③ `app/exec/XxxHandler.kt`에 실행. 새 묶음·단독 정의만 `ToolCatalog.tools`에도 넣는다. 빠뜨리면 `ToolCatalogTest`나 컴파일이 잡는다.
 - AI 평가: 프롬프트·도구 설명·모델을 바꾸면 `./gradlew -q :core:eval`로 전후 점수 비교(`docs/eval.md`, API 키 필요). 도구를 새로 만들면 `EvalCases.kt`에 문제도 추가(안 하면 테스트 실패).
 - `docs/superpowers/{specs,plans}` — 기능별 설계·계획. 해당 기능을 손댈 때만 그 파일을 읽는다(전부 읽지 말 것).
@@ -22,10 +23,10 @@ OpenAI 호환 클라우드 AI를 안드로이드 기본 비서로 쓰는 개인�
 ## 검증 (푸시 전 필수)
 GitHub Actions는 분량 제한으로 막힐 수 있다 → 로컬 검증이 기준이다.
 ```
-./gradlew :core:test :app:lintDebug :app:assembleRelease -q && python3 tools/check-release-apk.py
+./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleRelease -q && python3 tools/check-release-apk.py
 ```
 - 앱 모듈은 `local.properties`(sdk.dir) 또는 `ANDROID_HOME`이 있을 때만 포함된다. 클라우드 환경 `project-eve`의 설정 스크립트가 `/opt/android-sdk` 설치와 `local.properties` 생성을 해 준다.
-- 특정 테스트만: `./gradlew :core:test --tests 'eve.core.XxxTest'`
+- 특정 테스트만: `./gradlew :core:test --tests 'eve.core.XxxTest'`, 앱은 `:app:testDebugUnitTest --tests '*XxxTest'`
 - 린트 결과: `app/build/reports/lint-results-debug.xml` (에러·경고 0 유지)
 - CI 결과: `gh api "repos/koonyang/project-eve/actions/runs?per_page=5" --jq '.workflow_runs[]|"\(.conclusion) \(.head_commit.message|split("\n")[0])"'`
 

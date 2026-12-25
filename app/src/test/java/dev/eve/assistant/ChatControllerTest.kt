@@ -1,0 +1,140 @@
+package dev.eve.assistant
+
+import android.content.Intent
+import android.provider.AlarmClock
+import androidx.test.core.app.ApplicationProvider
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/** 가짜 AI 서버로 말하기부터 답, 도구 실행까지 이어 본다. */
+@RunWith(RobolectricTestRunner::class)
+class ChatControllerTest {
+    private val server = MockWebServer()
+    private val app: EveApp get() = ApplicationProvider.getApplicationContext()
+    private val c get() = app.controller
+    /** 화면·음성 쪽이 받은 것. */
+    private val heard = mutableListOf<String>()
+
+    @Before fun setUp() {
+        FakeKeyStore.install()
+        server.start()
+        app.settings.baseUrl = server.url("/v1").toString()
+        app.settings.apiKey = "k"
+        app.settings.model = "m"
+        app.settings.talkMemoryEnabled = false
+        c.onDraft = { heard += "초안:$it" }
+        c.onReply = { heard += "답:$it" }
+    }
+
+    @After fun tearDown() { runCatching { server.shutdown() } }
+
+    private fun chunk(delta: String) = "data: {\"choices\":[{\"index\":0,\"delta\":$delta}]}\n\n"
+    private val end = "data: [DONE]\n\n"
+    private fun answer(vararg deltas: String) = sse(deltas.joinToString("") { chunk(it) } + end)
+    private val failure = "data: {\"error\":{\"message\":\"x\"}}\n\n"
+    private fun text(t: String) = "{\"content\":\"$t\"}"
+    private fun call(name: String, args: String) =
+        "{\"tool_calls\":[{\"index\":0,\"id\":\"c\",\"function\":{\"name\":\"$name\",\"arguments\":\"${args.replace("\"", "\\\"")}\"}}]}"
+
+    private fun say(t: String) { c.send(t); waitUntil("답") { !c.busy.value } }
+
+    @Test fun apiKeySurvivesEncryption() = assertEquals("k", app.settings.apiKey)
+
+    @Test fun replyIsStreamedThenKept() {
+        server.enqueue(answer(text("안녕"), text("하세요")))
+        say("안녕")
+        assertEquals(listOf("초안:안녕", "초안:안녕하세요", "답:안녕하세요"), heard)
+        assertEquals(listOf("안녕", "안녕하세요"), c.messages.value.map { it.text })
+        assertNull(c.draft.value)
+    }
+
+    @Test fun toolRunsAndEarlierWordsAreDropped() {
+        server.enqueue(answer(text("잠깐만요"), call("set_alarm", """{"hour":7,"minute":30}""")))
+        server.enqueue(answer(text("맞췄어요")))
+        say("7시 반 알람")
+        assertEquals(listOf("초안:잠깐만요", "초안:null", "초안:맞췄어요", "답:맞췄어요"), heard)
+        val i: Intent = shadowOf(app).nextStartedActivity
+        assertEquals(AlarmClock.ACTION_SET_ALARM, i.action)
+        assertEquals(7 to 30, i.getIntExtra(AlarmClock.EXTRA_HOUR, -1) to i.getIntExtra(AlarmClock.EXTRA_MINUTES, -1))
+    }
+
+    @Test fun brokenAnswerLeavesNoHalfReply() {
+        server.enqueue(sse(chunk(text("반쯤")) + failure))
+        server.enqueue(answer(text("네")))
+        say("실패할 말")
+        assertTrue(c.messages.value.last().isError)
+        assertEquals("초안:null", heard.last())
+        assertNull(c.draft.value)
+        say("둘")
+        server.takeRequest()
+        val second = server.takeRequest().body.readUtf8()
+        assertTrue("반쯤" !in second && "실패할 말" !in second, "실패한 말은 다음 요청에 남지 않는다")
+    }
+
+    /** 대화가 길어 앞을 잘라낸 차례에 실패해도, 그 차례의 말과 도구 호출만 깨끗이 빠진다. */
+    @Test fun failureInLongTalkLeavesNothingBehind() {
+        repeat(22) { server.enqueue(answer(text("응"))); say("말$it") }
+        server.enqueue(answer(call("set_alarm", """{"hour":7,"minute":30}""")))
+        server.enqueue(sse(failure))
+        say("실패할 말")
+        assertTrue(c.messages.value.last().isError)
+        server.enqueue(answer(text("네")))
+        say("다음")
+        repeat(24) { server.takeRequest() }
+        val last = server.takeRequest().body.readUtf8()
+        assertTrue("실패할 말" !in last && "\"tool_calls\"" !in last)
+        assertTrue("말21" in last && "다음" in last)
+    }
+
+    @Test fun cancelledAnswerDoesNotLeakIntoNextOne() {
+        server.enqueue(slowSse(chunk(text("느린")), chunk(text(" 답")) + end))
+        server.enqueue(answer(text("새 답")))
+        c.send("파란 고래")
+        waitUntil("첫 조각") { c.draft.value != null }
+        c.reset()
+        waitUntil("취소") { !c.busy.value }
+        assertNull(c.draft.value)
+        heard.clear()
+        say("둘")
+        assertEquals(listOf("초안:새 답", "답:새 답"), heard)
+        assertEquals(listOf("둘", "새 답"), c.messages.value.map { it.text })
+        server.takeRequest()
+        assertTrue("파란 고래" !in server.takeRequest().body.readUtf8(), "새 대화에 지난 말이 되살아나지 않는다")
+    }
+
+    @Test fun smsNeedsAYes() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.SEND_SMS)
+        app.gate.setUiVisible(true)
+        server.enqueue(answer(call("send_sms", """{"to":"01012345678","body":"늦어"}""")))
+        server.enqueue(answer(text("안 보냈어요")))
+        c.send("문자")
+        waitUntil("확인 창") { app.gate.pending.value != null }
+        assertTrue("늦어" in app.gate.pending.value!!.detail)
+        app.gate.answer(false)
+        waitUntil("답") { !c.busy.value }
+        app.gate.setUiVisible(false)
+        server.takeRequest()
+        assertTrue(eve.core.CANCELLED in server.takeRequest().body.readUtf8())
+        @Suppress("DEPRECATION")
+        assertNull(shadowOf(android.telephony.SmsManager.getDefault()).lastSentMultipartTextMessageParams)
+    }
+
+    /** 잠긴 화면에서 누가 불렀는지 모르면 문자를 못 보내고 기억도 AI에 안 넘긴다. */
+    @Test fun lockedPhoneKeepsSecrets() {
+        c.memory.add("엄마 생일은 5월")
+        shadowOf(app.getSystemService(android.app.KeyguardManager::class.java)).setKeyguardLocked(true)
+        server.enqueue(answer(call("send_sms", """{"to":"01012345678","body":"늦어"}""")))
+        server.enqueue(answer(text("못 해요")))
+        say("엄마 생일")
+        assertTrue("5월" !in server.takeRequest().body.readUtf8())
+        assertTrue(eve.core.NEED_UNLOCK in server.takeRequest().body.readUtf8())
+    }
+}

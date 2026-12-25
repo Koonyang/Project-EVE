@@ -79,6 +79,8 @@ class ChatController(
     @Volatile var unlocker: Unlocker? = null
 
     private val history = mutableListOf<ChatMessage>()
+    /** 새 대화를 시작할 때마다 는다. */
+    private var talkId = 0
 
     /** 지난 대화 요약. */
     val talks = eve.core.memory.TalkKeeper(
@@ -166,7 +168,8 @@ class ChatController(
         val turn = ++draftTurn
         job = scope.launch {
             eve.core.ChatLog.sink("전송→처리 시작 ${System.currentTimeMillis() - sentAt}ms")
-            val mark = history.size
+            val before = history.toList()
+            val talk = talkId
             val fixNote = eve.core.memory.Corrections.noteFor(history, t)
             try {
                 val client = newChatClient(settings.thinkingEffort)
@@ -202,15 +205,15 @@ class ChatController(
                 onReply?.invoke(out)
             } catch (e: CancellationException) {
                 dropDraft(turn)
-                rollback(mark)
+                rollback(talk, before)
                 throw e
             } catch (e: ChatApiException) {
                 dropDraft(turn)
-                rollback(mark)
+                rollback(talk, before)
                 add(e.userMessage, error = true)
             } catch (e: Exception) {
                 dropDraft(turn)
-                rollback(mark)
+                rollback(talk, before)
                 add("알 수 없는 오류: ${e.javaClass.simpleName}", error = true)
             } finally {
                 _busy.value = false
@@ -268,6 +271,7 @@ class ChatController(
         job?.cancel()
         gate.answer(false)
         talks.end()
+        talkId++
         history.clear()
         _messages.value = emptyList()
     }
@@ -279,8 +283,10 @@ class ChatController(
         return !s.locked || s.voiceVerified
     }
 
-    private fun rollback(size: Int) {
-        while (history.size > size) history.removeAt(history.lastIndex)
+    private fun rollback(talk: Int, before: List<ChatMessage>) {
+        if (talk != talkId) return
+        history.clear()
+        history += before
     }
 
     private fun add(text: String, error: Boolean = false, note: String? = null) {

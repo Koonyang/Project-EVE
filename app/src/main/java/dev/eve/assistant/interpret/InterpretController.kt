@@ -4,7 +4,7 @@ import android.content.Context
 import dev.eve.assistant.data.SecureSettings
 import dev.eve.assistant.voice.Speaker
 import dev.eve.assistant.voice.SpeechInput
-import dev.eve.assistant.wake.WakeService
+import dev.eve.assistant.wake.MicShare
 import eve.core.chatClientFor
 import eve.core.interpret.InterpretLang
 import eve.core.interpret.InterpretState
@@ -84,7 +84,7 @@ class InterpretController(context: Context, private val settings: SecureSettings
 
     private fun listen(s: InterpretState) {
         work = scope.launch {
-            WakeService.awaitMicFree()
+            MicShare.awaitFree()
             input.listen(
                 onHeard = { h ->
                     _state.value = _state.value.heard(s.job, h.text)

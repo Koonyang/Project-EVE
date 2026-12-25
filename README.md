@@ -117,7 +117,7 @@ AI 화면 조작 확인 체크리스트
 설정·목소리 등록은 유지됨. (고정 서명 키로 서명 — 키는 GitHub Secrets `EVE_KEYSTORE_BASE64`·`EVE_KEYSTORE_PASSWORD`에만 보관)
 
 ## 개발
-- `core/`: 순수 Kotlin 로직 (테스트: `./gradlew :core:test`)
+- `core/`: 순수 Kotlin 로직 (테스트: `./gradlew :core:test`, 앱은 `:app:testDebugUnitTest`)
 - `app/`: 안드로이드 앱 (Android SDK 필요, CI에서 빌드)
 
 ## 통화 후 할 일

@@ -14,7 +14,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import dev.eve.assistant.EveApp
 import dev.eve.assistant.ui.EveTheme
-import dev.eve.assistant.wake.WakeService
+import dev.eve.assistant.wake.MicShare
 import eve.core.interpret.InterpretLang
 
 /** 폰 하나로 마주 앉은 상대와 번갈아 말하는 통역 화면. 닫으면 대화는 사라진다. */
@@ -48,12 +48,12 @@ class InterpretActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        WakeService.holdMic(WakeService.HOLD_INTERPRET, true)
+        MicShare.hold(MicShare.INTERPRET, true)
     }
 
     override fun onStop() {
         controller.pause()
-        WakeService.holdMic(WakeService.HOLD_INTERPRET, false)
+        MicShare.hold(MicShare.INTERPRET, false)
         super.onStop()
     }
 

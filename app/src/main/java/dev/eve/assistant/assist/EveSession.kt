@@ -78,7 +78,7 @@ class EveSession(context: Context) : VoiceInteractionSession(context), Lifecycle
         super.onShow(args, showFlags)
         app.controller.stopScreen()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
-        dev.eve.assistant.wake.WakeService.holdMic("sheet", true)
+        dev.eve.assistant.wake.MicShare.hold(dev.eve.assistant.wake.MicShare.SHEET, true)
         voice.attach()
         app.gate.setUiVisible(true)
         scope = MainScope().also { s -> s.launch { app.controller.launched.collect { hide() } } }
@@ -87,7 +87,7 @@ class EveSession(context: Context) : VoiceInteractionSession(context), Lifecycle
 
     override fun onHide() {
         voice.detach()
-        dev.eve.assistant.wake.WakeService.holdMic("sheet", false)
+        dev.eve.assistant.wake.MicShare.hold(dev.eve.assistant.wake.MicShare.SHEET, false)
         app.gate.setUiVisible(false)
         scope?.cancel()
         scope = null
@@ -97,7 +97,7 @@ class EveSession(context: Context) : VoiceInteractionSession(context), Lifecycle
 
     override fun onDestroy() {
         voice.shutdown()
-        dev.eve.assistant.wake.WakeService.holdMic("sheet", false)
+        dev.eve.assistant.wake.MicShare.hold(dev.eve.assistant.wake.MicShare.SHEET, false)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         super.onDestroy()
     }

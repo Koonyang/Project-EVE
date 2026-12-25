@@ -61,6 +61,16 @@ android {
     // assembleRelease에 딸린 린트는 lintDebug와 같은 검사라 끈다(검증은 lintDebug로 한다).
     lint { checkReleaseBuilds = false }
 
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                it.maxHeapSize = "2g"
+                it.maxParallelForks = 2
+            }
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -128,4 +138,13 @@ dependencies {
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("androidx.savedstate:savedstate-ktx:1.2.1")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+
+    // 폰 없이 도는 안드로이드 테스트(Robolectric). 안드로이드 이미지는 처음 한 번 메이븐에서 받는다.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core-ktx:1.6.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation(kotlin("test-junit"))
 }

@@ -2,7 +2,7 @@ package dev.eve.assistant.voice
 
 import android.content.Context
 import dev.eve.assistant.ui.ChatController
-import dev.eve.assistant.wake.WakeService
+import dev.eve.assistant.wake.MicShare
 import eve.core.voice.Heard
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -61,7 +61,7 @@ class VoiceHelper(context: Context, private val controller: ChatController, priv
         startJob?.cancel()
         _mic.value = MicState.PREPARING
         startJob = scope.launch {
-            WakeService.awaitMicFree()
+            MicShare.awaitFree()
             input.listen(
                 onHeard = { _mic.value = MicState.OFF; onHeard(it) },
                 onFail = { _mic.value = MicState.OFF; onFail(it) },
