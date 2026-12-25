@@ -18,6 +18,8 @@ import android.app.KeyguardManager
 import dev.eve.assistant.routine.RoutineRepository
 import dev.eve.assistant.voice.Speaker
 import eve.core.Action
+import eve.core.feedback.Mistake
+import eve.core.feedback.Mistakes
 import eve.core.routine.matchRoutine
 import eve.core.routine.routineSummary
 import kotlinx.coroutines.CancellationException
@@ -32,7 +34,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class UiMessage(val fromUser: Boolean, val text: String, val isError: Boolean = false, val note: String? = null)
+data class UiMessage(
+    val fromUser: Boolean, val text: String, val isError: Boolean = false, val note: String? = null,
+    /** 이 답이 나온 차례의 기록. 틀렸다고 누르면 [dev.eve.assistant.data.MistakeStore]에 저장한다. */
+    val turn: Mistake? = null,
+)
 
 /** 앱 화면과 어시스턴트 세션이 함께 쓰는 대화 상태. 대화 원문은 메모리에만 두고, 끝나면 요약만 남긴다([talks]). */
 class ChatController(
@@ -43,6 +49,7 @@ class ChatController(
     private val scope: CoroutineScope,
     val memory: dev.eve.assistant.data.MemoryStore = dev.eve.assistant.data.MemoryStore(context),
     private val axiom: dev.eve.assistant.axiom.AxiomRepository? = null,
+    val mistakes: dev.eve.assistant.data.MistakeStore = dev.eve.assistant.data.MistakeStore(context, settings),
 ) {
     private val appContext = context.applicationContext
     private val _messages = MutableStateFlow<List<UiMessage>>(emptyList())
@@ -149,6 +156,10 @@ class ChatController(
         _messages.update { it + UiMessage(true, t) }
         security = security.copy(styleOk = matchesStyle(t, settings.styleEndings))
         talks.heard(trusted = canSeeMemories())
+        // 고치는 말이면 직전 답이 틀렸다는 뜻이다.
+        if (eve.core.memory.Corrections.isCorrection(t) && canSeeMemories()) {
+            _messages.value.lastOrNull { !it.fromUser && !it.isError }?.turn?.let { mistakes.addAuto(it, t) }
+        }
         matchRoutine(t, routines.routines.value)?.let { r ->
             runDirect(t, r.name)
             return
@@ -156,7 +167,7 @@ class ChatController(
         eve.core.calc.matchCalc(t)?.let { reply ->
             history += ChatMessage("user", t)
             history += ChatMessage("assistant", reply)
-            add(reply)
+            add(reply, turn = lastTurn())
             onReply?.invoke(reply)
             return
         }
@@ -205,7 +216,8 @@ class ChatController(
                 talks.answered(history)
                 draftTurn++
                 _draft.value = null
-                add(out, note = listOfNotNull(agent.strongNote(), client.fallbackNote()).joinToString("\n").ifEmpty { null })
+                val note = listOfNotNull(agent.strongNote(), client.fallbackNote()).joinToString("\n").ifEmpty { null }
+                add(out, note = note, turn = lastTurn(settings.model, note))
                 onReply?.invoke(out)
             } catch (e: CancellationException) {
                 dropDraft(turn)
@@ -251,7 +263,7 @@ class ChatController(
                 val out = loggedExecutor.execute(Action.RunRoutine(name))
                 history += ChatMessage("user", text)
                 history += ChatMessage("assistant", out)
-                add(out)
+                add(out, turn = lastTurn())
                 onReply?.invoke(out)
             } catch (e: CancellationException) {
                 throw e
@@ -294,7 +306,11 @@ class ChatController(
         history += before
     }
 
-    private fun add(text: String, error: Boolean = false, note: String? = null) {
-        _messages.update { it + UiMessage(false, text, error, note) }
+    /** 방금 끝난 차례의 기록. [model]이 비면 AI를 안 쓴 답(계산·루틴). */
+    private fun lastTurn(model: String = "", note: String? = null): Mistake? =
+        Mistakes.capture(history, System.currentTimeMillis(), model, note, dev.eve.assistant.BuildConfig.VERSION_NAME)
+
+    private fun add(text: String, error: Boolean = false, note: String? = null, turn: Mistake? = null) {
+        _messages.update { it + UiMessage(false, text, error, note, turn) }
     }
 }

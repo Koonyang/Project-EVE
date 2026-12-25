@@ -18,6 +18,6 @@ EVE_EVAL_URL=https://api.openai.com/v1 EVE_EVAL_KEY=키 EVE_EVAL_MODEL=gpt-4.1-m
 
 보고서는 `core/build/reports/eval/모델.md`. AI는 같은 문제도 매번 조금 다르게 풀므로 1~2문제 차이는 우연일 수 있다.
 
-문제는 `core/src/test/kotlin/eve/core/eval/EvalCases.kt`에 있다. 실제로 쓰다가 틀린 말이 있으면 그 말을 그대로 문제로 추가한다.
+문제는 `core/src/test/kotlin/eve/core/eval/EvalCases.kt`에 있다. 실제로 쓰다가 틀린 말이 있으면 그 말을 그대로 문제로 추가한다. 앱의 설정 > 틀린 답 모음에서 복사해 오면 된다.
 
 무료 Gemini는 모델마다 1분 15번, 하루 500번(한국 시간 오후 4~5시에 초기화)까지다. 전체 한 바퀴가 130번쯤이고, 앱과 같은 키면 앱 몫까지 쓴다. 하루에 전체는 한 번, 나머지는 `EVE_EVAL_ONLY`로 일부만 돌린다.

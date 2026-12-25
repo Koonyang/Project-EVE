@@ -63,6 +63,8 @@ fun ChatScreen(
     val messages by controller.messages.collectAsState()
     val busy by controller.busy.collectAsState()
     var input by rememberSaveable { mutableStateOf("") }
+    val locked by rememberLocked(LocalContext.current)
+    val mistakes by controller.mistakes.book.collectAsState()
     val listState = rememberLazyListState()
 
     // 쓰는 중인 답을 따라 내려간다. 사용자가 위로 올려 읽고 있으면 그대로 둔다.
@@ -99,7 +101,12 @@ fun ChatScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 item { Spacer(Modifier.size(4.dp)) }
-                items(messages) { Message(it) }
+                items(messages) { m ->
+                    Message(m) {
+                        val turn = m.turn
+                        if (turn != null && !locked) WrongButton(mistakes.items.any { it.id == turn.id }) { controller.mistakes.toggle(turn) }
+                    }
+                }
                 if (busy) item {
                     val draft by controller.draft.collectAsState()
                     draft?.let { Draft(it) } ?: Thinking()
@@ -118,7 +125,7 @@ fun ChatScreen(
 }
 
 @Composable
-private fun Message(m: UiMessage) {
+private fun Message(m: UiMessage, actions: @Composable () -> Unit) {
     val shown = if (!m.fromUser && m.isError) "⚠ ${m.text}" else m.text
     Column(
         Modifier.fillMaxWidth(),
@@ -145,7 +152,10 @@ private fun Message(m: UiMessage) {
             }
         }
         m.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = EveColors.SubText) }
-        CopyButton(m.text)
+        Row {
+            CopyButton(m.text)
+            actions()
+        }
     }
 }
 
@@ -173,6 +183,24 @@ private fun CopyButton(text: String) {
         modifier = Modifier.size(32.dp),
     ) {
         Icon(EveIcons.Copy, contentDescription = "복사", tint = EveColors.SubText, modifier = Modifier.size(16.dp))
+    }
+}
+
+/** 틀린 답 모음에 담기. 담겨 있으면 진하게 보이고, 다시 누르면 뺀다. */
+@Composable
+private fun WrongButton(saved: Boolean, onToggle: () -> Unit) {
+    val ctx = LocalContext.current
+    IconButton(
+        onClick = {
+            onToggle()
+            android.widget.Toast.makeText(ctx, if (saved) "모음에서 뺐어요" else "틀린 답으로 담았어요", android.widget.Toast.LENGTH_SHORT).show()
+        },
+        modifier = Modifier.size(32.dp),
+    ) {
+        Icon(
+            EveIcons.ThumbDown, contentDescription = if (saved) "틀린 답 취소" else "틀렸어요",
+            tint = if (saved) EveColors.Error else EveColors.SubText, modifier = Modifier.size(16.dp),
+        )
     }
 }
 
