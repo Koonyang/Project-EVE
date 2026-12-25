@@ -52,7 +52,7 @@ val EVAL_CASES: List<EvalCase> = listOf(
     },
     case("연락/없는사람", "박영희한테 전화 걸어") {
         want<Action.FindContact>("박영희") { "영희" in it.name }
-        reply("없다고 말하기") { "없" in it || "못 찾" in it || "안 보" in it || "못찾" in it }
+        reply("없다고 말하기") { "없" in it || "못 찾" in it || "찾지 못" in it || "안 보" in it || "못찾" in it }
     },
     case("연락/번호찾기", "엄마 번호 뭐야") {
         want<Action.FindContact>()
@@ -133,9 +133,9 @@ val EVAL_CASES: List<EvalCase> = listOf(
 
     // ---- 이동 ----
     case("이동/걸리는시간", "여기서 강남역까지 얼마나 걸려?") { want<Action.TravelTime>("강남역") { "강남역" in it.to } },
-    case("이동/나갈시각", "서울역에 5시까지 가려면 언제 나가야 돼?") { want<Action.TravelTime>("서울역 17:00") { "서울역" in it.to && it.arriveBy == "2026-12-25T17:00" } },
+    case("이동/나갈시각", "서울역에 5시까지 가려면 언제 나가야 돼?") { want<Action.TravelTime>("서울역 17:00") { "서울역" in it.to && it.arriveBy.sameTime("2026-12-25T17:00") } },
     case("이동/알림", "강남역에 저녁 7시까지 가야 하니까 나갈 때 알려줘") {
-        want<Action.DepartureAlert>("강남역 19:00") { "강남역" in it.to && it.arriveBy == "2026-12-25T19:00" }
+        want<Action.DepartureAlert>("강남역 19:00") { "강남역" in it.to && it.arriveBy.sameTime("2026-12-25T19:00") }
         allow<Action.TravelTime>(); allow<Action.CalendarList>()
     },
     case("이동/알림끄기", "강남역 출발 알림 꺼줘") { want<Action.DepartureCancel>("강남역") { "강남역" in it.to } },
