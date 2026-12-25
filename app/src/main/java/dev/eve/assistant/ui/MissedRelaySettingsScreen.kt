@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.ContactsContract.CommonDataKinds.Phone
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +20,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,9 +34,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.eve.assistant.EveApp
 import dev.eve.assistant.call.MissedCallRelayRunner
+import dev.eve.assistant.call.SirenService
+import dev.eve.assistant.call.SirenSound
 import eve.core.call.MissedCallRelay
 import eve.core.call.RelayConfig
 import eve.core.call.RelayContact
+import eve.core.call.Siren
 
 /** 부재중 비상 안내: 지켜볼 사람, 비상연락처, 권한. 켜는 것이 자동 발송 동의다. */
 @Composable
@@ -108,6 +114,26 @@ fun MissedRelaySettings(app: EveApp, modifier: Modifier = Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("비상연락처에도 문자로 알리기", Modifier.weight(1f))
             Switch(config.tellEmergency, { on -> change { it.copy(tellEmergency = on) } })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("비상 사이렌도 울리기", Modifier.weight(1f))
+            Switch(config.siren, { on -> change { it.copy(siren = on) } })
+        }
+        Text(
+            "문자를 보낼 때 이 폰에서도 최대 볼륨으로 ${Siren.MAX_MS / 60_000}분까지 울려요. 무음이어도 울리니 회의나 영화관에서도 울릴 수 있어요. " +
+                "알림의 [끄기]를 누르거나 전화를 받으면 멈춰요. 방해 금지에서 알람을 막아 두면 안 들릴 수 있어요.",
+            style = MaterialTheme.typography.bodySmall, color = EveColors.SubText,
+        )
+        if (config.siren) {
+            val ringing by SirenService.ringing.collectAsState()
+            EveButton({ if (ringing) SirenService.stop(ctx) else SirenService.start(ctx, null) }) {
+                Text(if (ringing) "멈추기" else "시험 울리기")
+            }
+            if (Build.VERSION.SDK_INT < 35 && !remember(tick) { SirenSound.canLiftDnd(ctx) }) {
+                TextButton({ runCatching { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } }) {
+                    Text("방해 금지 중에도 울리게 접근 허용")
+                }
+            }
         }
         if (msg.isNotEmpty()) Text(msg, style = MaterialTheme.typography.bodySmall)
         val preview = config.watched.firstOrNull()?.let { MissedCallRelay.messages(it, config) }.orEmpty()
