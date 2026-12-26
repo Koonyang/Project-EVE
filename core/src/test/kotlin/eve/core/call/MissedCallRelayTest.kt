@@ -52,6 +52,20 @@ class MissedCallRelayTest {
         assertEquals(1, plans(sent(-5), five).size) // 시계가 뒤로 바뀌어도 막히지 않게
     }
 
+    @Test fun sirenOnlyWhenTurnedOn() {
+        assertFalse(plans(config, five).single().siren)
+        assertTrue(plans(config.copy(siren = true), five).single().siren)
+    }
+
+    @Test fun sirenStaysQuietForAnHourEvenIfTextFailed() {
+        val on = config.copy(siren = true)
+        val claimed = MissedCallRelay.claimed(on, plans(on, five), now)
+        assertTrue(plans(claimed, five).isEmpty())
+        val textFailed = claimed.copy(lastSent = emptyMap())
+        assertFalse(plans(textFailed, five).single().siren)
+        assertTrue(plans(textFailed.copy(lastSiren = mapOf("01011112222" to now - 60 * min)), five).single().siren)
+    }
+
     @Test fun offOrBeforeEnabling() {
         assertTrue(plans(config.copy(enabled = false), five).isEmpty())
         assertTrue(plans(config.copy(since = now - 7 * min), five).isEmpty())

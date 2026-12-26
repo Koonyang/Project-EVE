@@ -15,13 +15,16 @@ data class RelayConfig(
     val tellEmergency: Boolean = true,
     /** 번호(정리된 형태) → 마지막으로 안내한 시각. */
     val lastSent: Map<String, Long> = emptyMap(),
+    val siren: Boolean = false,
+    /** 번호 → 마지막으로 사이렌을 울린 시각. 문자가 실패해 [lastSent]가 풀려도 또 울리지 않게 따로 둔다. */
+    val lastSiren: Map<String, Long> = emptyMap(),
 )
 
 enum class CallKind { MISSED, HANDLED, OTHER }
 data class CallEntry(val number: String, val at: Long, val kind: CallKind)
 
 data class RelaySms(val to: RelayContact, val body: String)
-data class RelayPlan(val caller: RelayContact, val messages: List<RelaySms>)
+data class RelayPlan(val caller: RelayContact, val messages: List<RelaySms>, val siren: Boolean = false)
 
 /** 지켜보는 사람의 부재중이 쌓이면 누구에게 무슨 문자를 보낼지 정한다. AI 없이 규칙으로만. */
 object MissedCallRelay {
@@ -50,16 +53,27 @@ object MissedCallRelay {
         return config.watched.distinctBy { normalize(it.number) }.mapNotNull { caller ->
             val key = normalize(caller.number)
             if (key.isEmpty()) return@mapNotNull null
-            config.lastSent[key]?.let { if (now - it in 0 until COOLDOWN_MS) return@mapNotNull null }
+            if (recent(config.lastSent[key], now)) return@mapNotNull null
             val misses = calls
                 .filter { normalize(it.number) == key && it.at >= config.since && now - it.at in 0..WINDOW_MS }
                 .sortedByDescending { it.at }
                 .takeWhile { it.kind != CallKind.HANDLED }
                 .count { it.kind == CallKind.MISSED }
             if (misses < MISSES) return@mapNotNull null
-            messages(caller, config).takeIf { it.isNotEmpty() }?.let { RelayPlan(caller, it) }
+            messages(caller, config).takeIf { it.isNotEmpty() }?.let {
+                RelayPlan(caller, it, siren = config.siren && !recent(config.lastSiren[key], now))
+            }
         }
     }
+
+    /** 보낼 것을 고른 시각을 남긴 설정. */
+    fun claimed(config: RelayConfig, plans: List<RelayPlan>, now: Long): RelayConfig {
+        fun Map<String, Long>.mark(p: List<RelayPlan>) =
+            filterValues { recent(it, now) } + p.associate { normalize(it.caller.number) to now }
+        return config.copy(lastSent = config.lastSent.mark(plans), lastSiren = config.lastSiren.mark(plans.filter { it.siren }))
+    }
+
+    private fun recent(at: Long?, now: Long) = at != null && now - at in 0 until COOLDOWN_MS
 
     fun messages(caller: RelayContact, config: RelayConfig): List<RelaySms> {
         val helpers = config.emergency.distinctBy { normalize(it.number) }

@@ -44,10 +44,7 @@ class RelayStore(private val settings: SecureSettings) {
     /** 보낼 것을 고르면서 보낸 시각을 먼저 남긴다. 신호가 겹쳐 와도 두 번 보내지 않게. */
     @Synchronized fun claim(calls: List<CallEntry>, now: Long): List<RelayPlan> {
         val plans = MissedCallRelay.plans(get(), calls, now)
-        if (plans.isNotEmpty()) update { c ->
-            c.copy(lastSent = c.lastSent.filterValues { now - it in 0 until MissedCallRelay.COOLDOWN_MS } +
-                plans.associate { MissedCallRelay.normalize(it.caller.number) to now })
-        }
+        if (plans.isNotEmpty()) update { MissedCallRelay.claimed(it, plans, now) }
         return plans
     }
 
@@ -65,6 +62,7 @@ object MissedCallRelayRunner {
         if (app.checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) return
         val now = System.currentTimeMillis()
         app.missedRelay.claim(recentCalls(app, now - MissedCallRelay.WINDOW_MS), now).forEach { plan ->
+            if (plan.siren) SirenService.start(app, plan.caller.name)
             plan.messages.forEach { send(app, plan, it) }
         }
     }
@@ -129,7 +127,9 @@ object MissedCallRelayRunner {
 class CallStateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != TelephonyManager.ACTION_PHONE_STATE_CHANGED) return
-        if (intent.getStringExtra(TelephonyManager.EXTRA_STATE) != TelephonyManager.EXTRA_STATE_IDLE) return
+        val state = intent.getStringExtra(TelephonyManager.EXTRA_STATE)
+        if (state == TelephonyManager.EXTRA_STATE_OFFHOOK) SirenService.stop(context) // 받았거나 다시 걸었다
+        if (state != TelephonyManager.EXTRA_STATE_IDLE) return
         val app = context.applicationContext as EveApp
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {

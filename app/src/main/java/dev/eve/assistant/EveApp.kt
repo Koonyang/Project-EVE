@@ -30,6 +30,7 @@ open class EveApp : Application() {
     override fun onCreate() {
         super.onCreate()
         crashes.install()
+        dev.eve.assistant.call.SirenSound.restore(this) // 울리다 앱이 죽었으면 볼륨을 되돌린다
         dev.eve.assistant.voice.Speaker.clearLeftovers(this)
         eve.core.ChatLog.sink = { crashes.recent.add(it); android.util.Log.i("EveChat", it) }
         dev.eve.assistant.axiom.scheduleAxiomSync(this, settings.axiomConfigured)
