@@ -22,6 +22,14 @@ class AwareAiTest {
     @Test fun screenEvent() = assertEquals("2026-12-24",
         AwareAi.parseScreen("""{"event":{"title":"공연","date":"2026-12-24","time":"20:00","place":null}}""", today)?.date)
     @Test fun screenNull() = assertNull(AwareAi.parseScreen("""{"event":null}""", today))
+    private fun chat(status: String, date: String = "2026-12-23") = AwareAi.parseChat(
+        """{"status":"$status","event":{"title":"상대방과 보스","date":"$date","time":null,"place":null}}""", today, "신우")
+    @Test fun chatAgreedOnly() {
+        assertEquals(FollowUp.Event("신우과 보스", "2026-12-23", null, null), chat("agreed"))
+        for (s in listOf("open", "declined", "none", "")) assertNull(chat(s), s)
+        assertNull(chat("agreed", "2026-12-17"))
+        assertNull(AwareAi.parseChat("몰라", today, "신우"))
+    }
     @Test fun promptWrapsBody() = assertTrue(AwareAi.noticeMessages("본문", LocalDateTime.of(2026, 12, 18, 9, 0)).last().content!!.contains("<본문>"))
     @Test fun screenPromptWrapsBody() = assertTrue(AwareAi.screenMessages("화면", LocalDateTime.of(2026, 12, 18, 9, 0)).last().content!!.contains("<화면>"))
     @Test fun yesterdayDropped() = assertEquals(NoticeVerdict.None,

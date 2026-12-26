@@ -17,6 +17,13 @@ class ScreenThrottle(private val maxSeen: Int = 50, private val perAppMs: Long =
         return false
     }
 
+    /** 이미 본 글인지 묻기만 한다(기록 안 함). */
+    @Synchronized fun known(key: String): Boolean = seen.containsKey(hash(key))
+
+    /** [allow]가 true가 될 때까지 남은 시간. */
+    @Synchronized fun waitMs(key: String, nowMs: Long): Long =
+        last[key]?.let { (it + perAppMs - nowMs).coerceIn(0, perAppMs) } ?: 0
+
     /** 이 앱에서 지금 AI를 불러도 되면 true(그때만 시각을 기록). */
     @Synchronized fun allow(pkg: String, nowMs: Long): Boolean {
         val prev = last[pkg]
