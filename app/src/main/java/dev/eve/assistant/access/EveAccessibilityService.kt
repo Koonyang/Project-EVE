@@ -59,15 +59,18 @@ class EveAccessibilityService : AccessibilityService() {
     private var touch: TouchRecorder? = null
 
     private var watcher: dev.eve.assistant.aware.ScreenWatcher? = null
+    private var adSkipper: dev.eve.assistant.aware.AdSkipper? = null
 
     override fun onServiceConnected() {
         instance = this
         watcher = dev.eve.assistant.aware.ScreenWatcher(this)
+        adSkipper = dev.eve.assistant.aware.AdSkipper(this)
     }
 
     override fun onDestroy() {
         finishRecording(save = false)
         watcher?.stop(); watcher = null
+        adSkipper?.stop(); adSkipper = null
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -77,7 +80,10 @@ class EveAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (recordPkg != null) return
         val t = event.eventType
-        if (t == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || t == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) watcher?.onChange()
+        if (t == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || t == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+            watcher?.onChange()
+            adSkipper?.onChange(event.packageName)
+        }
     }
 
     /**

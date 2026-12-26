@@ -227,6 +227,11 @@ class SecureSettings(context: Context) {
         get() = prefs.getBoolean("screen_aware", false)
         set(v) = prefs.edit().putBoolean("screen_aware", v).apply()
 
+    /** 유튜브 광고 [건너뛰기] 자동으로 누르기. */
+    var adSkipEnabled: Boolean
+        get() = prefs.getBoolean("ad_skip", false)
+        set(v) = prefs.edit().putBoolean("ad_skip", v).apply()
+
     /** 화면 인식이 보지 않을 앱(패키지명). */
     var awareExcludedApps: Set<String>
         get() = prefs.getString("aware_excluded", null)

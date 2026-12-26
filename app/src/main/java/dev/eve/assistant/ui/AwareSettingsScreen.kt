@@ -32,13 +32,14 @@ import kotlinx.coroutines.withContext
 
 private data class AppRow(val pkg: String, val label: String)
 
-/** 알림 읽기 / 화면 인식 설정. 두 기능은 따로 켜고 끈다. */
+/** 알림 읽기 / 화면 인식 설정. 기능마다 따로 켜고 끈다. */
 @Composable
 fun AwareSettings(app: EveApp, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val s = app.settings
     var notice by remember { mutableStateOf(s.noticeAwareEnabled) }
     var screen by remember { mutableStateOf(s.screenAwareEnabled) }
+    var adSkip by remember { mutableStateOf(s.adSkipEnabled) }
     var excluded by remember { mutableStateOf(s.awareExcludedApps) }
     var listenerOn by remember { mutableStateOf(EveNotificationListener.isEnabled(ctx)) }
     var accessOn by remember { mutableStateOf(EveAccessibilityService.isEnabled(ctx)) }
@@ -76,6 +77,14 @@ fun AwareSettings(app: EveApp, modifier: Modifier = Modifier) {
                 if (on && !accessOn) open(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             }
             if (screen && !accessOn) Text("접근성 설정에서 빌레를 켜 주세요.", color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall)
+        }
+        item {
+            ToggleRow("유튜브 광고 건너뛰기", "광고에 [건너뛰기]가 뜨면 대신 눌러요. 건너뛸 수 없는 광고는 그대로 나와요.", adSkip) { on ->
+                s.adSkipEnabled = on; adSkip = on
+                if (on && !accessOn) open(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            }
+            if (adSkip && !accessOn) Text("접근성 설정에서 빌레를 켜 주세요.", color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall)
         }
         item {
