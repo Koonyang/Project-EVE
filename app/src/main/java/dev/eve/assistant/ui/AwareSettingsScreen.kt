@@ -39,6 +39,7 @@ fun AwareSettings(app: EveApp, modifier: Modifier = Modifier) {
     val s = app.settings
     var notice by remember { mutableStateOf(s.noticeAwareEnabled) }
     var screen by remember { mutableStateOf(s.screenAwareEnabled) }
+    var chat by remember { mutableStateOf(s.chatAwareEnabled) }
     var adSkip by remember { mutableStateOf(s.adSkipEnabled) }
     var excluded by remember { mutableStateOf(s.awareExcludedApps) }
     var listenerOn by remember { mutableStateOf(EveNotificationListener.isEnabled(ctx)) }
@@ -77,6 +78,15 @@ fun AwareSettings(app: EveApp, modifier: Modifier = Modifier) {
                 if (on && !accessOn) open(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             }
             if (screen && !accessOn) Text("접근성 설정에서 빌레를 켜 주세요.", color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall)
+        }
+        item {
+            ToggleRow("대화에서 약속 찾기", "카톡·문자 대화창을 보고 있을 때, 서로 정한 약속이 있으면 캘린더에 넣을지 물어봐요. " +
+                "화면에 보이는 대화를 이름·전화번호를 가려 설정한 AI로 보내요.", chat) { on ->
+                s.chatAwareEnabled = on; chat = on
+                if (on && !accessOn) open(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            }
+            if (chat && !accessOn) Text("접근성 설정에서 빌레를 켜 주세요.", color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall)
         }
         item {

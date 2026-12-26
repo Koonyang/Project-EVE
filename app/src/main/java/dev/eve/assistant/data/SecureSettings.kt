@@ -227,6 +227,11 @@ class SecureSettings(context: Context) {
         get() = prefs.getBoolean("screen_aware", false)
         set(v) = prefs.edit().putBoolean("screen_aware", v).apply()
 
+    /** 메신저 대화창에서 정해진 약속 찾기. 켜면 보이는 대화를 AI로 보낸다. */
+    var chatAwareEnabled: Boolean
+        get() = prefs.getBoolean("chat_aware", false)
+        set(v) = prefs.edit().putBoolean("chat_aware", v).apply()
+
     /** 유튜브 광고 [건너뛰기] 자동으로 누르기. */
     var adSkipEnabled: Boolean
         get() = prefs.getBoolean("ad_skip", false)
