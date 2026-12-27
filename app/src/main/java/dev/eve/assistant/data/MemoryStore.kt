@@ -70,8 +70,7 @@ class MemoryStore(context: Context) {
 
     /** 엑시옴 기억 정리 제안 반영: 겹치는 것들을 지우고 합친 문장을 넣는다. 이미 없는 id는 무시. */
     @Synchronized fun applyMerge(m: eve.core.axiom.SuggestionBody.MemoryMerge) {
-        val b = Memories.removeIds(_book.value, m.removeIds.toSet())
-        save(Memories.add(b, m.text, m.topic, System.currentTimeMillis(), MemorySource.AXIOM))
+        save(Memories.merge(_book.value, m.removeIds.toSet(), m.text, m.topic, System.currentTimeMillis()))
     }
 
     fun recall(query: String): List<MemoryItem> = Memories.recall(_book.value, query)

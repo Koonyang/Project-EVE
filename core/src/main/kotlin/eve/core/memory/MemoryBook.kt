@@ -72,6 +72,13 @@ object Memories {
         return book.copy(items = kept) to gone
     }
 
+    /** 겹치는 기억 정리. 남길 문장이 이미 있으면 그 기억은 손대지 않는다(출처·고정 유지). */
+    fun merge(book: MemoryBook, removeIds: Set<String>, text: String, topic: MemoryTopic, now: Long): MemoryBook {
+        val kept = removeIds(book, removeIds)
+        if (kept.items.any { it.text.equals(text.trim(), ignoreCase = true) }) return kept
+        return add(kept, text, topic, now, MemorySource.AXIOM)
+    }
+
     fun removeIds(book: MemoryBook, ids: Set<String>): MemoryBook = book.copy(items = book.items.filterNot { it.id in ids })
 
     fun setPinned(book: MemoryBook, id: String, pinned: Boolean): MemoryBook =

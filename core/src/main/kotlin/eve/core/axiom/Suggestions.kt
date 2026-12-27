@@ -2,6 +2,7 @@ package eve.core.axiom
 
 import eve.core.EveJson
 import eve.core.memory.MemoryTopic
+import eve.core.routine.Routine
 import java.util.UUID
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -83,6 +84,17 @@ object Suggestions {
         val topic = o.str("topic")?.let { t -> MemoryTopic.entries.firstOrNull { it.name.equals(t, ignoreCase = true) } } ?: return@mapNotNull null
         Suggestion(UUID.randomUUID().toString(), "기억 정리: $text", o.str("reason").orEmpty(),
             SuggestionBody.MemoryMerge(o.strList("removeIds"), text, topic), now)
+    }
+
+    /** 이미 있는 루틴과 같은 앱·이름이면 새로 만들자고 하지 않는다. appLabel은 패키지 → 앱 이름. */
+    fun withoutExisting(found: List<Suggestion>, routines: List<Routine>, appLabel: (String) -> String?): List<Suggestion> {
+        fun norm(s: String) = s.filterNot { it.isWhitespace() }.lowercase()
+        val names = routines.flatMap { r -> r.triggers + r.name + listOfNotNull(appLabel(r.packageName)) }.map(::norm).toSet()
+        val packages = routines.map { it.packageName }.filter { it.isNotEmpty() }.toSet()
+        return found.filterNot { s ->
+            val b = s.body as? SuggestionBody.NewRoutine ?: return@filterNot false
+            norm(b.name) in names || b.packageName in packages
+        }
     }
 
     fun encode(book: SuggestionBook): String = EveJson.encodeToString(SuggestionBook.serializer(), book)

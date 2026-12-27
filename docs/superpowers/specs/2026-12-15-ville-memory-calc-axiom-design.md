@@ -146,7 +146,7 @@ query()    → tools/call <kind> (payload = 인자)
 backup()   → upload_dataset eve_memory_backup.csv (memory_json 한 칸 CSV)
 deleteAll()→ delete_dataset eve_memory_backup.csv (없으면 성공)
 ```
-- 기능은 툴 목록으로 정한다: backup = upload_dataset+delete_dataset, data_query = 데이터 조회 툴 중 하나, routine_suggest·memory_tidy = 같은 이름의 툴 + submit_batch(현재 엔진엔 없음 → 자동으로 OFF).
+- 기능은 툴 목록으로 정한다: backup = upload_dataset+delete_dataset, data_query = 데이터 조회 툴 중 하나, routine_suggest·memory_tidy = 같은 이름의 툴 + submit_batch(엔진 `EveAssist.java`. 형식은 엔진의 `docs/MCP_TOOL_CATALOG.md`).
 - 인증: `Authorization: Bearer <빌레 전용 키>`. 툴 오류(isError)·잘못된 인자는 AxiomRejected, 네트워크·5xx·형식 오류는 AxiomUnavailable.
 
 ### 설정 화면

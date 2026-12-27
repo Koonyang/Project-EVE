@@ -1,5 +1,6 @@
 package eve.core.axiom
 
+import eve.core.routine.Routine
 import eve.core.EveJson
 import eve.core.memory.MemoryTopic
 import kotlin.test.assertEquals
@@ -59,5 +60,15 @@ class SuggestionsTest {
         assertEquals(SuggestionBook(), Suggestions.decode("{{"))
         val b = Suggestions.offer(SuggestionBook(), s("a"), 0)
         assertEquals(b, Suggestions.decode(Suggestions.encode(b)))
+    }
+
+    @Test fun skipsRoutinesThatAlreadyExist() {
+        val mine = listOf(Routine("1", "이어보기", listOf("영상"), "com.yt", emptyList()))
+        fun new(name: String, pkg: String? = null) = Suggestion(name, name, "", SuggestionBody.NewRoutine(name, listOf(name), pkg), 0)
+        val merge = Suggestion("m", "기억", "", SuggestionBody.MemoryMerge(listOf("a"), "x", MemoryTopic.MISC), 0)
+        val out = Suggestions.withoutExisting(
+            listOf(new("유 튜브"), new("영상"), new("다른 이름", "com.yt"), new("카톡"), merge), mine,
+        ) { if (it == "com.yt") "유튜브" else null }
+        assertEquals(listOf("카톡", "m"), out.map { it.id })
     }
 }
