@@ -32,6 +32,7 @@ import eve.core.axiom.AxiomFeature
 import eve.core.axiom.AxiomHealth
 import eve.core.axiom.AxiomMode
 import eve.core.axiom.CircuitBreaker
+import eve.core.axiom.healthAfterWaking
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -77,8 +78,8 @@ fun AxiomSettings(app: EveApp, modifier: Modifier = Modifier) {
                 scheduleAxiomSync(ctx, settings.axiomConfigured)
                 app.axiom.resetBreaker()
                 scope.launch {
-                    testMsg = "확인 중…"
-                    testMsg = runCatching { app.axiom.client.health() }.fold(
+                    testMsg = "확인 중… (서버가 자고 있으면 1분쯤 걸려요)"
+                    testMsg = runCatching { app.axiom.client.healthAfterWaking() }.fold(
                         { h -> health = h; if (settings.axiomConfigured) "연결됨 (버전 ${h.version})" else "주소와 키를 입력해 주세요." },
                         { e -> health = null; "연결 안 됨: ${e.message}" },
                     )

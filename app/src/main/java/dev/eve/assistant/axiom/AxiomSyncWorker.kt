@@ -20,6 +20,7 @@ import eve.core.axiom.OutboxItem
 import eve.core.axiom.Suggestions
 import eve.core.axiom.UsageEvent
 import eve.core.axiom.effectiveMode
+import eve.core.axiom.healthAfterWaking
 import eve.core.memory.Memories
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -55,7 +56,7 @@ class AxiomSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
         val repo = app.axiom
         val client = repo.client
         return try {
-            val health = client.health()
+            val health = client.healthAfterWaking()
             fun mode(f: AxiomFeature) = effectiveMode(settings.axiomMode(f), health, f)
             val now = System.currentTimeMillis()
             val state = repo.state()
@@ -125,7 +126,8 @@ class AxiomSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
                 }
                 if (r.status == "done") {
                     val found = when (feature) {
-                        AxiomFeature.ROUTINE_SUGGEST -> Suggestions.parseRoutineResult(r.result, now)
+                        AxiomFeature.ROUTINE_SUGGEST -> Suggestions.withoutExisting(
+                            Suggestions.parseRoutineResult(r.result, now), app.routines.routines.value, ::appLabel)
                         AxiomFeature.MEMORY_TIDY -> Suggestions.parseMemoryTidyResult(r.result, now)
                         else -> emptyList()
                     }
@@ -146,6 +148,11 @@ class AxiomSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
             Result.success()
         }
     }
+
+    private fun appLabel(pkg: String): String? = runCatching {
+        val pm = applicationContext.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    }.getOrNull()
 
     private fun enqueue(repo: AxiomRepository, f: AxiomFeature, payload: kotlinx.serialization.json.JsonElement, now: Long) {
         val job = AxiomJob(f.wire, payload = payload)

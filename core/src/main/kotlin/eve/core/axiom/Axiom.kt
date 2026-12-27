@@ -1,6 +1,7 @@
 package eve.core.axiom
 
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -55,6 +56,17 @@ object NoopAxiomClient : AxiomClient {
     override suspend fun query(q: AxiomQuery): JsonElement = off()
     override suspend fun backup(memoryJson: String) = off()
     override suspend fun deleteAll() = off()
+}
+
+/**
+ * 무료 서버는 한동안 안 쓰면 잠들고, 깨어나는 데 1분쯤 걸린다. 연결이 안 되면 쉬었다가 다시 물어본다.
+ * 주소·요청이 틀린 경우(AxiomRejected)는 바로 던진다.
+ */
+suspend fun AxiomClient.healthAfterWaking(tries: Int = 3, waitMs: Long = 20_000): AxiomHealth {
+    repeat(tries - 1) {
+        try { return health() } catch (e: AxiomUnavailable) { delay(waitMs) }
+    }
+    return health()
 }
 
 /** 서버가 응답하지 않거나 기능을 모르면 OFF로 본다. */
