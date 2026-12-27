@@ -249,6 +249,18 @@ class SecureSettings(context: Context) {
         get() = prefs.getBoolean("talk_memory", true)
         set(v) = prefs.edit().putBoolean("talk_memory", v).apply()
 
+    /** 백업용으로 만든 키(복구 코드가 아니다). 없으면 백업을 켠 적이 없다. */
+    var backupKey: String?
+        get() = prefs.getString("backup_key", null)?.let { decrypt(it) }
+        set(v) = prefs.edit().putString("backup_key", v?.let { encrypt(it) }).apply()
+
+    var backupEnabled: Boolean
+        get() = prefs.getBoolean("backup_enabled", false)
+        set(v) = prefs.edit().putBoolean("backup_enabled", v).apply()
+
+    /** 앞서 바꾼 값들이 디스크에 써졌는지 확인한다. */
+    fun flush(): Boolean = prefs.edit().commit()
+
     /** 다른 민감 데이터도 API 키와 같은 키스토어 키로 암호화. */
     fun seal(plain: String): String = encrypt(plain)
     fun unseal(stored: String): String? = decrypt(stored)

@@ -42,7 +42,6 @@ private val featureLabel = mapOf(
     AxiomFeature.ROUTINE_SUGGEST to "루틴 제안",
     AxiomFeature.MEMORY_TIDY to "기억 정리",
     AxiomFeature.DATA_QUERY to "데이터 질문",
-    AxiomFeature.BACKUP to "기억 백업",
 )
 private val modeLabel = mapOf(AxiomMode.OFF to "끄기", AxiomMode.ASSIST to "보조", AxiomMode.PRIMARY to "주력")
 
@@ -56,7 +55,7 @@ fun AxiomSettings(app: EveApp, modifier: Modifier = Modifier) {
     var key by remember { mutableStateOf(settings.axiomKey) }
     var health by remember { mutableStateOf<AxiomHealth?>(null) }
     var testMsg by remember { mutableStateOf<String?>(null) }
-    var modes by remember { mutableStateOf(AxiomFeature.entries.associateWith { settings.axiomMode(it) }) }
+    var modes by remember { mutableStateOf(featureLabel.keys.associateWith { settings.axiomMode(it) }) }
     var usageLog by remember { mutableStateOf(settings.usageLogEnabled) }
     var confirmDelete by remember { mutableStateOf(false) }
     val status by app.axiom.status.collectAsState()
@@ -102,7 +101,7 @@ fun AxiomSettings(app: EveApp, modifier: Modifier = Modifier) {
         Text("기능별 사용 단계", style = MaterialTheme.typography.titleSmall)
         Text("보조: 백그라운드로만 쓰고 결과는 제안으로. 주력: 엑시옴 결과를 우선 쓰고, 안 되면 폰에서 처리.",
             style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
-        AxiomFeature.entries.forEach { f ->
+        featureLabel.keys.forEach { f ->
             val supported = health?.let { f.wire in it.features }
             Column {
                 Text(featureLabel.getValue(f) + if (supported == false) " (서버 미지원)" else "")
@@ -118,6 +117,8 @@ fun AxiomSettings(app: EveApp, modifier: Modifier = Modifier) {
                 }
             }
         }
+
+        BackupSection(app)
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -137,12 +138,12 @@ fun AxiomSettings(app: EveApp, modifier: Modifier = Modifier) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("서버 데이터 지우기") },
-            text = { Text("엑시옴에 올라간 기억 백업과 사용 기록을 모두 지워요. 폰에 있는 기억은 그대로예요.") },
+            text = { Text("보관함의 백업을 모두 지우고 백업을 꺼요. 되살릴 수 없어요. 폰에 있는 기억·루틴은 그대로예요.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
                     scope.launch {
-                        testMsg = runCatching { app.axiom.client.deleteAll() }.fold({ "서버 데이터를 지웠어요." }, { "지우지 못했어요: ${it.message}" })
+                        testMsg = runCatching { app.backup.wipe() }.fold({ "서버 데이터를 지웠어요." }, { "지우지 못했어요: ${it.message}" })
                     }
                 }) { Text("지우기") }
             },

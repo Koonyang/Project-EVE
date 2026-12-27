@@ -46,7 +46,7 @@ class OutboxTest {
 
 class AxiomSyncStateTest {
     @Test fun roundTripAndCorrupt() {
-        val s = AxiomSyncState(mapOf("j1" to AxiomFeature.MEMORY_TIDY), 5, 6)
+        val s = AxiomSyncState(mapOf("j1" to AxiomFeature.MEMORY_TIDY), 5)
         assertEquals(s, AxiomSyncState.decode(s.encode()))
         assertEquals(AxiomSyncState(), AxiomSyncState.decode("nope"))
     }

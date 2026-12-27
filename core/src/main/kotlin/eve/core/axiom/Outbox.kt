@@ -34,7 +34,6 @@ object Outbox {
 data class AxiomSyncState(
     val pendingJobs: Map<String, AxiomFeature> = emptyMap(),
     val lastSyncAt: Long? = null,
-    val lastBackupAt: Long? = null,
 ) {
     fun encode(): String = EveJson.encodeToString(serializer(), this)
 

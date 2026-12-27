@@ -17,7 +17,9 @@ class CircuitBreakerTest {
         override suspend fun submit(job: AxiomJob): String { hit(); return "id" }
         override suspend fun result(id: String): AxiomResult? { hit(); return null }
         override suspend fun query(q: AxiomQuery): JsonElement { hit(); error("unused") }
-        override suspend fun backup(memoryJson: String) = hit()
+        override suspend fun vaultPut(sealed: ByteArray): VaultItem { hit(); error("unused") }
+        override suspend fun vaultList(): List<VaultItem> { hit(); return emptyList() }
+        override suspend fun vaultGet(id: String): ByteArray { hit(); return ByteArray(0) }
         override suspend fun deleteAll() = hit()
     }
 
@@ -52,7 +54,7 @@ class CircuitBreakerTest {
     @Test fun successResetsCount() = runTest {
         repeat(2) { runCatching { cb.submit(AxiomJob("k", payload = kotlinx.serialization.json.JsonNull)) } }
         fake.fail = null; cb.health(); fake.fail = AxiomUnavailable("x")
-        repeat(2) { runCatching { cb.backup("{}") } }
+        repeat(2) { runCatching { cb.vaultPut(ByteArray(1)) } }
         assertEquals(CircuitBreaker.State.CLOSED, cb.state)
     }
 

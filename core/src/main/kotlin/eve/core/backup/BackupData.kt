@@ -1,0 +1,132 @@
+package eve.core.backup
+
+import eve.core.EveJson
+import eve.core.ListenRules
+import eve.core.call.RelayContact
+import eve.core.memory.MemoryBook
+import eve.core.routine.Routine
+import kotlinx.serialization.Serializable
+
+/** 권한이 필요하거나 저절로 움직이는 기능. 되돌리면 꺼 두고, 켜져 있던 것만 "다시 켤 기능"으로 알려 준다. */
+@Serializable
+enum class AutoFeature(val label: String) {
+    WAKE("이름 호출"),
+    SCREEN_AGENT("AI 화면 조작"),
+    CALL_FOLLOW_UP("통화 후 할 일"),
+    MISSED_RELAY("부재중 비상 안내"),
+    NOTICE_AWARE("알림 인식"),
+    SCREEN_AWARE("화면 인식"),
+    CHAT_AWARE("대화 인식"),
+    AD_SKIP("유튜브 광고 건너뛰기"),
+    DEPARTURE("출발 알림"),
+    USAGE_LOG("사용 기록 보내기"),
+}
+
+/**
+ * 백업에 담는 설정. 여기 적은 것만 담긴다 — API 키 같은 비밀 값이 실수로 들어가지 않게,
+ * 설정 전체를 훑어 담지 않는다. 폰에 묶인 값(캘린더 번호, 마지막 확인 시각 등)도 넣지 않는다.
+ */
+@Serializable
+data class BackupSettings(
+    val baseUrl: String,
+    val model: String,
+    val fallbackModel: String,
+    val strongModel: String,
+    val thinkingEffort: String,
+    val ttsEnabled: Boolean,
+    val voiceMale: Boolean,
+    val interpretLang: String,
+    val interpretSpeak: Boolean,
+    val assistantName: String,
+    val homeSsid: String? = null,
+    val away: Boolean,
+    val sleepHours: Int,
+    val heavyUseHours: Int,
+    val drop: Boolean,
+    val charging: Boolean,
+    val headset: Boolean,
+    val wakeThreshold: Float,
+    val speakerThreshold: Float,
+    val styleEndings: List<String>,
+    val departureBufferMin: Int,
+    val tmapDailyLimit: Int,
+    val awareExcludedApps: List<String>,
+    val talkMemoryEnabled: Boolean,
+) {
+    val listenRules get() = ListenRules(away, sleepHours, heavyUseHours, drop, charging, headset)
+}
+
+@Serializable
+data class BackupRelay(
+    val watched: List<RelayContact> = emptyList(),
+    val emergency: List<RelayContact> = emptyList(),
+    val tellEmergency: Boolean = true,
+    val siren: Boolean = false,
+)
+
+@Serializable
+data class BackupData(
+    val schema: Int = SCHEMA,
+    val memory: MemoryBook,
+    val routines: List<Routine>,
+    val settings: BackupSettings,
+    val relay: BackupRelay = BackupRelay(),
+    /** 백업할 때 켜져 있던 자동 기능. */
+    val enabled: Set<AutoFeature> = emptySet(),
+) {
+    fun encode(): String = EveJson.encodeToString(serializer(), this)
+    fun summary(): String = "기억 ${memory.items.size}개, 루틴 ${routines.size}개, 설정"
+
+    companion object {
+        const val SCHEMA = 1
+
+        fun decode(json: String): BackupData {
+            val schema = runCatching { EveJson.decodeFromString(Head.serializer(), json).schema }.getOrNull() ?: throw BackupUnreadable()
+            if (schema > SCHEMA) throw BackupTooNew()
+            return runCatching { EveJson.decodeFromString(serializer(), json) }.getOrNull() ?: throw BackupUnreadable()
+        }
+    }
+
+    @Serializable
+    private data class Head(val schema: Int)
+}
+
+/** 되돌리기 직전의 폰 상태. applying이 남아 있으면 바꾸다 꺼진 것이라 다음 실행 때 되돌린다. */
+@Serializable
+data class RestorePoint(val at: Long, val applying: Boolean, val before: BackupData) {
+    fun encode(): String = EveJson.encodeToString(serializer(), this)
+    fun expired(now: Long) = !applying && now - at > KEEP_MS
+
+    companion object {
+        const val KEEP_MS = 7L * 24 * 3600 * 1000
+        fun decode(json: String): RestorePoint? = runCatching { EveJson.decodeFromString(serializer(), json) }.getOrNull()
+    }
+}
+
+/** 이 폰의 백업 상태. [ownsVault]가 아니면 보관함에 남의(예전 폰) 백업이 있을 때 먼저 묻는다. */
+@Serializable
+data class BackupState(
+    val lastAt: Long? = null,
+    val lastId: String? = null,
+    val lastDigest: String? = null,
+    val checkedAt: Long? = null,
+    val ownsVault: Boolean = false,
+    val lastError: String? = null,
+) {
+    fun encode(): String = EveJson.encodeToString(serializer(), this)
+    fun dueForAuto(now: Long) = checkedAt == null || now - checkedAt !in 0 until DAY_MS
+
+    companion object {
+        private const val DAY_MS = 24L * 3600 * 1000
+        fun decode(json: String): BackupState = runCatching { EveJson.decodeFromString(serializer(), json) }.getOrDefault(BackupState())
+    }
+}
+
+enum class BackupStep { ASK, SKIP, UPLOAD }
+
+/** 새 폰이 예전 백업을 밀어내지 않게 하고, 바뀐 게 없으면 올리지 않는다(최근 7개가 "바뀐 7번"이 되게). */
+fun nextBackupStep(state: BackupState, vaultIds: List<String>, digest: String): BackupStep = when {
+    !state.ownsVault && vaultIds.isNotEmpty() -> BackupStep.ASK
+    state.lastId != null && state.lastId in vaultIds && state.lastDigest == digest -> BackupStep.SKIP
+    else -> BackupStep.UPLOAD
+}
