@@ -1,7 +1,9 @@
 package eve.core.axiom
 
 import eve.core.EveJson
+import eve.core.backup.BackupCrypto
 import java.io.IOException
+import java.util.Base64
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
@@ -16,6 +18,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.Call
 import okhttp3.Callback
@@ -42,6 +45,13 @@ class McpAxiomClient(endpoint: String, private val apiKey: String, private val h
     private val ids = AtomicLong(1)
     private val initLock = Mutex()
 
+    /** 백업은 몇 MB까지 될 수 있어 보관함 호출만 더 기다린다. */
+    private val slowHttp by lazy {
+        http.newBuilder().readTimeout(60, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS).callTimeout(90, TimeUnit.SECONDS).build()
+    }
+    private fun isVaultCall(body: JsonObject) =
+        ((body["params"] as? JsonObject)?.get("name") as? JsonPrimitive)?.content?.startsWith("vault_") == true
+
     @Volatile private var sessionId: String? = null
     @Volatile private var protocol: String? = null
     @Volatile private var serverVersion: String = "?"
@@ -63,7 +73,7 @@ class McpAxiomClient(endpoint: String, private val apiKey: String, private val h
             sessionId?.let { b.header("Mcp-Session-Id", it) }
             protocol?.let { b.header("MCP-Protocol-Version", it) }
         }
-        val call = try { http.newCall(b.build()) } catch (e: IllegalArgumentException) {
+        val call = try { (if (isVaultCall(body)) slowHttp else http).newCall(b.build()) } catch (e: IllegalArgumentException) {
             throw AxiomRejected("엑시옴 주소가 올바르지 않음")
         }
         return suspendCancellableCoroutine { cont ->
@@ -239,29 +249,54 @@ class McpAxiomClient(endpoint: String, private val apiKey: String, private val h
     /** 데이터 조회: kind가 툴 이름, payload가 인자. */
     override suspend fun query(q: AxiomQuery): JsonElement = rejectingToolErrors { tool(q.kind, q.payload) }
 
-    /** 기억 JSON을 한 칸짜리 CSV로 서버 입력 폴더에 올린다. */
-    override suspend fun backup(memoryJson: String) {
-        rejectingToolErrors {
-            tool("upload_dataset", buildJsonObject { put("file", BACKUP_FILE); put("content", backupCsv(memoryJson)) })
+    private suspend fun vault(name: String, args: JsonObject = JsonObject(emptyMap())): JsonElement =
+        try { tool(name, args) } catch (e: ToolError) {
+            throw if (EVE_KEY_ONLY in e.message.orEmpty()) AxiomNeedsEveKey() else AxiomUnavailable("엑시옴 보관함 오류: ${e.message}")
         }
+
+    private fun badVault(): Nothing = throw AxiomUnavailable("엑시옴 보관함 응답 형식 오류")
+    private fun item(e: JsonElement) = VaultItem(
+        id = e.str("id") ?: badVault(),
+        bytes = (e.field("bytes") as? JsonPrimitive)?.longOrNull ?: badVault(),
+        createdAt = e.str("created_at") ?: badVault(),
+        sha256 = e.str("sha256"),
+    )
+
+    override suspend fun vaultPut(sealed: ByteArray): VaultItem {
+        val saved = item(vault("vault_put", buildJsonObject { put("content", Base64.getEncoder().encodeToString(sealed)) }))
+        if (saved.sha256 != BackupCrypto.sha256(sealed)) throw AxiomUnavailable("올린 백업이 원본과 달라요")
+        return saved
     }
 
-    /** 서버에 남긴 빌레 데이터를 지운다. 이미 없으면 성공으로 본다. */
+    override suspend fun vaultList(): List<VaultItem> =
+        (vault("vault_list").field("backups") as? JsonArray ?: badVault()).map(::item)
+
+    override suspend fun vaultGet(id: String): ByteArray {
+        val r = vault("vault_get", buildJsonObject { put("id", id) })
+        val bytes = runCatching { Base64.getDecoder().decode(r.str("content")!!) }.getOrNull() ?: badVault()
+        if (r.str("sha256") != BackupCrypto.sha256(bytes)) throw AxiomUnavailable("받은 백업이 원본과 달라요")
+        return bytes
+    }
+
+    /** 서버에 남긴 빌레 데이터를 지운다. 예전 키면 암호화 전에 쓰던 백업 파일만 지울 수 있다(없으면 성공으로 본다). */
     override suspend fun deleteAll() {
-        try { tool("delete_dataset", buildJsonObject { put("file", BACKUP_FILE) }) } catch (e: ToolError) { }
+        try {
+            vault("vault_delete", buildJsonObject { put("all", true) })
+        } catch (e: AxiomNeedsEveKey) {
+            try { tool("delete_dataset", buildJsonObject { put("file", OLD_BACKUP_FILE) }) } catch (e: ToolError) { }
+        }
     }
 
     companion object {
         const val PROTOCOL = "2025-06-18"
-        const val BACKUP_FILE = "eve_memory_backup.csv"
+        const val OLD_BACKUP_FILE = "eve_memory_backup.csv"
+        private const val EVE_KEY_ONLY = "빌레 전용 키로만"
         private val PENDING = setOf("pending", "queued", "running", "in_progress", "submitted", "working")
         private val QUERY_TOOLS = setOf("analyze_dataset", "filter_dataset", "group_dataset", "sort_dataset", "read_dataset_chunk")
 
-        fun backupCsv(memoryJson: String): String = "memory_json\n\"" + memoryJson.replace("\"", "\"\"") + "\"\n"
-
         /** 엔진 툴 목록 → 앱 기능. 기능과 같은 이름의 툴이 있으면 그대로 켠다(비동기는 submit_batch가 있어야). */
         fun featuresFor(tools: Set<String>): Set<String> = buildSet {
-            if ("upload_dataset" in tools && "delete_dataset" in tools) add(AxiomFeature.BACKUP.wire)
+            if (tools.containsAll(listOf("vault_put", "vault_list", "vault_get"))) add(AxiomFeature.BACKUP.wire)
             if (tools.any { it in QUERY_TOOLS }) add(AxiomFeature.DATA_QUERY.wire)
             val async = "submit_batch" in tools && "get_task_status" in tools && "get_task_result" in tools
             if (async) {

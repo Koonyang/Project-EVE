@@ -89,6 +89,8 @@ class CircuitBreaker(
     override suspend fun submit(job: AxiomJob) = guard { delegate.submit(job) }
     override suspend fun result(id: String) = guard { delegate.result(id) }
     override suspend fun query(q: AxiomQuery): JsonElement = guard { delegate.query(q) }
-    override suspend fun backup(memoryJson: String) = guard { delegate.backup(memoryJson) }
+    override suspend fun vaultPut(sealed: ByteArray) = guard { delegate.vaultPut(sealed) }
+    override suspend fun vaultList() = guard { delegate.vaultList() }
+    override suspend fun vaultGet(id: String) = guard { delegate.vaultGet(id) }
     override suspend fun deleteAll() = guard { delegate.deleteAll() }
 }

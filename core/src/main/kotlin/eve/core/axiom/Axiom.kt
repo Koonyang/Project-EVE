@@ -33,9 +33,15 @@ data class AxiomResult(val status: String, val result: JsonElement? = null)
 data class AxiomQuery(val kind: String, val schema: Int = 1, val payload: JsonElement)
 
 /** 서버는 살아 있지만 이 요청을 거절함(4xx). 다시 보내도 소용없으니 버린다. */
-class AxiomRejected(msg: String) : Exception(msg)
+open class AxiomRejected(msg: String) : Exception(msg)
+
+/** 보관함은 빌레 전용 키로만 열린다. */
+class AxiomNeedsEveKey : AxiomRejected("엑시옴 키를 빌레 전용 키로 바꿔 주세요.")
 
 class AxiomUnavailable(msg: String, cause: Throwable? = null) : Exception(msg, cause)
+
+/** 보관함에 있는 백업 하나. createdAt은 서버가 준 UTC 시각(ISO). */
+data class VaultItem(val id: String, val bytes: Long, val createdAt: String, val sha256: String? = null)
 
 interface AxiomClient {
     suspend fun health(): AxiomHealth
@@ -43,7 +49,12 @@ interface AxiomClient {
     /** 아직 끝나지 않았으면 null. 끝났으면 status=done, 실패·형식 오류는 failed, 서버가 모르는 작업이면 gone. */
     suspend fun result(id: String): AxiomResult?
     suspend fun query(q: AxiomQuery): JsonElement
-    suspend fun backup(memoryJson: String)
+    /** 이미 암호화된 백업을 보관함에 올린다. */
+    suspend fun vaultPut(sealed: ByteArray): VaultItem
+    /** 최신순. */
+    suspend fun vaultList(): List<VaultItem>
+    /** 내용이 서버가 준 sha256과 다르면 AxiomUnavailable. */
+    suspend fun vaultGet(id: String): ByteArray
     suspend fun deleteAll()
 }
 
@@ -54,7 +65,9 @@ object NoopAxiomClient : AxiomClient {
     override suspend fun submit(job: AxiomJob): String = off()
     override suspend fun result(id: String): AxiomResult? = off()
     override suspend fun query(q: AxiomQuery): JsonElement = off()
-    override suspend fun backup(memoryJson: String) = off()
+    override suspend fun vaultPut(sealed: ByteArray): VaultItem = off()
+    override suspend fun vaultList(): List<VaultItem> = off()
+    override suspend fun vaultGet(id: String): ByteArray = off()
     override suspend fun deleteAll() = off()
 }
 

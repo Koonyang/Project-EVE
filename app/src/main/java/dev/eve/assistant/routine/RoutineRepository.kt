@@ -26,6 +26,9 @@ class RoutineRepository(context: Context) {
 
     @Synchronized fun delete(id: String) = write(_routines.value.filterNot { it.id == id })
 
+    /** 백업에서 통째로 바꾼다. 저장하지 못하면 던진다. */
+    @Synchronized fun replaceAll(list: List<Routine>) = write(list)
+
     private fun write(list: List<Routine>) {
         val tmp = File(file.parentFile, "routines.json.tmp")
         tmp.writeText(encodeRoutines(list))

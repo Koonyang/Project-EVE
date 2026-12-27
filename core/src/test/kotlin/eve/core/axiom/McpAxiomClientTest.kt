@@ -32,7 +32,7 @@ class McpAxiomClientTest {
     var sse = false
     var session = "s1"
     var expireOnce = false
-    var tools: List<String> = listOf("upload_dataset", "delete_dataset", "analyze_dataset", "submit_batch", "get_task_status", "get_task_result", "acknowledge_task")
+    var tools: List<String> = listOf("vault_put", "vault_list", "vault_get", "analyze_dataset", "submit_batch", "get_task_status", "get_task_result", "acknowledge_task")
     val toolReplies = mutableMapOf<String, ArrayDeque<Pair<Boolean, String>>>()   // 이름 → (isError, 텍스트)
 
     private fun reply(name: String, text: String, error: Boolean = false) =
@@ -135,14 +135,41 @@ class McpAxiomClientTest {
             "get_task_status", "acknowledge_task", "get_task_status"), toolCalls)
     }
 
-    @Test fun backupUploadsEscapedCsvAndDeleteIgnoresMissing() = runTest {
-        reply("delete_dataset", "data/input 내부의 기존 파일만 사용할 수 있습니다.", error = true)
+    private fun args(tool: String) = log.last { it.first == "tools/call:$tool" }.second["params"]!!.jsonObject["arguments"]!!.jsonObject
+
+    @Test fun vaultPutListGet() = runTest {
+        val bytes = byteArrayOf(0, -1, 7)
+        val b64 = java.util.Base64.getEncoder().encodeToString(bytes)
+        val sha = eve.core.backup.BackupCrypto.sha256(bytes)
+        reply("vault_put", """{"id":"a","sha256":"$sha","bytes":3,"created_at":"2026-12-27T03:10:00Z"}""")
+        reply("vault_list", """{"backups":[{"id":"a","bytes":3,"created_at":"2026-12-27T03:10:00Z"}]}""")
+        reply("vault_get", """{"id":"a","sha256":"$sha","content":"$b64"}""")
         val c = client()
-        c.backup("""{"t":"a, "b""}""")
+        assertEquals("a", c.vaultPut(bytes).id)
+        assertEquals(b64, args("vault_put")["content"]!!.jsonPrimitive.content)
+        assertEquals(listOf(VaultItem("a", 3, "2026-12-27T03:10:00Z")), c.vaultList())
+        assertEquals(bytes.toList(), c.vaultGet("a").toList())
+    }
+
+    @Test fun vaultHashMismatchAndWrongKey() = runTest {
+        reply("vault_put", """{"id":"a","sha256":"00","bytes":1,"created_at":"x"}""")
+        reply("vault_get", """{"id":"a","sha256":"00","content":"AA=="}""")
+        reply("vault_list", "보관함은 빌레 전용 키로만 쓸 수 있습니다.", error = true)
+        val c = client()
+        assertFailsWith<AxiomUnavailable> { c.vaultPut(ByteArray(1)) }
+        assertFailsWith<AxiomUnavailable> { c.vaultGet("a") }
+        assertFailsWith<AxiomNeedsEveKey> { c.vaultList() }
+    }
+
+    @Test fun deleteAllClearsVaultOrOldFile() = runTest {
+        val c = client()
         c.deleteAll()
-        val up = log.first { it.first == "tools/call:upload_dataset" }.second["params"]!!.jsonObject["arguments"]!!.jsonObject
-        assertEquals(McpAxiomClient.BACKUP_FILE, up["file"]!!.jsonPrimitive.content)
-        assertEquals("memory_json\n\"{\"\"t\"\":\"\"a, \"\"b\"\"\"\"}\"\n", up["content"]!!.jsonPrimitive.content)
+        assertEquals("true", args("vault_delete")["all"]!!.jsonPrimitive.content)
+        assertTrue(calls().none { it == "tools/call:delete_dataset" })
+        reply("vault_delete", "보관함은 빌레 전용 키로만 쓸 수 있습니다.", error = true)
+        reply("delete_dataset", "없는 파일", error = true)
+        c.deleteAll()
+        assertEquals(McpAxiomClient.OLD_BACKUP_FILE, args("delete_dataset")["file"]!!.jsonPrimitive.content)
     }
 
     @Test fun queryCallsNamedTool() = runTest {

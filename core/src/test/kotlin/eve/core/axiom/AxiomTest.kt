@@ -57,6 +57,6 @@ class AxiomTest {
     @Test fun noopHealthEmptyAndCallsThrow() = runTest {
         assertEquals(emptySet(), NoopAxiomClient.health().features)
         assertFailsWith<AxiomUnavailable> { NoopAxiomClient.submit(AxiomJob("k", payload = JsonNull)) }
-        assertFailsWith<AxiomUnavailable> { NoopAxiomClient.backup("{}") }
+        assertFailsWith<AxiomUnavailable> { NoopAxiomClient.vaultPut(ByteArray(1)) }
     }
 }

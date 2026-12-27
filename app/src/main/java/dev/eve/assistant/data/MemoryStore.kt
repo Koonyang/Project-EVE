@@ -76,4 +76,10 @@ class MemoryStore(context: Context) {
     fun recall(query: String): List<MemoryItem> = Memories.recall(_book.value, query)
 
     @Synchronized fun clear() = save(MemoryBook())
+
+    /** 백업에서 통째로 바꾼다. 저장하지 못하면 던진다. */
+    @Synchronized fun replace(b: MemoryBook) {
+        if (!write(b)) throw java.io.IOException("기억을 저장하지 못함")
+        _book.value = b
+    }
 }

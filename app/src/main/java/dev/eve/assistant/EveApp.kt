@@ -13,6 +13,7 @@ open class EveApp : Application() {
     val routines by lazy { RoutineRepository(this) }
     val updater by lazy { dev.eve.assistant.update.AppUpdater(this, settings) }
     val axiom by lazy { dev.eve.assistant.axiom.AxiomRepository(this, settings) }
+    val backup by lazy { dev.eve.assistant.backup.BackupRepository(this, dev.eve.assistant.backup.PhoneData(this)) { axiom.client } }
     val callFollowUps by lazy { dev.eve.assistant.call.CallFollowUpStore(this, settings) }
     val missedRelay by lazy { dev.eve.assistant.call.RelayStore(settings) }
     val calendar by lazy { dev.eve.assistant.calendar.CalendarRepo(this, settings) }
@@ -30,6 +31,7 @@ open class EveApp : Application() {
     override fun onCreate() {
         super.onCreate()
         crashes.install()
+        backup.recover() // 되돌리다 앱이 죽었으면 원래대로. 다른 기능이 시작되기 전에.
         dev.eve.assistant.call.SirenSound.restore(this) // 울리다 앱이 죽었으면 볼륨을 되돌린다
         dev.eve.assistant.voice.Speaker.clearLeftovers(this)
         eve.core.ChatLog.sink = { crashes.recent.add(it); android.util.Log.i("EveChat", it) }

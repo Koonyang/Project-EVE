@@ -21,7 +21,6 @@ import eve.core.axiom.Suggestions
 import eve.core.axiom.UsageEvent
 import eve.core.axiom.effectiveMode
 import eve.core.axiom.healthAfterWaking
-import eve.core.memory.Memories
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
@@ -31,7 +30,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 private const val WORK_NAME = "axiom_sync"
-private const val DAY_MS = 24L * 3600 * 1000
 
 /** 엑시옴을 설정했으면 6시간마다(와이파이+충전 중) 동기화, 아니면 취소. */
 fun scheduleAxiomSync(context: Context, configured: Boolean) {
@@ -88,15 +86,8 @@ class AxiomSyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
 
             var unavailable = false
             // 백업이 실패해도 나머지 단계는 계속한다.
-            if (mode(AxiomFeature.BACKUP) != AxiomMode.OFF && (state.lastBackupAt ?: 0) + DAY_MS <= now) {
-                try {
-                    client.backup(Memories.encode(book))
-                    repo.updateState { it.copy(lastBackupAt = now) }
-                } catch (e: AxiomRejected) {
-                    repo.updateState { it.copy(lastBackupAt = now) } // 거절된 백업은 하루 뒤에 다시
-                } catch (e: AxiomUnavailable) {
-                    unavailable = true
-                }
+            if (AxiomFeature.BACKUP.wire in health.features) {
+                try { app.backup.auto(now) } catch (e: AxiomUnavailable) { unavailable = true }
             }
 
             for (item in repo.outbox()) {
