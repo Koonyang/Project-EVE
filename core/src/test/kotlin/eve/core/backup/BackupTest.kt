@@ -2,6 +2,10 @@ package eve.core.backup
 
 import eve.core.EveJson
 import eve.core.call.RelayContact
+import eve.core.life.LifeBook
+import eve.core.life.LifeEntry
+import eve.core.life.LifeKind
+import eve.core.life.SpendCategory
 import eve.core.memory.MemoryBook
 import eve.core.memory.MemoryItem
 import eve.core.memory.MemorySource
@@ -90,7 +94,18 @@ class BackupDataTest {
     @Test fun brokenAndNewerDataAreToldApart() {
         assertFailsWith<BackupUnreadable> { BackupData.decode("{}") }
         assertFailsWith<BackupUnreadable> { BackupData.decode("""{"schema":1}""") }
-        assertFailsWith<BackupTooNew> { BackupData.decode("""{"schema":2,"새것":1}""") }
+        assertFailsWith<BackupTooNew> { BackupData.decode("""{"schema":3,"새것":1}""") }
+    }
+
+    /** 생활 기록이 생기기 전 백업도 열리고, 되돌려도 폰의 기록을 지우지 않게 null로 읽힌다. */
+    @Test fun firstFormatStillOpens() {
+        val old = sampleData().encode().replace("\"schema\":2", "\"schema\":1")
+        val d = BackupData.decode(old)
+        assertNull(d.lifeLog)
+        val phone = LifeBook(listOf(LifeEntry("a", "2026-12-27", 1, LifeKind.SPEND, "점심", 9000.0, "원", SpendCategory.FOOD)))
+        assertEquals(0, d.lostEntries(phone))
+        assertEquals(1, d.copy(lifeLog = LifeBook()).lostEntries(phone))
+        assertEquals(phone, BackupData.decode(d.copy(lifeLog = phone).encode()).lifeLog)
     }
 
     /** 비밀 값이 담기는 칸을 실수로 늘리지 않게 이름을 확인한다. */

@@ -40,6 +40,7 @@ class PhoneData(private val app: EveApp) : BackupSource {
             ),
             relay = BackupRelay(relay.watched, relay.emergency, relay.tellEmergency, relay.siren),
             enabled = AutoFeature.entries.filterTo(sortedSetOf(), ::isOn),
+            lifeLog = app.lifeLog.book.value,
         )
     }
 
@@ -47,6 +48,7 @@ class PhoneData(private val app: EveApp) : BackupSource {
         AutoFeature.entries.forEach { if (isOn(it)) set(it, false) } // 바꾸는 동안 문자 전송 같은 일이 없게 먼저 끈다
         app.controller.memory.replace(data.memory)
         app.routines.replaceAll(data.routines)
+        data.lifeLog?.let(app.lifeLog::replace)
         data.settings.let { b ->
             s.baseUrl = b.baseUrl; s.model = b.model; s.fallbackModel = b.fallbackModel; s.strongModel = b.strongModel
             s.thinkingEffort = ThinkingEffort.of(b.thinkingEffort); s.ttsEnabled = b.ttsEnabled; s.voiceMale = b.voiceMale

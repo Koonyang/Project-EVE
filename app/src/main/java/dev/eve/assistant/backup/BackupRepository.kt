@@ -84,7 +84,10 @@ class BackupRepository(private val app: EveApp, private val phone: BackupSource,
 
     private suspend fun upload(c: AxiomClient, now: Long): BackupStep = try {
         val key = key() ?: throw BackupException("복구 코드를 먼저 만들어 주세요.")
-        val json = phone.read().encode()
+        val data = phone.read()
+        // 빈 기록장으로 백업을 올려 멀쩡한 예전 백업을 밀어내지 않는다.
+        if (data.lifeLog == null) throw BackupException("생활 기록 파일을 열 수 없어 백업을 멈췄어요. 백업에서 되돌려 주세요.")
+        val json = data.encode()
         val digest = BackupCrypto.sha256(json.toByteArray())
         val step = nextBackupStep(_state.value, c.vaultList().map { it.id }, digest)
         when (step) {

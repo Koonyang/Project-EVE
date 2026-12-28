@@ -1,5 +1,6 @@
 package eve.core
 
+import eve.core.life.LifeText
 import java.time.LocalTime
 import java.time.ZonedDateTime
 
@@ -34,9 +35,24 @@ object QuickReply {
      * @param casual 반말로 답할지
      */
     fun of(userText: String, done: List<Pair<Action, String>>, now: ZonedDateTime, casual: Boolean = false): String? {
+        life(userText, done, casual)?.let { return it }
         if (done.isEmpty() || !isSingleRequest(userText)) return null
         val lines = done.map { (a, r) -> line(userText, a, r, now) ?: return null }.distinct()
         return lines.joinToString(" ") { (if (casual) it.removeSuffix("요") else it) + "." }
+    }
+
+    /**
+     * 생활 기록장은 답 문장을 실행기가 만든다([eve.core.life.LifeText]). 숫자를 AI가 옮기다 틀리지 않게 그대로 말한다.
+     * 이유나 조언을 묻거나 다른 일이 섞였으면 AI에 넘긴다.
+     */
+    private fun life(text: String, done: List<Pair<Action, String>>, casual: Boolean): String? {
+        if (done.isEmpty() || done.any { (a, r) -> a !is Action.Life || !r.endsWith("요.") }) return null
+        val t = text.trim()
+        if (t.length > MAX_LIFE_LENGTH || LIFE_THINK.containsMatchIn(t)) return null
+        // "커피 4500원이랑 버스 1500원"은 적은 건수만큼 말한 것이다.
+        if (done.any { it.first !is Action.QueryLog } && MORE_TO_DO.containsMatchIn(if (done.size > 1) t.replace(LIFE_AND, " ") else t.replace(COMMA_NUMBER, ""))) return null
+        val said = done.map { it.second }.distinct().joinToString(" ")
+        return if (casual) LifeText.casual(said) else said
     }
 
     /** 일이 하나뿐이고 묻는 말이 아닌지. 헷갈리면 false(AI를 한 번 더 부를 뿐 틀리지는 않는다). */
@@ -106,6 +122,10 @@ object QuickReply {
     }
 
     private const val MAX_LENGTH = 30
+    private const val MAX_LIFE_LENGTH = 60
+    private val LIFE_THINK = Regex("왜|이유|어떻게\\s?(해|하|줄)|줄이|줄일|아끼|괜찮|많은\\s?(편|거)|적은\\s?(편|거)|조언|추천|분석|비싸|비싼")
+    private val LIFE_AND = Regex(",|이?랑(\\s|$)|그리고")
+    private val COMMA_NUMBER = Regex("(?<=\\d),(?=\\d)")
     private val VOLUME = setOf(DeviceOp.VOLUME_UP, DeviceOp.VOLUME_DOWN, DeviceOp.VOLUME_SET, DeviceOp.VOLUME_MUTE)
     /** 이어지는 일이 있다는 표시: "맞추고", "켜서", "그리고", "6시랑", "두 개". */
     private val MORE_TO_DO = Regex("[,]|고(\\s|$)|(해|켜|꺼|열|추|여|어|아)서\\s|랑(\\s|$)|하면|한테|에게|까지|그리고|다음에|뒤에\\s?도|(?!지도)[가-힣]도\\s|둘|[두세네]\\s?개|각각|또\\s|기억")

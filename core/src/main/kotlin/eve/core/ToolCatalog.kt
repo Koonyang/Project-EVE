@@ -6,6 +6,7 @@ import eve.core.tools.appTools
 import eve.core.tools.calendarTools
 import eve.core.tools.deviceControl
 import eve.core.tools.interpret
+import eve.core.tools.lifeTools
 import eve.core.tools.lookAtScreen
 import eve.core.tools.memoryTools
 import eve.core.tools.operateScreen
@@ -26,7 +27,7 @@ object ToolCatalog {
     ) { Action.Calculate(str("expr")) }
 
     /** AI에 보내는 순서 그대로. */
-    internal val tools: List<Tool<*>> = phoneTools + appTools + operateScreen + memoryTools +
+    internal val tools: List<Tool<*>> = phoneTools + appTools + operateScreen + memoryTools + lifeTools +
         calculate + lookAtScreen + deviceControl + calendarTools + webTools + travelTools + interpret + runRoutine
 
     private val byName = tools.associateBy { it.name }

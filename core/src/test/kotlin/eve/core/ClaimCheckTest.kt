@@ -104,4 +104,10 @@ class ClaimCheckTest {
         val c = Script(call("set_timer", """{"seconds":60}"""))
         assertEquals("1분 타이머 시작했어.", Agent(c, { QuickReply.Result.timer(it as Action.SetTimer) }, memoryBlock = "- 반말로 말해 주길 원함").run(mutableListOf(), "1분 타이머"))
     }
+
+    @Test fun lifeLogClaims() {
+        assertTrue(ClaimCheck.claims("점심 9천 원", "식비 9,000원 적었어요."))
+        assertTrue(ClaimCheck.claims("점심 9천 원", "점심값 적어 뒀어요!"))
+        assertFalse(ClaimCheck.claims("이번 달 어때", "지난달보다 지출이 적었어요."))
+    }
 }

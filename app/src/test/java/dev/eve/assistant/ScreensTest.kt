@@ -5,10 +5,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import dev.eve.assistant.ui.ChatScreen
 import dev.eve.assistant.ui.EveTheme
@@ -32,7 +34,7 @@ class ScreensTest {
     @Test fun everySettingsScreenOpens() {
         var tab by mutableIntStateOf(SETTINGS_MENU)
         compose.setContent { EveTheme { SettingsHost(app, tab, onTab = { tab = it }, onBack = {}) } }
-        for (t in 0..14) {
+        for (t in 0..15) {
             compose.runOnIdle { tab = t }
             compose.waitForIdle()
             compose.onRoot().assertExists()
@@ -54,6 +56,20 @@ class ScreensTest {
         compose.onNodeWithText("나: 1000+234", substring = true).assertExists()
         compose.onNodeWithText("모두 지우기").performClick()
         compose.onNodeWithText("아직 모은 답이 없어요.").assertExists()
+    }
+
+    @Test fun lifeLogIsFixedFromTheScreen() {
+        app.lifeLog.replace(eve.core.life.LifeBook())
+        app.lifeLog.run(eve.core.Action.LogEntry(eve.core.life.LifeKind.SPEND, "점심", "9천 원", eve.core.life.SpendCategory.FOOD))
+        compose.setContent { EveTheme { SettingsHost(app, 15, onTab = {}, onBack = {}) } }
+        compose.onNodeWithText("지출 9,000원 · 1건").assertExists()
+        compose.onNodeWithText("  점심", substring = true).performClick()
+        compose.onNodeWithText("9,000원").performTextReplacement("많이")
+        compose.onNodeWithText("저장").performClick()
+        waitUntil("못 읽는 금액 안내") { compose.waitForIdle(); compose.onAllNodesWithText("읽을 수 없음", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("많이").performTextReplacement("8천 원")
+        compose.onNodeWithText("저장").performClick()
+        waitUntil("고친 금액") { compose.waitForIdle(); compose.onAllNodesWithText("지출 8,000원 · 1건").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun answerAppearsWhileBeingWritten() {
