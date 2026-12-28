@@ -4,6 +4,7 @@ import eve.core.Action
 import eve.core.ActionExecutor
 import eve.core.DeviceOp
 import eve.core.QuickReply
+import eve.core.SimilarContacts
 import eve.core.calc.Calc
 import eve.core.life.LifeBook
 import eve.core.life.LifeDesk
@@ -43,7 +44,8 @@ class FakePhone : ActionExecutor {
             is Action.FindContact -> when {
                 "어머니" in action.name -> "어머니: 01011112222"
                 "민수" in action.name -> "김민수: 01033334444\n박민수(회사): 01055556666"
-                else -> "'${action.name}'과 일치하는 연락처 없음"
+                "최서율" in action.name -> "최서율: 01077778888"
+                else -> SimilarContacts.notFound(action.name, listOf("어머니", "김민수", "박민수(회사)", "최서율"))
             }
             is Action.SendSms -> "문자 전송함: ${action.to}"
             is Action.Call -> "전화 거는 중: ${action.to}"

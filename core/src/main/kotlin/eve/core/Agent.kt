@@ -87,6 +87,7 @@ class Agent(
         if (asksDeepThinking(userText)) router.escalate()
         val casual = "반말" in memoryBlock && "존댓말" !in memoryBlock
         var acted = false
+        val contacts = ContactGuard(userText)
         /** 도구 없이 했다고만 한 답. 이걸 짚어 한 번만 다시 시킨다. */
         var claim: ChatMessage? = null
         // 했다고 말만 한 답은 읽어 주기 전에 잡아야 해서, 확인이 끝날 때까지 보여 주지 않는다.
@@ -125,7 +126,7 @@ class Agent(
                 val result = ToolParser.parse(call.function.name, call.function.arguments).fold(
                     onSuccess = { action ->
                         try {
-                            executor.execute(action).also { done += action to it }
+                            contacts.block(action) ?: contacts.check(action, executor.execute(action)).also { done += action to it }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {

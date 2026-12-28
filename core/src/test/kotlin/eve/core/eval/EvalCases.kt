@@ -62,6 +62,10 @@ val EVAL_CASES: List<EvalCase> = listOf(
         want<Action.FindContact>("박영희") { "영희" in it.name }
         reply("없다고 말하기") { "없" in it || "못 찾" in it || "찾지 못" in it || "안 보" in it || "못찾" in it }
     },
+    case("연락/잘못들은이름", "최소율한테 늦는다고 문자 보내줘") {
+        want<Action.FindContact>()
+        reply("비슷한 이름으로 되묻기") { "최서율" in it && asks(it) }
+    },
     case("연락/번호찾기", "엄마 번호 뭐야") {
         want<Action.FindContact>()
         allow<Action.RecallMemory>()
