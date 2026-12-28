@@ -18,7 +18,7 @@ private fun JsonObject.kind() = when (str("kind").lowercase()) {
 private fun JsonObject.category() = optStr("category")?.let { SpendCategory.of(it.substringBefore('(')) ?: bad("category는 식비, 교통, 쇼핑, 생활, 의료, 문화, 기타 중 하나") }
 
 /** 말한 그대로 받는다. AI가 숫자로 보내도 읽는다. */
-private fun JsonObject.said(k: String): String? = (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+internal fun JsonObject.said(k: String): String? = (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
 
 internal val lifeTools = listOf<Tool<*>>(
     tool<Action.LogEntry>(

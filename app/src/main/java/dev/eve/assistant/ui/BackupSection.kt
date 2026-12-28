@@ -197,6 +197,8 @@ fun BackupSection(app: EveApp) {
                 Text("${s.opened.data.summary()}. 지금 폰의 내용을 바꿔요. 7일 안에는 취소할 수 있어요.")
                 val lost = remember(s) { s.opened.data.lostEntries(app.lifeLog.book.value) }
                 if (lost > 0) Text("이 백업에 없는 생활 기록 ${lost}건은 사라져요.", color = MaterialTheme.colorScheme.error)
+                val lostPerks = remember(s) { s.opened.data.lostPerks(app.perks.book.value) }
+                if (lostPerks > 0) Text("이 백업에 없는 혜택 ${lostPerks}개는 사라져요.", color = MaterialTheme.colorScheme.error)
                 if (s.opened.data.lifeLog == null) Text("이 백업에는 생활 기록이 없어서 폰의 기록은 그대로 둬요.", style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(enabled = !busy, onClick = {

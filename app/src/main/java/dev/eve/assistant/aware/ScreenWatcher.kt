@@ -16,6 +16,10 @@ import eve.core.aware.ScreenThrottle
 import eve.core.call.FollowUp
 import eve.core.call.Redactor
 import eve.core.chatClientFor
+import eve.core.perk.Checkout
+import eve.core.perk.Order
+import eve.core.routine.flatten
+import eve.core.routine.normText
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.CancellationException
@@ -30,6 +34,7 @@ import kotlinx.coroutines.withContext
 /**
  * 화면 자동 인식. 화면이 1.5초 멈추면 글자만 읽고, 기기 안 검사에서 일정이 보일 때만 AI를 부른다.
  * 화면 글자는 메모리에서만 다루고 남기지 않는다.
+ * 주문 화면은 AI로 보내지 않고, 저장한 혜택과 폰 안에서만 맞춰 본다.
  */
 class ScreenWatcher(private val svc: EveAccessibilityService) {
     private val handler = Handler(Looper.getMainLooper())
@@ -41,9 +46,14 @@ class ScreenWatcher(private val svc: EveAccessibilityService) {
     private val chatThrottle = ScreenThrottle()
     private val check = Runnable { inspect() }
 
+    /** 마지막으로 보여 준 혜택과 그때 시각. */
+    private var perkShown = "" to 0L
+
+    private fun perkOn(app: EveApp) = app.settings.perkAwareEnabled && app.perks.book.value?.perks?.isNotEmpty() == true
+
     fun onChange() {
         val app = svc.applicationContext as EveApp
-        if (!app.settings.screenAwareEnabled && !app.settings.chatAwareEnabled) return
+        if (!app.settings.screenAwareEnabled && !app.settings.chatAwareEnabled && !perkOn(app)) return
         handler.removeCallbacks(check)
         handler.postDelayed(check, DEBOUNCE_MS)
     }
@@ -58,7 +68,9 @@ class ScreenWatcher(private val svc: EveAccessibilityService) {
     private fun inspect() {
         val app = svc.applicationContext as EveApp
         val s = app.settings
-        if (!s.screenAwareEnabled && !s.chatAwareEnabled || !s.isConfigured) return
+        val perk = perkOn(app)
+        val ai = s.isConfigured && (s.screenAwareEnabled || s.chatAwareEnabled)
+        if (!perk && !ai) return
         if (svc.getSystemService(KeyguardManager::class.java).isKeyguardLocked) return
         job?.cancel()
         job = scope.launch {
@@ -66,9 +78,18 @@ class ScreenWatcher(private val svc: EveAccessibilityService) {
                 val prepared = withContext(Dispatchers.Default) {
                     val (snap, pkg) = svc.foregroundSnapshot() ?: return@withContext null
                     if (pkg in ScreenGuard.MESSAGING) {
-                        if (s.chatAwareEnabled) prepareChat(snap, pkg, s.awareExcludedApps)?.let { withContext(Dispatchers.Main) { askChat(it) } }
+                        if (ai && s.chatAwareEnabled) prepareChat(snap, pkg, s.awareExcludedApps)?.let { withContext(Dispatchers.Main) { askChat(it) } }
                         null
-                    } else if (s.screenAwareEnabled) prepare(snap, pkg, s.awareExcludedApps) else null
+                    } else if (ScreenGuard.skip(snap.root, pkg, s.awareExcludedApps)) {
+                        null
+                    } else {
+                        val order = order(snap)
+                        // 주문 화면은 알려줄 혜택이 없어도 AI로 보내지 않는다.
+                        if (order != null) {
+                            if (perk) withContext(Dispatchers.Main) { showPerks(app, pkg, order) }
+                            null
+                        } else if (ai && s.screenAwareEnabled) prepare(snap, pkg, s.awareExcludedApps) else null
+                    }
                 } ?: return@launch
                 val at = LocalDateTime.now()
                 val reply = withContext(Dispatchers.IO) {
@@ -84,6 +105,20 @@ class ScreenWatcher(private val svc: EveAccessibilityService) {
                 android.util.Log.w("ScreenAware", "skip: ${e.javaClass.simpleName}")
             }
         }
+    }
+
+    private fun order(snap: Snapshot): Order? =
+        Checkout.read(snap.root.flatten().filterNot { it.isPassword }.flatMap { listOfNotNull(normText(it.text), normText(it.contentDesc)) })
+
+    /** 앱 이름으로 쓸 곳을 맞춘다. 같은 내용은 10분에 한 번만. */
+    private fun showPerks(app: EveApp, pkg: String, order: Order) {
+        val pm = app.packageManager
+        val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+        val text = Checkout.bubble(app.perks.book.value ?: return, label, order, LocalDate.now()) ?: return
+        val now = System.currentTimeMillis()
+        if (perkShown.first == "$pkg\u0000$text" && now - perkShown.second < PERK_AGAIN_MS) return
+        perkShown = "$pkg\u0000$text" to now
+        bubble.show(text, PERK_SHOW_MS) {}
     }
 
     /** 화면을 읽어 보낼 글(가림 처리 끝)을 만든다. 보낼 게 없으면 null. */
@@ -149,5 +184,9 @@ class ScreenWatcher(private val svc: EveAccessibilityService) {
         }
     }
 
-    companion object { const val DEBOUNCE_MS = 1_500L }
+    companion object {
+        const val DEBOUNCE_MS = 1_500L
+        private const val PERK_SHOW_MS = 12_000L
+        private const val PERK_AGAIN_MS = 10L * 60 * 1000
+    }
 }

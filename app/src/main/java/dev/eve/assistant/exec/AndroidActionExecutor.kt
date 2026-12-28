@@ -32,6 +32,7 @@ class AndroidActionExecutor(
     private val travel = TravelHandler(launcher) { app.departures }
     private val memories = MemoryHandler(memory, talks)
     private val life = LifeHandler { app.lifeLog }
+    private val perks = PerkHandler { app.perks }
     private val screen = ScreenHandler(context, launcher, settings, screenHooks)
 
     private val guard = ActionGuard(
@@ -52,6 +53,7 @@ class AndroidActionExecutor(
             is Action.Screen -> screen.run(action)
             is Action.Memory -> memories.run(action)
             is Action.Life -> life.run(action)
+            is Action.Perks -> perks.run(action)
             is Action.Calendar -> app.calendarActions.run(action)
             is Action.Web -> web.run(action)
             is Action.Travel -> travel.run(action)

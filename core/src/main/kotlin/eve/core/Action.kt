@@ -5,6 +5,7 @@ import eve.core.life.LifeKind
 import eve.core.life.LifeQuery
 import eve.core.life.SpendCategory
 import eve.core.memory.MemoryTopic
+import eve.core.perk.PerkKind
 import eve.core.web.SearchKind
 
 /**
@@ -17,6 +18,7 @@ sealed interface Action {
     sealed interface Screen : Action
     sealed interface Memory : Action
     sealed interface Life : Action
+    sealed interface Perks : Action
     sealed interface Calendar : Action
     sealed interface Web : Action
     sealed interface Travel : Action
@@ -56,6 +58,16 @@ sealed interface Action {
         val target: String, val valueText: String? = null, val name: String? = null, val category: SpendCategory? = null,
         val date: String? = null, val delete: Boolean = false,
     ) : Life
+
+    /** target이 있으면 저장한 것을 고친다. 이때 null인 것은 그대로 둔다. until: YYYY-MM-DD. */
+    data class SavePerk(
+        val kind: PerkKind?, val name: String?, val benefit: String?, val places: List<String>? = null, val until: String? = null,
+        val note: String? = null, val app: String? = null, val target: String? = null,
+        /** 웹에서 찾은 내용이면 사용자가 맞다고 해야(confirmed) 저장한다. */
+        val fromWeb: Boolean = false, val confirmed: Boolean = false,
+    ) : Perks
+    data class FindPerk(val where: String?, val amount: Long? = null) : Perks
+    data class RemovePerk(val target: String) : Perks
 
     /** from/to: YYYY-MM-DD (to 포함). */
     data class CalendarList(val from: String, val to: String) : Calendar

@@ -37,11 +37,12 @@ class PhoneData(private val app: EveApp) : BackupSource {
                 wakeThreshold = s.wakeThreshold, speakerThreshold = s.speakerThreshold, styleEndings = s.styleEndings,
                 departureBufferMin = s.departureBufferMin, tmapDailyLimit = s.tmapDailyLimit,
                 awareExcludedApps = s.awareExcludedApps.sorted(), talkMemoryEnabled = s.talkMemoryEnabled,
-                payLogSenders = s.payLogSenders.sorted(),
+                payLogSenders = s.payLogSenders.sorted(), perkAwareEnabled = s.perkAwareEnabled,
             ),
             relay = BackupRelay(relay.watched, relay.emergency, relay.tellEmergency, relay.siren),
             enabled = AutoFeature.entries.filterTo(sortedSetOf(), ::isOn),
             lifeLog = app.lifeLog.book.value,
+            perks = app.perks.book.value,
         )
     }
 
@@ -50,6 +51,7 @@ class PhoneData(private val app: EveApp) : BackupSource {
         app.controller.memory.replace(data.memory)
         app.routines.replaceAll(data.routines)
         data.lifeLog?.let(app.lifeLog::replace)
+        data.perks?.let(app.perks::replace)
         data.settings.let { b ->
             s.baseUrl = b.baseUrl; s.model = b.model; s.fallbackModel = b.fallbackModel; s.strongModel = b.strongModel
             s.thinkingEffort = ThinkingEffort.of(b.thinkingEffort); s.ttsEnabled = b.ttsEnabled; s.voiceMale = b.voiceMale
@@ -59,6 +61,7 @@ class PhoneData(private val app: EveApp) : BackupSource {
             s.styleEndings = b.styleEndings; s.departureBufferMin = b.departureBufferMin; s.tmapDailyLimit = b.tmapDailyLimit
             s.awareExcludedApps = b.awareExcludedApps.toSet(); s.talkMemoryEnabled = b.talkMemoryEnabled
             b.payLogSenders?.let { s.payLogSenders = it.toSet() }
+            b.perkAwareEnabled?.let { s.perkAwareEnabled = it }
         }
         app.missedRelay.update {
             it.copy(watched = data.relay.watched, emergency = data.relay.emergency,

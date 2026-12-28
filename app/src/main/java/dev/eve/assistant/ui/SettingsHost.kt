@@ -41,6 +41,7 @@ private val MENU = listOf(
         MenuItem(1, EveIcons.Sparkle, "프리셋", "AI 서비스, 모델, API 키"),
         MenuItem(6, EveIcons.Bookmark, "기억", "나에 대해 기억하는 것 보기·지우기"),
         MenuItem(15, EveIcons.Chart, "생활 기록", "지출·몸무게·운동 보기와 고치기, 결제 문자 자동 기록"),
+        MenuItem(16, EveIcons.Bookmark, "혜택 지갑", "쿠폰·멤버십·카드 혜택, 주문 화면에서 알려주기"),
         MenuItem(11, EveIcons.Search, "웹 검색", "Tavily 검색 키"),
         MenuItem(14, EveIcons.ThumbDown, "틀린 답 모음", "틀렸다고 누르거나 고쳐 말한 답 보기·복사"),
         MenuItem(7, EveIcons.Chart, "엑시옴", "분석 서버 연결, 사용 단계·기록"),
@@ -102,6 +103,7 @@ fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit
             12 -> DepartureSettings(app, content)
             13 -> MissedRelaySettings(app, content)
             15 -> LifeLogScreen(app, content)
+            16 -> PerkScreen(app, content)
             14 -> MistakesScreen(app.controller.mistakes, content)
             else -> UpdateScreen(app, content)
         }
