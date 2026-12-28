@@ -59,6 +59,8 @@ data class BackupSettings(
     val payLogSenders: List<String>? = null,
     /** 주문 화면에서 혜택 알려주기. null이면 이 칸이 없던 백업. */
     val perkAwareEnabled: Boolean? = null,
+    /** 말하는 중에 끊기. null이면 이 칸이 없던 백업. */
+    val bargeInEnabled: Boolean? = null,
 ) {
     val listenRules get() = ListenRules(away, sleepHours, heavyUseHours, drop, charging, headset)
 }

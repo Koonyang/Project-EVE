@@ -38,6 +38,7 @@ class PhoneData(private val app: EveApp) : BackupSource {
                 departureBufferMin = s.departureBufferMin, tmapDailyLimit = s.tmapDailyLimit,
                 awareExcludedApps = s.awareExcludedApps.sorted(), talkMemoryEnabled = s.talkMemoryEnabled,
                 payLogSenders = s.payLogSenders.sorted(), perkAwareEnabled = s.perkAwareEnabled,
+                bargeInEnabled = s.bargeInEnabled,
             ),
             relay = BackupRelay(relay.watched, relay.emergency, relay.tellEmergency, relay.siren),
             enabled = AutoFeature.entries.filterTo(sortedSetOf(), ::isOn),
@@ -62,6 +63,7 @@ class PhoneData(private val app: EveApp) : BackupSource {
             s.awareExcludedApps = b.awareExcludedApps.toSet(); s.talkMemoryEnabled = b.talkMemoryEnabled
             b.payLogSenders?.let { s.payLogSenders = it.toSet() }
             b.perkAwareEnabled?.let { s.perkAwareEnabled = it }
+            b.bargeInEnabled?.let { s.bargeInEnabled = it }
         }
         app.missedRelay.update {
             it.copy(watched = data.relay.watched, emergency = data.relay.emergency,

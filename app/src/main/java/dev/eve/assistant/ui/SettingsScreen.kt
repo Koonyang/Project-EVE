@@ -207,6 +207,7 @@ fun WakeSettings(settings: SecureSettings, modifier: Modifier = Modifier) {
     var home by remember { mutableStateOf(settings.homeSsid) }
     var wakeTh by remember { mutableFloatStateOf(settings.wakeThreshold) }
     var wake by remember { mutableStateOf(settings.wakeEnabled) }
+    var barge by remember { mutableStateOf(settings.bargeInEnabled) }
     var rules by remember { mutableStateOf(settings.listenRules) }
     var homeMsg by remember { mutableStateOf<String?>(null) }
     val ctx = LocalContext.current
@@ -244,6 +245,12 @@ fun WakeSettings(settings: SecureSettings, modifier: Modifier = Modifier) {
         Text("숨소리·잡음은 따로 걸러요. 잘 안 들으면 낮추고, 다른 말에 반응하면 높이세요.",
             style = MaterialTheme.typography.bodySmall)
         Slider(wakeTh, { wakeTh = it }, valueRange = 0.5f..0.98f, onValueChangeFinished = { settings.wakeThreshold = wakeTh; apply() })
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("말하는 중에 이름을 부르면 멈추고 듣기", Modifier.weight(1f))
+            Switch(barge, { barge = it; settings.bargeInEnabled = it })
+        }
+        Text("“${settings.assistantName}, 그만”이라고 하면 대화를 끝내요. 혼자 말하다 자꾸 멈추면 끄세요.",
+            style = MaterialTheme.typography.bodySmall)
     }
 }
 

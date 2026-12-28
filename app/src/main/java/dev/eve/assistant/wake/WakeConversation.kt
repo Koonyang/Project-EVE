@@ -20,6 +20,9 @@ import eve.core.voice.Heard
 import eve.core.voice.SpeakerVerifier
 import eve.core.voice.Utterance
 import eve.core.voice.VoiceGate
+import eve.core.voice.afterName
+import eve.core.voice.doUntil
+import eve.core.voice.wantsQuiet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -37,7 +40,7 @@ internal class WakeConversation(private val context: Context, private val onStop
 
     /**
      * 화면을 띄우지 않고 목소리로만 대화한다. 호출되면 진동만 하고 바로 듣는다("빌레, 불 켜줘"도, "빌레" … "불 켜줘"도 됨).
-     * 답변 뒤 4초 안에 더 말하면 이어서 대화.
+     * 답변 뒤 4초 안에 더 말하면 이어서 대화. 답을 읽는 중에 이름을 부르면 멈추고 바로 듣는다.
      */
     suspend fun run(hit: Hit, wakeMic: WakeMic, locked: Boolean) = coroutineScope {
         val s = app.settings
@@ -47,6 +50,7 @@ internal class WakeConversation(private val context: Context, private val onStop
         val bubble = WakeBubble { onStop() }
         // 호출 때 연 마이크를 대화 내내 열어 둔다. 마이크를 새로 여는 동안 한 첫마디가 잘리지 않게.
         val mic = LiveMic(wakeMic)
+        val bargeIn = BargeIn(context, s.wakeThreshold)
         // 녹음을 넘겨 인식할 수 있는지 미리 알아 둔다(시스템 인식기 확인은 최대 2초라 나중에 하면 늦다).
         val pcmCapable = async { OfflineAsr.isInstalled(context) || input.canRecognizeOnDevice() }
         val savedReply = c.onReply
@@ -91,12 +95,27 @@ internal class WakeConversation(private val context: Context, private val onStop
                 c.busy.first { !it }
                 val reply = c.messages.value.drop(before).lastOrNull { !it.fromUser }?.text ?: break
                 bubble.show(reply)
-                reader.finishAndWait(reply)
+                // 답에 자기 이름이 나오면 제 목소리에 멈출 수 있어 그때는 듣지 않는다.
+                val clip = if (s.bargeInEnabled && s.assistantName !in reply && !mic.closed && pcmCapable.await()) {
+                    doUntil({ bargeIn.listen(mic) }) { reader.finishAndWait(reply) }
+                } else {
+                    reader.finishAndWait(reply)
+                    null
+                }
+                if (clip != null) {
+                    vibrate()
+                    bubble.show("${s.assistantName} 듣는 중…")
+                    heard = hearInterruption(input, hit.gate, clip, mic, s.assistantName)
+                        ?: hear(input, hit.gate, waitChunks = 50, speaker, mic, pcmCapable.await())?.withoutName(s.assistantName)
+                    if (heard != null && wantsQuiet(heard.text)) break
+                    continue
+                }
                 bubble.show("더 말씀하세요…")
                 heard = hear(input, hit.gate, waitChunks = 50, speaker, mic, pcmCapable.await())?.withoutName(s.assistantName)
             }
         } finally {
             confirmJob.cancel()
+            bargeIn.close()
             pcmCapable.cancel()
             mic.close()
             bubble.hide()
@@ -118,6 +137,20 @@ internal class WakeConversation(private val context: Context, private val onStop
             if (u.feed(mic.read() ?: break) != Utterance.State.LISTENING) break
         }
         return u.pcm()
+    }
+
+    /**
+     * 말을 끊고 한 말. "빌레, 그만"처럼 이어서 한 말의 앞부분은 [clip]에 있어 붙여서 인식하고, 우리 목소리가 섞인 앞은 떼어 낸다.
+     * 이름만 부르고 쉬었으면 null.
+     */
+    private suspend fun hearInterruption(input: SpeechInput, gate: VoiceGate, clip: ShortArray, mic: LiveMic, name: String): Heard? {
+        val pcm = captureUtterance(mic, gate, waitChunks = 25) ?: return null
+        val said = recognizePcm(input, clip + pcm)?.afterName(name) ?: recognizePcm(input, pcm)?.withoutName(name)
+        return said?.takeIf { it.text.length >= 2 }
+    }
+
+    private fun vibrate() {
+        context.getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 
     private suspend fun confirmByVoice(
@@ -155,9 +188,7 @@ internal class WakeConversation(private val context: Context, private val onStop
         }
         // 인식기가 직접 마이크를 열어야 하니 우리 마이크는 닫는다.
         mic.close()
-        return input.listenOnce(onReady = {
-            context.getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE))
-        })
+        return input.listenOnce(onReady = ::vibrate)
     }
 
     /** 이미 녹음한 말을 인식: 받아 둔 기기 내 인식기가 있으면 그걸로, 없으면 시스템 인식기에 넘긴다. */

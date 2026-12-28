@@ -71,6 +71,9 @@ internal class LiveMic(private val mic: WakeMic) {
         }, "eve-live-mic").apply { isDaemon = true }.start()
     }
 
+    /** 다 쓰면 release로 끈다. */
+    fun attachEchoCanceler() = dev.eve.assistant.voice.attachEchoCanceler(rec)
+
     /** 다음 80ms. 마이크가 닫혔으면 null. */
     suspend fun read(): ShortArray? = ch.receiveCatching().getOrNull()
 
