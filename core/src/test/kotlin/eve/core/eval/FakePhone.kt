@@ -11,6 +11,10 @@ import eve.core.life.LifeEntry
 import eve.core.life.LifeKind
 import eve.core.life.PayKind
 import eve.core.life.SpendCategory
+import eve.core.perk.Perk
+import eve.core.perk.PerkBook
+import eve.core.perk.PerkDesk
+import eve.core.perk.PerkKind
 import java.time.ZonedDateTime
 
 /** 아무것도 실행하지 않고 그럴듯한 결과를 돌려주며, 무엇을 시켰는지 적어 둔다. */
@@ -23,6 +27,12 @@ class FakePhone : ActionExecutor {
         LifeEntry("f", "2026-12-25", -6, LifeKind.SPEND, "한빛상회", 7700.0, "원", SpendCategory.OTHER, "한빛상회", PayKind.CARD),
         LifeEntry("d", "2026-12-01", -5, LifeKind.MEASURE, "몸무게", 71.0, "kg"),
         LifeEntry("e", "2026-12-22", -4, LifeKind.MEASURE, "몸무게", 70.0, "kg"),
+    ))
+
+    private var perks = PerkBook(listOf(
+        Perk("p1", PerkKind.MEMBERSHIP, "KT 멤버십", "천 원당 100원 할인", listOf("GS25"), app = "KT 멤버십"),
+        Perk("p2", PerkKind.CARD, "신한카드", "5% 할인", listOf("편의점"), note = "전월 실적 30만 원"),
+        Perk("p3", PerkKind.COUPON, "배민 쿠폰", "3천 원 할인", listOf("배달의민족"), "2026-12-26"),
     ))
 
     override suspend fun execute(action: Action): String {
@@ -52,6 +62,7 @@ class FakePhone : ActionExecutor {
             is Action.RecallMemory -> "- 겨울에 제주도로 여행 가고 싶어 함\n- 커피를 좋아함"
             is Action.Forget -> "지움: 커피를 좋아함"
             is Action.Life -> LifeDesk.run(life, action, EVAL_NOW.toLocalDate(), actions.size.toLong()) { "e${actions.size}" }.also { o -> o.book?.let { life = it } }.reply
+            is Action.Perks -> PerkDesk.run(perks, action, EVAL_NOW.toLocalDate(), actions.size.toLong()) { "p${actions.size}" }.also { o -> o.book?.let { perks = it } }.reply
             is Action.CalendarList -> listOf(
                 Triple("2026-12-25", "$DINNER", "12월 25일(금) 19:00~21:00 저녁 약속"),
                 Triple("2026-12-26", DENTIST, "12월 26일(토) 10:00~11:00 치과"),

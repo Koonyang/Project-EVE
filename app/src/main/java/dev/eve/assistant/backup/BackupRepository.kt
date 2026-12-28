@@ -87,6 +87,7 @@ class BackupRepository(private val app: EveApp, private val phone: BackupSource,
         val data = phone.read()
         // 빈 기록장으로 백업을 올려 멀쩡한 예전 백업을 밀어내지 않는다.
         if (data.lifeLog == null) throw BackupException("생활 기록 파일을 열 수 없어 백업을 멈췄어요. 백업에서 되돌려 주세요.")
+        if (data.perks == null) throw BackupException("혜택 지갑 파일을 열 수 없어 백업을 멈췄어요. 백업에서 되돌리거나 혜택 지갑에서 새로 시작해 주세요.")
         val json = data.encode()
         val digest = BackupCrypto.sha256(json.toByteArray())
         val step = nextBackupStep(_state.value, c.vaultList().map { it.id }, digest)

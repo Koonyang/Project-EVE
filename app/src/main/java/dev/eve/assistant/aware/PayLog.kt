@@ -55,6 +55,7 @@ class PayLog(private val app: EveApp) {
             got.dropped?.let { PayNotifier.cancel(app, it) }
             got.logged?.let { PayNotifier.logged(app, it) }
             got.ask?.let { PayNotifier.ask(app, it) }
+            runCatching { PerkNotices.tellMissed(app, paid.payment) } // 혜택 지갑이 잘못돼도 결제 기록은 그대로
         } catch (_: IOException) {
             PayNotifier.failed(app)
         }

@@ -16,13 +16,13 @@ class AwareBubble(private val svc: EveAccessibilityService) {
     private val handler = Handler(Looper.getMainLooper())
     private val hideLater = Runnable { hide() }
 
-    fun show(text: String, onTap: () -> Unit) {
+    fun show(text: String, ms: Long = SHOW_MS, onTap: () -> Unit) {
         hide()
         val tv = TextView(svc).apply {
             this.text = text
             setTextColor(Color.WHITE)
             textSize = 14f
-            maxLines = 3
+            maxLines = 8
             setPadding(40, 20, 40, 20)
             background = GradientDrawable().apply { cornerRadius = 60f; setColor(0xE0202020.toInt()) }
             setOnClickListener { hide(); onTap() }
@@ -40,7 +40,7 @@ class AwareBubble(private val svc: EveAccessibilityService) {
         val wm = svc.getSystemService(WindowManager::class.java)
         if (runCatching { wm.addView(tv, lp) }.isSuccess) {
             view = tv
-            handler.postDelayed(hideLater, SHOW_MS)
+            handler.postDelayed(hideLater, ms)
         }
     }
 

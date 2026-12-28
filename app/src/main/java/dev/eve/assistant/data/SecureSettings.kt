@@ -242,6 +242,11 @@ class SecureSettings(context: Context) {
         get() = prefs.getBoolean("chat_aware", false)
         set(v) = prefs.edit().putBoolean("chat_aware", v).apply()
 
+    /** 주문 화면에서 저장한 혜택 알려주기. 저장한 혜택이 있을 때만 화면을 읽고 폰 밖으로 안 보내서 기본 켜짐. */
+    var perkAwareEnabled: Boolean
+        get() = prefs.getBoolean("perk_aware", true)
+        set(v) = prefs.edit().putBoolean("perk_aware", v).apply()
+
     /** 유튜브 광고 [건너뛰기] 자동으로 누르기. */
     var adSkipEnabled: Boolean
         get() = prefs.getBoolean("ad_skip", false)

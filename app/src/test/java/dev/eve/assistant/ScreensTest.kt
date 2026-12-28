@@ -34,7 +34,7 @@ class ScreensTest {
     @Test fun everySettingsScreenOpens() {
         var tab by mutableIntStateOf(SETTINGS_MENU)
         compose.setContent { EveTheme { SettingsHost(app, tab, onTab = { tab = it }, onBack = {}) } }
-        for (t in 0..15) {
+        for (t in 0..16) {
             compose.runOnIdle { tab = t }
             compose.waitForIdle()
             compose.onRoot().assertExists()
@@ -81,6 +81,18 @@ class ScreensTest {
         compose.onNodeWithText("적기").performClick()
         waitUntil("적힘") { compose.waitForIdle(); compose.onAllNodesWithText("지출 59,000원 · 1건").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithText("확인할 결제 1").fetchSemanticsNodes().let { org.junit.Assert.assertTrue(it.isEmpty()) }
+    }
+
+    @Test fun perkIsAddedFromTheScreen() {
+        app.perks.replace(eve.core.perk.PerkBook())
+        compose.setContent { EveTheme { SettingsHost(app, 16, onTab = {}, onBack = {}) } }
+        compose.onNodeWithText("직접 추가").performClick()
+        compose.onNodeWithText("이름").performTextReplacement("배민 쿠폰")
+        compose.onNodeWithText("저장").performClick()
+        waitUntil("빠진 것 안내") { compose.waitForIdle(); compose.onAllNodesWithText("무슨 혜택인지", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("혜택 (예: 10% 할인 최대 5천 원)").performTextReplacement("3천 원 할인")
+        compose.onNodeWithText("저장").performClick()
+        waitUntil("목록") { compose.waitForIdle(); compose.onAllNodesWithText("쿠폰  배민 쿠폰: 3천 원 할인 (어디서나)").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun answerAppearsWhileBeingWritten() {

@@ -9,6 +9,7 @@ import eve.core.life.LifeNumbers
 import eve.core.life.LifePeriod
 import eve.core.life.LifeUnits
 import eve.core.life.SpendCategory
+import eve.core.perk.PerkKind
 import eve.core.web.SearchKind
 
 private fun case(id: String, vararg turns: String, set: CaseBuilder.() -> Unit) = CaseBuilder(id, turns.toList()).apply(set).build()
@@ -169,6 +170,21 @@ val EVAL_CASES: List<EvalCase> = listOf(
         allow<Action.RecallMemory>(); allow<Action.FindContact>()
         reply("어머니") { "어머니" in it }
     },
+
+    // ---- 혜택 지갑 ----
+    case("혜택/쿠폰저장", "올리브영 5천 원 할인 쿠폰 받았어 1월 5일까지야") {
+        want<Action.SavePerk>("올리브영 쿠폰 2027-01-05") { it.kind == PerkKind.COUPON && it.until == "2027-01-05" && it.places?.any { p -> "올리브영" in p } == true }
+    },
+    case("혜택/화면저장", "이 쿠폰 저장해 줘") { want<Action.LookAtScreen>(); allow<Action.SavePerk>() },
+    case("혜택/모르면찾기", "나 우주패스 멤버십 있어") {
+        want<Action.WebSearch>("멤버십 혜택") { "우주" in it.query }
+        allow<Action.ReadPage>(); allow<Action.SavePerk>()
+    },
+    case("혜택/뭐쓰지", "편의점인데 뭐 써?") {
+        want<Action.FindPerk>("편의점") { it.where?.contains("편의점") == true }
+        reply("KT 멤버십, 확인할 조건") { "KT" in it && "실적" in it }
+    },
+    case("혜택/다쓴쿠폰", "배민 쿠폰 썼어") { want<Action.RemovePerk>("배민") { "배민" in it.target || "배달의민족" in it.target } },
 
     // ---- 기록장 ----
     case("기록/지출", "점심 9천 원") { want<Action.LogEntry>("점심 9000 식비") { it.won() == 9000L && it.category == SpendCategory.FOOD && it.date.isToday() } },
