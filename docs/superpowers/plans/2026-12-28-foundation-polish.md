@@ -14,8 +14,8 @@
 - 목소리 등록 없이 이름 호출을 켜는 경우의 안내가 그대로 뜬다 (2)
 
 ## 과제
-- [ ] **1. 한 일 기억하기 + 중지**: `core/Unfinished.kt`(+테스트), `ChatController.stop()`, `ChatScreen` 보내기↔■, `ChatControllerTest`
-- [ ] **2. 설정 저장**: 스위치류 즉시 저장, 글자 칸만 [저장], 나갈 때 확인(`UnsavedGuard`). `SettingsScreen`·`SettingsHost`·`DepartureSettings`·`AxiomSettings`·`WebSearch`·`Update`
-- [ ] **3. 시작 안내**: `core/Onboarding.kt`에 단계 순서·다음 할 일 판단, `OnboardingScreen`은 상태 읽기와 그리기
-- [ ] **4. 아이콘**: `EveIcons` 다시 그리기, 새 메뉴 아이콘 3개, 메뉴 아이콘 중복 금지 테스트, 테두리 대비
-- [ ] **5. 캐릭터**: `docs/icon-preview.html` 런처 심볼 수정 후 다시 굽기, `ui/VilleFace.kt`, 빈 대화 화면
+- [x] **1. 한 일 기억하기 + 중지**: `core/Unfinished.kt`(+테스트), `ChatController.stop()`, `ChatScreen` 보내기↔■, `ChatControllerTest`
+- [x] **2. 설정 저장**: 스위치류 즉시 저장, 글자 칸만 [저장], 나갈 때 확인(`UnsavedGuard`). `SettingsScreen`·`SettingsHost`·`DepartureSettings`·`AxiomSettings`·`WebSearch`·`Update`
+- [x] **3. 시작 안내**: `core/Onboarding.kt`에 단계 순서·다음 할 일 판단, `OnboardingScreen`은 상태 읽기와 그리기
+- [x] **4. 아이콘**: `EveIcons` 다시 그리기, 새 메뉴 아이콘 3개, 메뉴 아이콘 중복 금지 테스트, 테두리 대비
+- [x] **5. 캐릭터**: `docs/icon-preview.html` 런처 심볼 수정 후 다시 굽기, `ui/VilleFace.kt`, 빈 대화 화면

@@ -112,9 +112,11 @@ class ScreensTest {
         compose.runOnIdle { app.controller.send("안녕") }
         waitUntil("쓰는 중인 글") { app.controller.draft.value == "먼저" }
         compose.onNodeWithText("먼저").assertExists()
+        compose.onNodeWithContentDescription("답변 중지").assertExists()
         waitUntil("완성") { !app.controller.busy.value }
         compose.waitForIdle()
         compose.onNodeWithText("먼저 나중").assertExists()
+        compose.onNodeWithContentDescription("보내기").assertExists()
         server.shutdown()
     }
 

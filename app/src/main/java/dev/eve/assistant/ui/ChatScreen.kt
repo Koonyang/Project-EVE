@@ -1,11 +1,6 @@
 package dev.eve.assistant.ui
 
 import dev.eve.assistant.voice.MicState
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +17,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -42,7 +36,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -92,7 +85,10 @@ fun ChatScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (messages.isEmpty() && !busy) {
                 Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("무엇을 도와드릴까요?", style = MaterialTheme.typography.displaySmall)
+                    val listening = mic == MicState.LISTENING
+                    VilleFace(if (listening) Mood.LISTENING else Mood.IDLE, 112.dp)
+                    Spacer(Modifier.size(20.dp))
+                    Text(if (listening) "듣고 있어요" else "무엇을 도와드릴까요?", style = MaterialTheme.typography.displaySmall)
                 }
             }
             LazyColumn(
@@ -206,18 +202,12 @@ private fun WrongButton(saved: Boolean, onToggle: () -> Unit) {
 }
 
 @Composable
-private fun Thinking() {
-    val t = rememberInfiniteTransition(label = "thinking")
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-        repeat(3) { i ->
-            val a by t.animateFloat(
-                0.25f, 1f,
-                infiniteRepeatable(tween(600, delayMillis = i * 150), RepeatMode.Reverse),
-                label = "dot$i",
-            )
-            Box(Modifier.size(7.dp).alpha(a).background(EveColors.Text, CircleShape))
-        }
-    }
+private fun Thinking() = Row(
+    Modifier.padding(vertical = 4.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+) {
+    VilleFace(Mood.THINKING, 36.dp)
+    Text("생각 중…", style = MaterialTheme.typography.bodyMedium, color = EveColors.SubText)
 }
 
 @Composable
