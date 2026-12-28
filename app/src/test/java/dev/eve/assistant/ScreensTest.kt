@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -111,5 +112,59 @@ class ScreensTest {
         compose.waitForIdle()
         compose.onNodeWithText("먼저 나중").assertExists()
         server.shutdown()
+    }
+
+    /** 스위치는 누르는 즉시 저장된다. */
+    @Test fun switchesSaveAtOnce() {
+        app.settings.ttsEnabled = true
+        compose.setContent { EveTheme { SettingsHost(app, 0, onTab = {}, onBack = {}) } }
+        compose.onAllNodes(isToggleable())[0].performClick()
+        compose.runOnIdle { org.junit.Assert.assertFalse(app.settings.ttsEnabled) }
+    }
+
+    /** 글자 칸을 고치고 그냥 나가면 묻고, 원래대로 되돌렸거나 저장했으면 안 묻는다. */
+    @Test fun unsavedTextIsAskedAbout() {
+        app.settings.assistantName = "빌레"
+        var tab by mutableIntStateOf(2)
+        compose.setContent { EveTheme { SettingsHost(app, tab, onTab = { tab = it }, onBack = {}) } }
+        compose.onNodeWithText("빌레").performTextReplacement("하늘")
+        compose.onNodeWithContentDescription("뒤로").performClick()
+        compose.onNodeWithText("저장하지 않고 나갈까요?").assertExists()
+        compose.onNodeWithText("계속 고치기").performClick()
+        compose.onNodeWithText("하늘").performTextReplacement("빌레")
+        compose.onNodeWithContentDescription("뒤로").performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals(SETTINGS_MENU, tab) }
+
+        compose.runOnIdle { tab = 2 }
+        compose.onNodeWithText("빌레").performTextReplacement("하늘")
+        compose.onNodeWithText("저장").performClick()
+        compose.onNodeWithContentDescription("뒤로").performClick()
+        compose.runOnIdle {
+            org.junit.Assert.assertEquals(SETTINGS_MENU, tab)
+            org.junit.Assert.assertEquals("하늘", app.settings.assistantName)
+            app.settings.assistantName = "빌레"
+        }
+    }
+
+    @Test fun leavingWithoutSavingDropsTheText() {
+        app.settings.assistantName = "빌레"
+        var tab by mutableIntStateOf(2)
+        compose.setContent { EveTheme { SettingsHost(app, tab, onTab = { tab = it }, onBack = {}) } }
+        compose.onNodeWithText("빌레").performTextReplacement("하늘")
+        compose.onNodeWithContentDescription("뒤로").performClick()
+        compose.onNodeWithText("그냥 나가기").performClick()
+        compose.runOnIdle {
+            org.junit.Assert.assertEquals(SETTINGS_MENU, tab)
+            org.junit.Assert.assertEquals("빌레", app.settings.assistantName)
+        }
+    }
+
+    /** 목소리 등록 없이 이름 호출을 켜면 먼저 등록하라고 알려 준다. */
+    @Test fun wakeWithoutEnrollmentIsExplained() {
+        app.settings.wakeEnabled = false
+        compose.setContent { EveTheme { SettingsHost(app, 2, onTab = {}, onBack = {}) } }
+        compose.onAllNodes(isToggleable())[0].performClick()
+        compose.onNodeWithText("목소리를 등록해 주세요", substring = true).assertExists()
+        app.settings.wakeEnabled = false
     }
 }

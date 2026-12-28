@@ -18,6 +18,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -73,7 +78,11 @@ fun SubTopBar(title: String, onBack: () -> Unit) {
 @Composable
 fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val current = MENU.firstNotNullOfOrNull { g -> g.items.find { it.id == tab } }
-    val toMenu = { onTab(SETTINGS_MENU) }
+    val edits = remember(tab) { Edits() }
+    var asking by remember(tab) { mutableStateOf(false) }
+    val leave = { onTab(SETTINGS_MENU) }
+    val toMenu = { if (edits.dirty) asking = true else leave() }
+    if (asking) LeaveDialog(onLeave = leave, onStay = { asking = false })
     BackHandler(enabled = current != null, onBack = toMenu)
     Column(modifier) {
         if (current == null) {
@@ -88,11 +97,11 @@ fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit
         }
         SubTopBar(current.title, toMenu)
         val content = Modifier.weight(1f).padding(16.dp)
-        when (tab) {
-            0 -> BasicSettings(app.settings, onSaved = toMenu, modifier = content)
-            1 -> PresetSettings(app.settings, onSaved = toMenu, modifier = content)
-            2 -> WakeSettings(app.settings, onSaved = toMenu, modifier = content)
-            3 -> SecuritySettings(app.settings, onSaved = toMenu, modifier = content)
+        CompositionLocalProvider(LocalEdits provides edits) { when (tab) {
+            0 -> BasicSettings(app.settings, content)
+            1 -> PresetSettings(app.settings, content)
+            2 -> WakeSettings(app.settings, content)
+            3 -> SecuritySettings(app.settings, content)
             SETTINGS_ONBOARDING -> OnboardingScreen(content)
             6 -> MemorySettings(app.controller.memory, app.controller.talks, app.settings, content)
             7 -> AxiomSettings(app, content)
@@ -106,7 +115,7 @@ fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit
             16 -> PerkScreen(app, content)
             14 -> MistakesScreen(app.controller.mistakes, content)
             else -> UpdateScreen(app, content)
-        }
+        } }
     }
 }
 

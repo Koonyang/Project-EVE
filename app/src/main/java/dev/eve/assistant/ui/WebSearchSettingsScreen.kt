@@ -21,7 +21,7 @@ import dev.eve.assistant.data.SecureSettings
 /** Tavily 검색 키. 비우면 빌레는 네이버 검색 화면을 열어 주기만 한다. */
 @Composable
 fun WebSearchSettings(settings: SecureSettings, modifier: Modifier = Modifier) {
-    var key by remember { mutableStateOf(settings.tavilyKey) }
+    val key = rememberTextEdit(settings.tavilyKey)
     var msg by remember { mutableStateOf("") }
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
@@ -29,12 +29,13 @@ fun WebSearchSettings(settings: SecureSettings, modifier: Modifier = Modifier) {
                 "app.tavily.com에 가입하면 카드 없이 키가 나와요. 한 달에 1,000번까지 무료예요. 검색어는 Tavily로 보내요.",
             style = MaterialTheme.typography.bodySmall, color = EveColors.SubText,
         )
-        OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), label = { Text("Tavily 키") }, singleLine = true,
+        OutlinedTextField(key.text, { key.text = it }, Modifier.fillMaxWidth(), label = { Text("Tavily 키") }, singleLine = true,
             visualTransformation = PasswordVisualTransformation())
-        EveButton(onClick = {
-            settings.tavilyKey = key
+        SaveButton(key) {
+            settings.tavilyKey = key.text
+            key.saved(settings.tavilyKey)
             msg = if (settings.tavilyKey.isNotBlank()) "저장했어요." else "비워 뒀어요. 검색은 네이버 화면을 열어 주는 방식으로 해요."
-        }) { Text("저장") }
+        }
         if (msg.isNotEmpty()) Text(msg, style = MaterialTheme.typography.bodySmall)
     }
 }

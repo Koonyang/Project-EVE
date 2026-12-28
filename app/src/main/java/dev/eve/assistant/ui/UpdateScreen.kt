@@ -39,7 +39,7 @@ private val ButtonShape = RoundedCornerShape(14.dp)
 @Composable
 fun UpdateScreen(app: EveApp, modifier: Modifier = Modifier) {
     val state by app.updater.state.collectAsState()
-    var token by remember { mutableStateOf("") }
+    val token = rememberTextEdit("")
     var hasToken by remember { mutableStateOf(app.settings.githubToken.isNotBlank()) }
 
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -79,14 +79,14 @@ fun UpdateScreen(app: EveApp, modifier: Modifier = Modifier) {
             color = EveColors.SubText, style = MaterialTheme.typography.bodyMedium,
         )
         OutlinedTextField(
-            token, { token = it }, Modifier.fillMaxWidth(),
+            token.text, { token.text = it }, Modifier.fillMaxWidth(),
             placeholder = { Text(if (hasToken) "저장됨 (바꾸려면 새로 입력)" else "github_pat_…") },
             visualTransformation = PasswordVisualTransformation(), singleLine = true,
             shape = RoundedCornerShape(16.dp),
         )
-        OutlinedButton(enabled = token.isNotBlank(), shape = ButtonShape, onClick = {
-            app.settings.githubToken = token
-            token = ""
+        OutlinedButton(enabled = token.text.isNotBlank(), shape = ButtonShape, onClick = {
+            app.settings.githubToken = token.text
+            token.saved("")
             hasToken = true
         }) { Text("토큰 저장") }
         CrashSection(app.crashes)
