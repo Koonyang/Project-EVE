@@ -71,6 +71,19 @@ class MemoryBookTest {
         assertEquals(listOf("커피는 라떼"), Memories.recall(b, "커피").map { it.text })
     }
 
+    @Test fun recallMatchesWordsNotWholePhrase() {
+        var b = MemoryBook()
+        listOf("매운 거 못 먹음", "제주 여행은 겨울에 가고 싶어 함", "자전거는 빨간색").forEachIndexed { i, t -> b = Memories.add(b, t, MemoryTopic.MISC, now = i.toLong(), id = ids) }
+        assertEquals(listOf("매운 거 못 먹음"), Memories.recall(b, "매운 음식").map { it.text })
+        assertEquals(listOf("제주 여행은 겨울에 가고 싶어 함"), Memories.recall(b, "여행지 추천").map { it.text })
+        // 겹치는 낱말이 없으면 나머지를 주고 AI가 뜻으로 고른다.
+        val found = Memories.recall(b, "저녁 메뉴")
+        assertEquals(emptyList(), found)
+        assertEquals(3, Memories.others(b, found).size)
+        assertTrue("- [기타] 매운 거 못 먹음" in recallText("저녁 메뉴", found, null, others = Memories.others(b, found)))
+        assertEquals(emptyList(), Memories.others(b, b.items))
+    }
+
     @Test fun migrateKeepsOrderAsTimestamps() {
         val b = Memories.migrate(listOf("이름은 수현", "", "엄마는 어머니"), now = 100)
         assertEquals(listOf("이름은 수현", "엄마는 어머니"), b.items.map { it.text })

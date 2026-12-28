@@ -41,7 +41,8 @@ class TalksTest {
         assertEquals(listOf("3"), Talks.recall(b, "제주 여행", null, 20).items.map { it.id })
         val none = Talks.recall(b, "저번에 그거", null, 20)
         assertFalse(none.matched)
-        assertEquals((12 downTo 3).map { "$it" }, none.items.map { it.id })
+        assertEquals((12 downTo 1).map { "$it" }, none.items.map { it.id })
+        assertEquals((12 downTo 1).filter { it != 3 }.map { "$it" }, Talks.recall(b, "제주 여행", null, 20).others.map { it.id })
         assertFalse(Talks.recall(b, "제주 여행", "3", 20).items.any { it.id == "3" })
     }
 

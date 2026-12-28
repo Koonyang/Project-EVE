@@ -88,11 +88,20 @@ object Memories {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
         val topic = MemoryTopic.entries.firstOrNull { it.label == q || it.name.equals(q, ignoreCase = true) }
+        val words = tokens(q)
         return book.items
-            .filter { (topic != null && it.topic == topic) || it.text.contains(q, ignoreCase = true) }
-            .sortedByDescending { it.updatedAt }
-            .take(limit)
+            .map { it to if ((topic != null && it.topic == topic) || it.text.contains(q, ignoreCase = true)) Int.MAX_VALUE else matchScore(it.text, words) }
+            .filter { it.second > 0 }
+            .sortedWith(compareByDescending<Pair<MemoryItem, Int>> { it.second }.thenByDescending { it.first.updatedAt })
+            .take(limit).map { it.first }
     }
+
+    /** 찾은 게 적을 때 AI가 뜻으로 골라 보게 함께 줄 나머지 기억(최근 것부터). */
+    fun others(book: MemoryBook, found: List<MemoryItem>, limit: Int = 30): List<MemoryItem> =
+        if (found.size >= ENOUGH) emptyList() else (book.items - found.toSet()).sortedByDescending { it.updatedAt }.take(limit)
+
+    /** 이만큼 찾았으면 나머지는 보여 주지 않는다. */
+    internal const val ENOUGH = 3
 
     fun classify(text: String): MemoryTopic =
         topicKeywords.entries.firstOrNull { (_, words) -> words.any { text.contains(it) } }?.key ?: MemoryTopic.MISC
