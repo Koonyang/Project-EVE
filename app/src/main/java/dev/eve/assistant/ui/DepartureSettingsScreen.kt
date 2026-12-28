@@ -37,9 +37,9 @@ fun DepartureSettings(app: EveApp, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val s = app.settings
     var enabled by remember { mutableStateOf(s.departureEnabled) }
-    var key by remember { mutableStateOf(s.tmapKey) }
-    var buffer by remember { mutableStateOf(s.departureBufferMin.toString()) }
-    var limit by remember { mutableStateOf(s.tmapDailyLimit.toString()) }
+    val key = rememberTextEdit(s.tmapKey)
+    val buffer = rememberTextEdit(s.departureBufferMin.toString())
+    val limit = rememberTextEdit(s.tmapDailyLimit.toString())
     var msg by remember { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) } // 권한이 바뀌면 다시 그린다
     val perms = remember {
@@ -54,11 +54,12 @@ fun DepartureSettings(app: EveApp, modifier: Modifier = Modifier) {
     LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose {} }
 
     fun save(): Boolean {
-        val b = buffer.toIntOrNull()?.takeIf { it in 0..60 }
-        val l = limit.toIntOrNull()?.takeIf { it in 1..10_000 }
+        val b = buffer.text.trim().toIntOrNull()?.takeIf { it in 0..60 }
+        val l = limit.text.trim().toIntOrNull()?.takeIf { it in 1..10_000 }
         if (b == null) { msg = "여유 시간은 0~60분으로 넣어 주세요."; return false }
         if (l == null) { msg = "하루 조회 한도는 1 이상으로 넣어 주세요."; return false }
-        s.tmapKey = key; s.departureBufferMin = b; s.tmapDailyLimit = l
+        s.tmapKey = key.text; s.departureBufferMin = b; s.tmapDailyLimit = l
+        key.saved(s.tmapKey); buffer.saved("$b"); limit.saved("$l")
         msg = "저장했어요."
         return true
     }
@@ -96,13 +97,13 @@ fun DepartureSettings(app: EveApp, modifier: Modifier = Modifier) {
                 EveButton({ openAppInfo(ctx) }) { Text("위치 '항상 허용' 설정하러 가기") }
             }
         }
-        OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), label = { Text("TMAP 앱 키") }, singleLine = true,
+        OutlinedTextField(key.text, { key.text = it }, Modifier.fillMaxWidth(), label = { Text("TMAP 앱 키") }, singleLine = true,
             visualTransformation = PasswordVisualTransformation())
         Text("openapi.sk.com에서 앱을 만들고 'TMAP 대중교통'(길찾기)과 'TMAP'(장소 찾기) 상품을 둘 다 신청하세요.",
             style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
         val number = KeyboardOptions(keyboardType = KeyboardType.Number)
-        OutlinedTextField(buffer, { buffer = it }, Modifier.fillMaxWidth(), label = { Text("여유 시간(분)") }, singleLine = true, keyboardOptions = number)
-        OutlinedTextField(limit, { limit = it }, Modifier.fillMaxWidth(), label = { Text("하루 조회 한도(신청한 상품에 맞게)") }, singleLine = true, keyboardOptions = number)
+        OutlinedTextField(buffer.text, { buffer.text = it }, Modifier.fillMaxWidth(), label = { Text("여유 시간(분)") }, singleLine = true, keyboardOptions = number)
+        OutlinedTextField(limit.text, { limit.text = it }, Modifier.fillMaxWidth(), label = { Text("하루 조회 한도(신청한 상품에 맞게)") }, singleLine = true, keyboardOptions = number)
         EveButton({ if (save()) app.departures.wake() }) { Text("저장") }
         if (msg.isNotEmpty()) Text(msg, style = MaterialTheme.typography.bodySmall)
     }

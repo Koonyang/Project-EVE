@@ -143,9 +143,10 @@ RES.mkdir(parents=True, exist_ok=True)
 (RES / "ic_stat_resting.xml").write_text(vector(resting))
 
 # 런처 테마 아이콘(Android 13+)용 모노크롬 레이어: 108dp 캔버스 가운데에 일하는 중 실루엣
-mono = vector(working).replace('android:width="24dp" android:height="24dp"', 'android:width="108dp" android:height="108dp"')
+# 런처처럼 위성을 빼고 크게.
+mono = vector(fill(BODY, True) + fill(EARS) + fill(EYES_OPEN) + stroke(RING, 1.2)).replace('android:width="24dp" android:height="24dp"', 'android:width="108dp" android:height="108dp"')
 mono = mono.replace('android:viewportWidth="24" android:viewportHeight="24">\n',
-                    'android:viewportWidth="24" android:viewportHeight="24">\n  <group android:scaleX="0.6" android:scaleY="0.6" android:translateX="4.8" android:translateY="4.8">\n')
+                    'android:viewportWidth="24" android:viewportHeight="24">\n  <group android:scaleX="0.72" android:scaleY="0.72" android:translateX="4.33" android:translateY="2.78">\n')
 mono = mono.replace('</vector>', '  </group>\n</vector>').replace('#FFFFFFFF', '#FF000000')
 (RES / "ic_launcher_monochrome.xml").write_text(mono)
 if "--svg" in sys.argv:  # 미리보기 페이지용 SVG 조각

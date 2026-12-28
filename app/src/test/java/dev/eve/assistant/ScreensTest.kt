@@ -7,6 +7,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.performScrollTo
+import dev.eve.assistant.ui.SETTINGS_ONBOARDING
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -107,9 +112,82 @@ class ScreensTest {
         compose.runOnIdle { app.controller.send("안녕") }
         waitUntil("쓰는 중인 글") { app.controller.draft.value == "먼저" }
         compose.onNodeWithText("먼저").assertExists()
+        compose.onNodeWithContentDescription("답변 중지").assertExists()
         waitUntil("완성") { !app.controller.busy.value }
         compose.waitForIdle()
         compose.onNodeWithText("먼저 나중").assertExists()
+        compose.onNodeWithContentDescription("보내기").assertExists()
         server.shutdown()
+    }
+
+    /** 스위치는 누르는 즉시 저장된다. */
+    @Test fun switchesSaveAtOnce() {
+        app.settings.ttsEnabled = true
+        compose.setContent { EveTheme { SettingsHost(app, 0, onTab = {}, onBack = {}) } }
+        compose.onAllNodes(isToggleable())[0].performClick()
+        compose.runOnIdle { org.junit.Assert.assertFalse(app.settings.ttsEnabled) }
+    }
+
+    /** 글자 칸을 고치고 그냥 나가면 묻고, 원래대로 되돌렸거나 저장했으면 안 묻는다. */
+    @Test fun unsavedTextIsAskedAbout() {
+        app.settings.assistantName = "빌레"
+        var tab by mutableIntStateOf(2)
+        compose.setContent { EveTheme { SettingsHost(app, tab, onTab = { tab = it }, onBack = {}) } }
+        compose.onNodeWithText("빌레").performTextReplacement("하늘")
+        compose.onNodeWithContentDescription("뒤로").performClick()
+        compose.onNodeWithText("저장하지 않고 나갈까요?").assertExists()
+        compose.onNodeWithText("계속 고치기").performClick()
+        compose.onNodeWithText("하늘").performTextReplacement("빌레")
+        compose.onNodeWithContentDescription("뒤로").performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals(SETTINGS_MENU, tab) }
+
+        compose.runOnIdle { tab = 2 }
+        compose.onNodeWithText("빌레").performTextReplacement("하늘")
+        compose.onNodeWithText("저장").performClick()
+        compose.onNodeWithContentDescription("뒤로").performClick()
+        compose.runOnIdle {
+            org.junit.Assert.assertEquals(SETTINGS_MENU, tab)
+            org.junit.Assert.assertEquals("하늘", app.settings.assistantName)
+            app.settings.assistantName = "빌레"
+        }
+    }
+
+    @Test fun leavingWithoutSavingDropsTheText() {
+        app.settings.assistantName = "빌레"
+        var tab by mutableIntStateOf(2)
+        compose.setContent { EveTheme { SettingsHost(app, tab, onTab = { tab = it }, onBack = {}) } }
+        compose.onNodeWithText("빌레").performTextReplacement("하늘")
+        compose.onNodeWithContentDescription("뒤로").performClick()
+        compose.onNodeWithText("그냥 나가기").performClick()
+        compose.runOnIdle {
+            org.junit.Assert.assertEquals(SETTINGS_MENU, tab)
+            org.junit.Assert.assertEquals("빌레", app.settings.assistantName)
+        }
+    }
+
+    /** 목소리 등록 없이 이름 호출을 켜면 먼저 등록하라고 알려 준다. */
+    @Test fun wakeWithoutEnrollmentIsExplained() {
+        app.settings.wakeEnabled = false
+        compose.setContent { EveTheme { SettingsHost(app, 2, onTab = {}, onBack = {}) } }
+        compose.onAllNodes(isToggleable())[0].performClick()
+        compose.onNodeWithText("목소리를 등록해 주세요", substring = true).assertExists()
+        app.settings.wakeEnabled = false
+    }
+
+    /** 시작 안내는 AI 연결부터 시키고, 다녀오면 끝난 표시를 하고 다음 단계로 넘어간다. */
+    @Test fun setupLeadsToTheNextStep() {
+        app.settings.apiKey = ""
+        app.settings.model = "m"
+        var tab by mutableIntStateOf(SETTINGS_ONBOARDING)
+        compose.setContent { EveTheme { SettingsHost(app, tab, onTab = { tab = it }, onBack = {}) } }
+        compose.onAllNodesWithContentDescription("완료").assertCountEquals(0)
+        compose.onNodeWithText("AI 연결하기").performClick()
+        compose.onNodeWithText("API 키").performScrollTo().performTextReplacement("k")
+        compose.onNodeWithText("저장").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("뒤로").performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals(SETTINGS_ONBOARDING, tab) }
+        compose.onAllNodesWithContentDescription("완료").assertCountEquals(1)
+        compose.onNodeWithText("AI 연결하기").assertDoesNotExist()
+        compose.onNodeWithText("아직 필요한 권한: 마이크", substring = true).assertExists()
     }
 }

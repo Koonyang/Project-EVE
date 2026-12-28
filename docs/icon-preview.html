@@ -30,8 +30,8 @@
 </head>
 <body>
 <main>
-<h1>빌레 아이콘 시안 3</h1>
-<p>흰 자기(磁器) 구체 비서와 작은 흑요석 위성. 금은 부상 장치 테에만, 하늘색은 눈빛과 부상광에만 써.</p>
+<h1>빌레 아이콘 시안 4</h1>
+<p>흰 자기(磁器) 구체 비서. 금은 부상 장치 테에만, 하늘색은 눈빛과 부상광에만 써.</p>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <defs>
@@ -113,16 +113,6 @@
     <ellipse rx="24" ry="4.6" fill="#7FD4FF" opacity=".5" filter="url(#soft2)"/>
   </symbol>
 
-  <!-- 위성 (반지름 17) -->
-  <symbol id="moon" viewBox="-30 -30 60 60" overflow="visible">
-    <circle r="17" fill="url(#obsid)"/>
-    <circle r="16.4" fill="none" stroke="#7FD4FF" stroke-width=".9" opacity=".25"/>
-    <circle cx="-9" cy="4.2" r="1.9" fill="#DDF5FF"/><circle cx="-1.6" cy="7.4" r="1.9" fill="#DDF5FF"/>
-    <ellipse cx="-6" cy="-9" rx="4" ry="2" transform="rotate(-35 -6 -9)" fill="#fff" opacity=".75"/>
-  </symbol>
-
-  <symbol id="spark" viewBox="-6 -6 12 12" overflow="visible"><path d="M0-6Q.6-.6 6 0Q.6.6 0 6Q-.6.6-6 0Q-.6-.6 0-6Z" fill="#F3D88E"/></symbol>
-
   <!-- ===== 런처 (432 = 108dp × 4) ===== -->
   <symbol id="launchBg" viewBox="0 0 432 432">
     <rect width="432" height="432" fill="url(#bg)"/>
@@ -132,13 +122,9 @@
     <use href="#launchFg" width="432" height="432"/>
   </symbol>
   <symbol id="launchFg" viewBox="0 0 432 432">
-    <ellipse cx="236" cy="190" rx="118" ry="64" transform="rotate(-32 236 190)" fill="none" stroke="#C9A24A" stroke-width=".9" stroke-dasharray="2 7" opacity=".35"/>
-    <use href="#hover" x="-90" y="-90" width="180" height="180" transform="translate(206 300)"/>
-    <use href="#whiteOrb" x="-110" y="-110" width="220" height="220" transform="translate(206 196)"/>
-    <use href="#moon" x="-30" y="-30" width="60" height="60" transform="translate(304 126)"/>
-    <use href="#spark" x="-6" y="-6" width="12" height="12" transform="translate(128 120) scale(.9)"/>
-    <use href="#spark" x="-6" y="-6" width="12" height="12" transform="translate(318 236) scale(.55)" opacity=".7"/>
-    <use href="#spark" x="-6" y="-6" width="12" height="12" transform="translate(110 250) scale(.5)" opacity=".6"/>
+    <!-- 안전 영역(가운데 반지름 132)을 꽉 채운다. 작게 봐도 보이는 것만: 구체, 눈, 부상 장치. -->
+    <use href="#hover" x="-90" y="-90" width="180" height="180" transform="translate(216 316) scale(1.1)"/>
+    <use href="#whiteOrb" x="-110" y="-110" width="220" height="220" transform="translate(216 206) scale(1.32)"/>
   </symbol>
 
   <!-- ===== 알림 (단색 24dp): 빌레 실루엣 ===== -->
@@ -174,7 +160,7 @@
 </svg>
 
 <h2>런처 아이콘</h2>
-<p>보석은 전부 뗐고, 링은 바닥의 부상 장치로 내렸어. 몸 아래쪽 푸른 빛은 이 장치에서 올라오는 빛이야. 위성은 오른쪽 위 점선 궤도를 따라 돌아.</p>
+<p>보석은 전부 뗐고, 링은 바닥의 부상 장치로 내렸어. 몸 아래쪽 푸른 빛은 이 장치에서 올라오는 빛이야. 작은 크기에서 뭉개지던 위성·궤도선·별은 빼고 구체를 키웠어.</p>
 <div class="row">
   <figure><svg class="squircle" width="320" height="320" viewBox="72 72 288 288"><use href="#launchA" width="432" height="432"/></svg><figcaption>크게</figcaption></figure>
   <figure><svg class="circle" width="96" height="96" viewBox="72 72 288 288"><use href="#launchA" width="432" height="432"/></svg><figcaption>홈 화면</figcaption></figure>

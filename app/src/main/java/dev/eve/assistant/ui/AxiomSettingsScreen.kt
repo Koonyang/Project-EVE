@@ -51,8 +51,8 @@ fun AxiomSettings(app: EveApp, modifier: Modifier = Modifier) {
     val settings = app.settings
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var url by remember { mutableStateOf(settings.axiomUrl) }
-    var key by remember { mutableStateOf(settings.axiomKey) }
+    val url = rememberTextEdit(settings.axiomUrl)
+    val key = rememberTextEdit(settings.axiomKey)
     var health by remember { mutableStateOf<AxiomHealth?>(null) }
     var testMsg by remember { mutableStateOf<String?>(null) }
     var modes by remember { mutableStateOf(featureLabel.keys.associateWith { settings.axiomMode(it) }) }
@@ -60,21 +60,25 @@ fun AxiomSettings(app: EveApp, modifier: Modifier = Modifier) {
     var confirmDelete by remember { mutableStateOf(false) }
     val status by app.axiom.status.collectAsState()
 
+    fun save() {
+        settings.axiomUrl = url.text; settings.axiomKey = key.text
+        url.saved(settings.axiomUrl); key.saved(settings.axiomKey)
+        scheduleAxiomSync(ctx, settings.axiomConfigured)
+    }
+
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("엑시옴은 무거운 분석과 백업을 맡는 보조 서버예요. 꺼져 있거나 연결이 안 돼도 대화·루틴·기억·계산은 그대로 동작해요. 보조 단계의 결과는 제안으로만 오고, 승인해야 반영돼요.",
             style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("MCP 주소 (예: https://…/mcp)") }, singleLine = true)
-        OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(), label = { Text("빌레 전용 키") }, singleLine = true,
+        OutlinedTextField(url.text, { url.text = it }, Modifier.fillMaxWidth(), label = { Text("MCP 주소 (예: https://…/mcp)") }, singleLine = true)
+        OutlinedTextField(key.text, { key.text = it }, Modifier.fillMaxWidth(), label = { Text("빌레 전용 키") }, singleLine = true,
             visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
-                settings.axiomUrl = url; settings.axiomKey = key
-                scheduleAxiomSync(ctx, settings.axiomConfigured)
+                save()
                 testMsg = "저장했어요."
             }) { Text("저장") }
             OutlinedButton(onClick = {
-                settings.axiomUrl = url; settings.axiomKey = key
-                scheduleAxiomSync(ctx, settings.axiomConfigured)
+                save()
                 app.axiom.resetBreaker()
                 scope.launch {
                     testMsg = "확인 중… (서버가 자고 있으면 1분쯤 걸려요)"

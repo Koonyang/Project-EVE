@@ -5,212 +5,102 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathBuilder
-import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
+import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
 
-/** 라이브러리 없이 직접 그린 선 아이콘(24dp). 색은 Icon의 tint로. */
+/**
+ * 라이브러리 없이 직접 그린 선 아이콘. 색은 Icon의 tint로.
+ * 그리는 규칙: 24칸, 선 1.8에 둥근 끝, 상자 모서리 반지름 2, 그림은 3~21칸 안, 좌우 대칭이면 가운데는 12.
+ */
 object EveIcons {
-    private fun icon(name: String, fill: Boolean = false, block: PathBuilder.() -> Unit): ImageVector =
+    private fun icon(name: String, vararg paths: String, fill: Boolean = false): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
-            path(
+            addPath(
+                pathData = addPathNodes(paths.joinToString(" ")),
                 fill = if (fill) SolidColor(Color.Black) else null,
                 stroke = if (fill) null else SolidColor(Color.Black),
-                strokeLineWidth = 1.9f,
+                strokeLineWidth = 1.8f,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
-                pathBuilder = block,
             )
         }.build()
 
-    val Menu = icon("menu") {
-        moveTo(4f, 7f); lineTo(20f, 7f)
-        moveTo(4f, 12f); lineTo(20f, 12f)
-        moveTo(4f, 17f); lineTo(14f, 17f)
-    }
+    /** 모서리가 둥근 상자. */
+    private fun box(l: Double, t: Double, r: Double, b: Double, c: Double = 2.0) =
+        "M${l + c} ${t}H${r - c}A$c $c 0 0 1 $r ${t + c}V${b - c}A$c $c 0 0 1 ${r - c} ${b}H${l + c}A$c $c 0 0 1 $l ${b - c}V${t + c}A$c $c 0 0 1 ${l + c} ${t}Z"
 
-    val Mic = icon("mic") {
-        // 몸통
-        moveTo(9f, 6f)
-        arcTo(3f, 3f, 0f, false, true, 15f, 6f)
-        lineTo(15f, 11f)
-        arcTo(3f, 3f, 0f, false, true, 9f, 11f)
-        close()
-        // 받침
-        moveTo(5.5f, 10.5f)
-        arcTo(6.5f, 6.5f, 0f, false, false, 18.5f, 10.5f)
-        moveTo(12f, 17f); lineTo(12f, 20.5f)
-    }
+    private fun circle(x: Double, y: Double, r: Double) = "M${x - r} ${y}A$r $r 0 1 1 ${x + r} ${y}A$r $r 0 1 1 ${x - r} ${y}Z"
 
-    val Stop = icon("stop", fill = true) {
-        moveTo(8f, 7f); lineTo(16f, 7f)
-        quadTo(17f, 7f, 17f, 8f); lineTo(17f, 16f)
-        quadTo(17f, 17f, 16f, 17f); lineTo(8f, 17f)
-        quadTo(7f, 17f, 7f, 16f); lineTo(7f, 8f)
-        quadTo(7f, 7f, 8f, 7f); close()
-    }
+    private fun dot(x: Double, y: Double) = "M$x ${y}H${x + 0.01}"
 
-    val ArrowUp = icon("arrow_up") {
-        moveTo(12f, 19f); lineTo(12f, 5f)
-        moveTo(6f, 11f); lineTo(12f, 5f); lineTo(18f, 11f)
-    }
-
-    val Back = icon("back") {
-        moveTo(19f, 12f); lineTo(5f, 12f)
-        moveTo(11f, 6f); lineTo(5f, 12f); lineTo(11f, 18f)
-    }
-
-    val Plus = icon("plus") {
-        moveTo(12f, 5f); lineTo(12f, 19f)
-        moveTo(5f, 12f); lineTo(19f, 12f)
-    }
-
-    val Close = icon("close") {
-        moveTo(6f, 6f); lineTo(18f, 18f)
-        moveTo(18f, 6f); lineTo(6f, 18f)
-    }
-
-    val Play = icon("play") {
-        moveTo(8f, 5.5f); lineTo(18f, 12f); lineTo(8f, 18.5f); close()
-    }
-
-    val Settings = icon("settings") {
-        // 톱니 바깥: 8개 이빨을 가진 원형 윤곽을 선분으로 근사
-        val cx = 12f; val cy = 12f
-        val outer = 8.6f; val inner = 6.6f
-        val teeth = 8
-        for (i in 0 until teeth * 4) {
-            val a = Math.toRadians((i * 360.0 / (teeth * 4)) - 90.0 + 360.0 / (teeth * 8))
-            val r = if ((i / 2) % 2 == 0) outer else inner
-            val x = cx + (r * Math.cos(a)).toFloat()
-            val y = cy + (r * Math.sin(a)).toFloat()
-            if (i == 0) moveTo(x, y) else lineTo(x, y)
+    /** 이빨 8개짜리 톱니. 이빨 하나가 정확히 위를 보게 해 상하좌우가 대칭이다. */
+    private fun gear(): String = (0 until 8).flatMap { i ->
+        listOf(-15.0 to 6.7, -9.5 to 8.9, 9.5 to 8.9, 15.0 to 6.7).map { (d, r) ->
+            val a = Math.toRadians(i * 45.0 - 90 + d)
+            String.format(Locale.ROOT, "%.2f %.2f", 12 + r * cos(a), 12 + r * sin(a))
         }
-        close()
-        // 가운데 구멍
-        moveTo(15f, 12f)
-        arcTo(3f, 3f, 0f, true, true, 9f, 12f)
-        arcTo(3f, 3f, 0f, true, true, 15f, 12f)
-    }
+    }.joinToString("L", "M", "Z")
 
-    val Copy = icon("copy") {
-        // 뒤 장
-        moveTo(15f, 5.5f); lineTo(15f, 5f)
-        quadTo(15f, 4f, 14f, 4f); lineTo(6f, 4f)
-        quadTo(5f, 4f, 5f, 5f); lineTo(5f, 14f)
-        quadTo(5f, 15f, 6f, 15f); lineTo(6.5f, 15f)
-        // 앞 장
-        moveTo(10f, 9f); lineTo(18f, 9f)
-        quadTo(19f, 9f, 19f, 10f); lineTo(19f, 19f)
-        quadTo(19f, 20f, 18f, 20f); lineTo(10f, 20f)
-        quadTo(9f, 20f, 9f, 19f); lineTo(9f, 10f)
-        quadTo(9f, 9f, 10f, 9f); close()
-    }
-
-    val ThumbDown = icon("thumb_down") {
-        // 소매
-        moveTo(17f, 4f); lineTo(20f, 4f); lineTo(20f, 13f); lineTo(17f, 13f); close()
-        // 손
-        moveTo(17f, 13f); lineTo(13f, 20f)
-        quadTo(10.5f, 20f, 10.5f, 17.5f); lineTo(11.2f, 14.5f); lineTo(5.5f, 14.5f)
-        quadTo(3.6f, 14.5f, 4f, 12.5f); lineTo(5.3f, 5.6f)
-        quadTo(5.7f, 4f, 7.3f, 4f); lineTo(17f, 4f)
-    }
+    val Menu = icon("menu", "M4 7H20M4 12H20M4 17H14")
+    val Mic = icon("mic", box(9.0, 3.5, 15.0, 14.5, 3.0), "M5.5 11.5A6.5 6.5 0 0 0 18.5 11.5M12 18V20.5")
+    val Stop = icon("stop", box(7.0, 7.0, 17.0, 17.0), fill = true)
+    val ArrowUp = icon("arrow_up", "M12 19V5M6 11L12 5L18 11")
+    val Back = icon("back", "M19 12H5M11 6L5 12L11 18")
+    val Plus = icon("plus", "M12 5V19M5 12H19")
+    val Close = icon("close", "M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5")
+    val Check = icon("check", "M5 12.5L10 17.5L19 7")
+    val Play = icon("play", "M8 6.6V17.4A1.2 1.2 0 0 0 9.8 18.4L18.4 13A1.2 1.2 0 0 0 18.4 11L9.8 5.6A1.2 1.2 0 0 0 8 6.6Z")
+    val Settings = icon("settings", gear(), circle(12.0, 12.0, 2.8))
+    val Copy = icon("copy", box(9.0, 9.0, 20.0, 20.0), "M15 9V6A2 2 0 0 0 13 4H6A2 2 0 0 0 4 6V13A2 2 0 0 0 6 15H9")
+    val ThumbDown = icon(
+        "thumb_down",
+        "M17 4H18.8A2 2 0 0 1 20.8 6V11.5A2 2 0 0 1 18.8 13.5H17",
+        "M17 4V13.5L12.6 20A2.4 2.4 0 0 1 10 17.2L10.7 14H5.6A2 2 0 0 1 3.7 11.5L5.2 5.5A2 2 0 0 1 7.1 4Z",
+    )
 
     // ── 설정 메뉴용 ──
 
-    val Speaker = icon("speaker") {
-        moveTo(4f, 9.5f); lineTo(7.5f, 9.5f); lineTo(12f, 5.5f); lineTo(12f, 18.5f); lineTo(7.5f, 14.5f); lineTo(4f, 14.5f); close()
-        moveTo(15f, 9.5f)
-        arcTo(3.6f, 3.6f, 0f, false, true, 15f, 14.5f)
-        moveTo(17.5f, 7f)
-        arcTo(7f, 7f, 0f, false, true, 17.5f, 17f)
-    }
-
-    val Shield = icon("shield") {
-        moveTo(12f, 3.5f); lineTo(19f, 6f); lineTo(19f, 11.5f)
-        quadTo(19f, 17.5f, 12f, 20.5f)
-        quadTo(5f, 17.5f, 5f, 11.5f)
-        lineTo(5f, 6f); close()
-        moveTo(9f, 12f); lineTo(11.2f, 14.2f); lineTo(15f, 9.8f)
-    }
-
-    val Sparkle = icon("sparkle") {
-        moveTo(10.5f, 5f)
-        quadTo(11.3f, 11.7f, 18f, 12.5f)
-        quadTo(11.3f, 13.3f, 10.5f, 20f)
-        quadTo(9.7f, 13.3f, 3f, 12.5f)
-        quadTo(9.7f, 11.7f, 10.5f, 5f); close()
-        moveTo(18.5f, 3.5f); lineTo(18.5f, 7.5f)
-        moveTo(16.5f, 5.5f); lineTo(20.5f, 5.5f)
-    }
-
-    val Bookmark = icon("bookmark") {
-        moveTo(7f, 4f); lineTo(17f, 4f); lineTo(17f, 20f); lineTo(12f, 16f); lineTo(7f, 20f); close()
-    }
-
-    val Search = icon("search") {
-        moveTo(16.5f, 10.5f)
-        arcTo(6f, 6f, 0f, true, true, 4.5f, 10.5f)
-        arcTo(6f, 6f, 0f, true, true, 16.5f, 10.5f)
-        moveTo(15f, 15f); lineTo(20f, 20f)
-    }
-
-    val Chart = icon("chart") {
-        moveTo(4f, 20f); lineTo(20f, 20f)
-        moveTo(7f, 16f); lineTo(7f, 12f)
-        moveTo(12f, 16f); lineTo(12f, 5f)
-        moveTo(17f, 16f); lineTo(17f, 9f)
-    }
-
-    val Phone = icon("phone") {
-        moveTo(5f, 4f); lineTo(8.5f, 4f); lineTo(10.3f, 8.5f); lineTo(8.2f, 10.2f)
-        quadTo(10f, 14f, 13.8f, 15.8f)
-        lineTo(15.5f, 13.7f); lineTo(20f, 15.5f); lineTo(20f, 19f)
-        quadTo(20f, 20f, 19f, 20f)
-        quadTo(4f, 19.5f, 4f, 5f)
-        quadTo(4f, 4f, 5f, 4f); close()
-    }
-
-    val Alert = icon("alert") {
-        moveTo(12f, 4f); lineTo(21f, 19.5f); lineTo(3f, 19.5f); close()
-        moveTo(12f, 10f); lineTo(12f, 13.5f)
-        moveTo(12f, 16.4f); lineTo(12f, 16.5f)
-    }
-
-    val Bell = icon("bell") {
-        moveTo(5f, 17f)
-        quadTo(7f, 15f, 7f, 10f)
-        arcTo(5f, 5f, 0f, false, true, 17f, 10f)
-        quadTo(17f, 15f, 19f, 17f); close()
-        moveTo(10f, 20f); lineTo(14f, 20f)
-    }
-
-    val Calendar = icon("calendar") {
-        moveTo(5f, 6f); lineTo(19f, 6f); lineTo(19f, 20f); lineTo(5f, 20f); close()
-        moveTo(5f, 10.5f); lineTo(19f, 10.5f)
-        moveTo(8.5f, 3.5f); lineTo(8.5f, 7f)
-        moveTo(15.5f, 3.5f); lineTo(15.5f, 7f)
-    }
-
-    val Bus = icon("bus") {
-        moveTo(7f, 4f); lineTo(17f, 4f)
-        quadTo(19f, 4f, 19f, 6f); lineTo(19f, 17.5f); lineTo(5f, 17.5f); lineTo(5f, 6f)
-        quadTo(5f, 4f, 7f, 4f); close()
-        moveTo(5f, 11.5f); lineTo(19f, 11.5f)
-        moveTo(8.5f, 14.5f); lineTo(8.6f, 14.5f)
-        moveTo(15.4f, 14.5f); lineTo(15.5f, 14.5f)
-        moveTo(7.5f, 17.5f); lineTo(7.5f, 20f)
-        moveTo(16.5f, 17.5f); lineTo(16.5f, 20f)
-    }
-
-    val Flag = icon("flag") {
-        moveTo(6f, 20.5f); lineTo(6f, 4f); lineTo(18.5f, 4f); lineTo(15.5f, 8.5f); lineTo(18.5f, 13f); lineTo(6f, 13f)
-    }
-
-    val Download = icon("download") {
-        moveTo(12f, 4f); lineTo(12f, 15f)
-        moveTo(7f, 10.5f); lineTo(12f, 15.5f); lineTo(17f, 10.5f)
-        moveTo(5f, 20f); lineTo(19f, 20f)
-    }
+    val Speaker = icon(
+        "speaker",
+        "M12 5.5V18.5L7.5 15H5.5A2 2 0 0 1 3.5 13V11A2 2 0 0 1 5.5 9H7.5Z",
+        "M15.2 9.3A3.8 3.8 0 0 1 15.2 14.7M17.8 6.6A7.6 7.6 0 0 1 17.8 17.4",
+    )
+    val Shield = icon(
+        "shield",
+        "M12 3.5L17.7 5.5A2 2 0 0 1 19 7.4V11.5C19 16 16 19 12 20.5C8 19 5 16 5 11.5V7.4A2 2 0 0 1 6.3 5.5Z",
+        "M9 12L11.2 14.2L15 10",
+    )
+    val Sparkle = icon(
+        "sparkle",
+        "M10.5 5C11.2 10 13 11.8 18 12.5C13 13.2 11.2 15 10.5 20C9.8 15 8 13.2 3 12.5C8 11.8 9.8 10 10.5 5Z",
+        "M18.5 3.5V7.5M16.5 5.5H20.5",
+    )
+    /** 책갈피를 끼운 수첩. */
+    val Memory = icon("memory", box(5.0, 4.0, 19.0, 20.0), "M9.8 4V11L12 9.3L14.2 11V4")
+    /** 쿠폰. */
+    val Ticket = icon(
+        "ticket",
+        "M5.5 6H18.5A2 2 0 0 1 20.5 8V9.8A2.2 2.2 0 0 0 20.5 14.2V16A2 2 0 0 1 18.5 18H5.5A2 2 0 0 1 3.5 16V14.2A2.2 2.2 0 0 0 3.5 9.8V8A2 2 0 0 1 5.5 6Z",
+        "M14.5 9.3V10.3M14.5 13.7V14.7",
+    )
+    val Server = icon("server", box(4.0, 4.0, 20.0, 11.0), box(4.0, 13.0, 20.0, 20.0), dot(7.5, 7.5), dot(7.5, 16.5), "M12 7.5H16.5M12 16.5H16.5")
+    val Search = icon("search", circle(10.5, 10.5, 6.2), "M15 15L20 20")
+    val Chart = icon("chart", "M4 20H20M7 16V12M12 16V5M17 16V9")
+    val Phone = icon(
+        "phone",
+        "M6 4H8.2A1.5 1.5 0 0 1 9.6 5L10.7 7.8A1.5 1.5 0 0 1 10.3 9.4L9 10.5C10 12.6 11.4 14 13.5 15L14.6 13.7A1.5 1.5 0 0 1 16.2 13.3L19 14.4A1.5 1.5 0 0 1 20 15.8V18A2 2 0 0 1 18 20C10.3 20 4 13.7 4 6A2 2 0 0 1 6 4Z",
+    )
+    val Alert = icon("alert", "M10.3 5L3.6 17A2 2 0 0 0 5.3 20H18.7A2 2 0 0 0 20.4 17L13.7 5A2 2 0 0 0 10.3 5Z", "M12 9.5V13", dot(12.0, 16.4))
+    val Bell = icon(
+        "bell",
+        "M6.5 9.5A5.5 5.5 0 0 1 17.5 9.5C17.5 13.5 18.6 14.9 19.5 16A0.6 0.6 0 0 1 19 17H5A0.6 0.6 0 0 1 4.5 16C5.4 14.9 6.5 13.5 6.5 9.5Z",
+        "M10 20H14",
+    )
+    val Calendar = icon("calendar", box(4.5, 5.5, 19.5, 20.0), "M4.5 10.5H19.5M8.5 3.5V7M15.5 3.5V7")
+    val Bus = icon("bus", box(5.0, 4.0, 19.0, 17.5), "M5 11.5H19M7.5 17.5V20M16.5 17.5V20", dot(8.5, 14.5), dot(15.5, 14.5))
+    val Flag = icon("flag", "M6 20.5V4.5H18L15.2 8.8L18 13H6")
+    val Download = icon("download", "M12 4V15.5M7 10.5L12 15.5L17 10.5M5 20H19")
 }

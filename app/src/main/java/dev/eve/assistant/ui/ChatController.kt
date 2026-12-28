@@ -40,6 +40,8 @@ data class UiMessage(
     val turn: Mistake? = null,
 )
 
+private const val STOPPED = "멈췄어요."
+
 /** 앱 화면과 어시스턴트 세션이 함께 쓰는 대화 상태. 대화 원문은 메모리에만 두고, 끝나면 요약만 남긴다([talks]). */
 class ChatController(
     context: Context,
@@ -139,6 +141,8 @@ class ChatController(
     /** 루틴 재생 결과용. 대화창은 이미 닫혀 onReply가 없으므로 앱 수준에서 읽는다(설정의 읽기 옵션 따름). */
     private val routineSpeaker by lazy { Speaker(appContext, settings) }
     private var job: Job? = null
+    /** 지금 요청을 사용자가 중지 버튼으로 멈췄는지. */
+    private var stopped = false
 
     /** 요청마다 새로 만든다. 과부하나 한도 초과로 예비 모델에 넘어가면 한동안(FallbackHold) 예비 모델을 바로 쓴다. */
     private fun newChatClient(effort: eve.core.ThinkingEffort = eve.core.ThinkingEffort.AUTO) =
@@ -176,6 +180,7 @@ class ChatController(
             return
         }
         _busy.value = true
+        stopped = false
         lastUserText = t
         val sentAt = System.currentTimeMillis()
         val turn = ++draftTurn
@@ -221,16 +226,15 @@ class ChatController(
                 onReply?.invoke(out)
             } catch (e: CancellationException) {
                 dropDraft(turn)
-                rollback(talk, before)
+                val kept = settle(talk, before)
+                if (talk == talkId && stopped) add(kept?.notice(STOPPED) ?: STOPPED)
                 throw e
             } catch (e: ChatApiException) {
                 dropDraft(turn)
-                rollback(talk, before)
-                add(e.userMessage, error = true)
+                addFailure(e.userMessage, settle(talk, before))
             } catch (e: Exception) {
                 dropDraft(turn)
-                rollback(talk, before)
-                add("알 수 없는 오류: ${e.javaClass.simpleName}", error = true)
+                addFailure("알 수 없는 오류: ${e.javaClass.simpleName}", settle(talk, before))
             } finally {
                 _busy.value = false
             }
@@ -258,6 +262,7 @@ class ChatController(
     /** 부르는 말이 걸린 루틴은 AI 없이 바로 실행(무료 모델 한도 절약). */
     private fun runDirect(text: String, name: String) {
         _busy.value = true
+        stopped = false
         job = scope.launch {
             try {
                 val out = loggedExecutor.execute(Action.RunRoutine(name))
@@ -266,6 +271,7 @@ class ChatController(
                 add(out, turn = lastTurn())
                 onReply?.invoke(out)
             } catch (e: CancellationException) {
+                if (stopped) add(STOPPED)
                 throw e
             } catch (e: Exception) {
                 add("루틴 실행 오류: ${e.javaClass.simpleName}", error = true)
@@ -278,6 +284,13 @@ class ChatController(
     /** 대화 기록에 남기지 않는 안내/오류 메시지. */
     fun notice(text: String) = add(text, error = true)
 
+    /** 사용자가 누른 중지. 이미 한 일은 기록에 남고 화면에 알린다. */
+    fun stop() {
+        if (!_busy.value) return
+        stopped = true
+        cancelCurrent()
+    }
+
     /** 진행 중인 요청을 취소(핸즈프리 종료 시). */
     fun cancelCurrent() {
         job?.cancel()
@@ -285,6 +298,7 @@ class ChatController(
     }
 
     fun reset() {
+        stopped = false
         job?.cancel()
         gate.answer(false)
         talks.end()
@@ -300,11 +314,18 @@ class ChatController(
         return !s.locked || s.voiceVerified
     }
 
-    private fun rollback(talk: Int, before: List<ChatMessage>) {
-        if (talk != talkId) return
+    /** 답을 끝까지 못 받은 차례를 정리한다. 폰에 이미 한 일이 있으면 기록을 남기고 돌려주고, 없으면 그 차례를 지운다. */
+    private fun settle(talk: Int, before: List<ChatMessage>): eve.core.Unfinished.Kept? {
+        if (talk != talkId) return null // 이미 새 대화다
+        val kept = eve.core.Unfinished.keep(history)
+        val next = kept?.history ?: before
         history.clear()
-        history += before
+        history += next
+        if (kept != null) talks.answered(history)
+        return kept
     }
+
+    private fun addFailure(why: String, kept: eve.core.Unfinished.Kept?) = add(kept?.notice(why) ?: why, error = true)
 
     /** 방금 끝난 차례의 기록. [model]이 비면 AI를 안 쓴 답(계산·루틴). */
     private fun lastTurn(model: String = "", note: String? = null): Mistake? =
