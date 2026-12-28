@@ -15,6 +15,7 @@ import eve.core.calendar.describe
 import eve.core.calendar.formatEvents
 import eve.core.calendar.inWindow
 import eve.core.calendar.newTimes
+import eve.core.calendar.nextYearly
 import eve.core.calendar.storeEnd
 import eve.core.calendar.overlaps
 import eve.core.calendar.ref
@@ -56,8 +57,10 @@ class CalendarActions(
     }
 
     private fun add(a: Action.CalendarAdd): String {
-        val (begin, allDay) = storeWhen(a.start, zone) ?: return "start 형식 오류"
-        val end = a.end?.let { storeEnd(it, zone) ?: return "end 형식 오류" } ?: defaultEnd(begin, allDay)
+        val today = java.time.Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()
+        val (startText, endText) = nextYearly(a.start, a.end, a.repeat, today)
+        val (begin, allDay) = storeWhen(startText, zone) ?: return "start 형식 오류"
+        val end = endText?.let { storeEnd(it, zone) ?: return "end 형식 오류" } ?: defaultEnd(begin, allDay)
         if (end <= begin) return "끝이 시작보다 빨라요"
         val clash = if (allDay || !repo.hasRead()) emptyList() else overlaps(repo.list(begin, end), begin, end)
         val id = repo.insert(a.title, begin, end, allDay, a.place, repeatRule(a.repeat))

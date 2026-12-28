@@ -29,7 +29,7 @@ internal val calendarTools = listOf<Tool<*>>(
     tool<Action.CalendarAdd>(
         "calendar_add", "기본 캘린더에 일정을 바로 추가한다",
         text("title", "일정 제목"),
-        text("start", WHEN_DESC),
+        text("start", "$WHEN_DESC. 연도를 말하지 않았으면 매년 반복(생일 등)이라도 오늘 이후 가장 가까운 날의 연도"),
         optText("end", "$WHEN_DESC. 종일이면 마지막 날짜(포함). 없으면 1시간(종일은 하루)"),
         optText("place", "장소"),
         optText("repeat", "none|daily|weekly|monthly|yearly"),
