@@ -109,7 +109,7 @@ class ChatControllerTest {
     /** 대화가 길어 앞을 잘라낸 차례에 실패해도, 그 차례의 말과 도구 호출만 깨끗이 빠진다. */
     @Test fun failureInLongTalkLeavesNothingBehind() {
         repeat(22) { server.enqueue(answer(text("응"))); say("말$it") }
-        server.enqueue(answer(call("set_alarm", """{"hour":7,"minute":30}""")))
+        server.enqueue(answer(call("calculate", """{"expr":"1+1"}""")))
         server.enqueue(sse(failure))
         say("실패할 말 하고 또")
         assertTrue(c.messages.value.last().isError)
@@ -119,6 +119,51 @@ class ChatControllerTest {
         val last = server.takeRequest().body.readUtf8()
         assertTrue("실패할 말" !in last && "\"tool_calls\"" !in last)
         assertTrue("말21" in last && "다음" in last)
+    }
+
+    /** 알람을 맞춘 뒤 답이 끊겨도 AI는 맞춘 걸 알고, 사용자에게도 보인다. 아니면 두 번 맞춘다. */
+    @Test fun doneWorkSurvivesABrokenAnswer() {
+        server.enqueue(answer(call("set_alarm", """{"hour":7,"minute":30}""")))
+        server.enqueue(sse(failure))
+        say("7시 반 알람 맞추고 응원해줘")
+        val shown = c.messages.value.last()
+        assertTrue(shown.isError && "알람을 07:30에 맞춤" in shown.text, shown.text)
+        server.enqueue(answer(text("네")))
+        say("다시 해줘")
+        repeat(2) { server.takeRequest() }
+        val next = server.takeRequest().body.readUtf8()
+        assertTrue("7시 반 알람" in next && "알람을 07:30에 맞춤" in next, next)
+    }
+
+    @Test fun stopKeepsTheTalkClean() {
+        server.enqueue(slowSse(chunk(text("느린")), chunk(text(" 답")) + end))
+        c.send("파란 고래")
+        waitUntil("첫 조각") { c.draft.value != null }
+        c.stop()
+        waitUntil("멈춤") { !c.busy.value }
+        assertNull(c.draft.value)
+        assertEquals(listOf("파란 고래", "멈췄어요."), c.messages.value.map { it.text })
+        assertTrue(!c.messages.value.last().isError)
+        server.enqueue(answer(text("네")))
+        say("둘")
+        server.takeRequest()
+        assertTrue("파란 고래" !in server.takeRequest().body.readUtf8())
+    }
+
+    /** 확인 창에서 기다리다 멈추면 보내지 않는다. */
+    @Test fun stopWhileAskingDoesNotSend() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.SEND_SMS)
+        app.gate.setUiVisible(true)
+        server.enqueue(answer(call("send_sms", """{"to":"01012345678","body":"늦어"}""")))
+        c.send("문자")
+        waitUntil("확인 창") { app.gate.pending.value != null }
+        c.stop()
+        waitUntil("멈춤") { !c.busy.value }
+        app.gate.setUiVisible(false)
+        assertNull(app.gate.pending.value)
+        @Suppress("DEPRECATION")
+        assertNull(shadowOf(android.telephony.SmsManager.getDefault()).lastSentMultipartTextMessageParams)
+        assertTrue("멈췄어요." in c.messages.value.last().text)
     }
 
     /** 고쳐 말하면 직전 답이 도구까지 저장되고, 사이에 난 오류는 건너뛴다. 앱을 다시 켜도 남는다. */

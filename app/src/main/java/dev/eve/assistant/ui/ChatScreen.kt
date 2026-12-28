@@ -120,6 +120,7 @@ fun ChatScreen(
             busy = busy,
             onMic = onMic,
             onSend = { controller.send(input); input = "" },
+            onStop = controller::stop,
         )
     }
 }
@@ -227,6 +228,7 @@ private fun Composer(
     busy: Boolean,
     onMic: (() -> Unit)?,
     onSend: () -> Unit,
+    onStop: () -> Unit,
 ) {
     // 인식기가 실제로 듣기 시작해야 색이 켜진다. 준비 중에 한 말은 잘리므로 구분해서 보여준다.
     val listening = mic == MicState.LISTENING
@@ -267,18 +269,23 @@ private fun Composer(
                         ),
                     ) { Icon(if (micOn) EveIcons.Stop else EveIcons.Mic, contentDescription = if (micOn) "듣기 중지" else "말하기") }
                 }
-                val canSend = !busy && input.isNotBlank()
+                // 답하는 동안에는 같은 자리에서 멈출 수 있다.
                 IconButton(
-                    onClick = onSend,
-                    enabled = canSend,
+                    onClick = if (busy) onStop else onSend,
+                    enabled = busy || input.isNotBlank(),
                     modifier = Modifier.padding(start = 4.dp).size(40.dp),
                     colors = IconButtonDefaults.iconButtonColors(
-                        containerColor = EveColors.Accent,
+                        containerColor = if (busy) EveColors.Text else EveColors.Accent,
                         contentColor = EveColors.Bg,
                         disabledContainerColor = EveColors.Muted,
                         disabledContentColor = EveColors.SubText,
                     ),
-                ) { Icon(EveIcons.ArrowUp, contentDescription = "보내기", modifier = Modifier.size(20.dp)) }
+                ) {
+                    Icon(
+                        if (busy) EveIcons.Stop else EveIcons.ArrowUp,
+                        contentDescription = if (busy) "답변 중지" else "보내기", modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }
