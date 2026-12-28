@@ -7,7 +7,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.performScrollTo
+import dev.eve.assistant.ui.SETTINGS_ONBOARDING
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -166,5 +170,22 @@ class ScreensTest {
         compose.onAllNodes(isToggleable())[0].performClick()
         compose.onNodeWithText("목소리를 등록해 주세요", substring = true).assertExists()
         app.settings.wakeEnabled = false
+    }
+
+    /** 시작 안내는 AI 연결부터 시키고, 다녀오면 끝난 표시를 하고 다음 단계로 넘어간다. */
+    @Test fun setupLeadsToTheNextStep() {
+        app.settings.apiKey = ""
+        app.settings.model = "m"
+        var tab by mutableIntStateOf(SETTINGS_ONBOARDING)
+        compose.setContent { EveTheme { SettingsHost(app, tab, onTab = { tab = it }, onBack = {}) } }
+        compose.onAllNodesWithContentDescription("완료").assertCountEquals(0)
+        compose.onNodeWithText("AI 연결하기").performClick()
+        compose.onNodeWithText("API 키").performScrollTo().performTextReplacement("k")
+        compose.onNodeWithText("저장").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("뒤로").performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals(SETTINGS_ONBOARDING, tab) }
+        compose.onAllNodesWithContentDescription("완료").assertCountEquals(1)
+        compose.onNodeWithText("AI 연결하기").assertDoesNotExist()
+        compose.onNodeWithText("아직 필요한 권한: 마이크", substring = true).assertExists()
     }
 }

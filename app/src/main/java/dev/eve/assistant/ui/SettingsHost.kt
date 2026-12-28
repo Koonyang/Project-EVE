@@ -20,8 +20,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,9 +36,9 @@ import dev.eve.assistant.EveApp
 /** 설정 메뉴. 항목의 id가 settingsTab 값(순서와 무관). -1 = 메뉴 목록. */
 const val SETTINGS_MENU = -1
 const val SETTINGS_ONBOARDING = 4
-private data class MenuItem(val id: Int, val icon: ImageVector, val title: String, val desc: String)
-private data class MenuGroup(val title: String, val items: List<MenuItem>)
-private val MENU = listOf(
+internal data class MenuItem(val id: Int, val icon: ImageVector, val title: String, val desc: String)
+internal data class MenuGroup(val title: String, val items: List<MenuItem>)
+internal val MENU = listOf(
     MenuGroup("음성·호출", listOf(
         MenuItem(0, EveIcons.Speaker, "기본 설정", "답변 읽기, 목소리, 음성 인식, AI 화면 조작"),
         MenuItem(2, EveIcons.Mic, "호출", "비서 이름, 듣는 상황, 호출 감도"),
@@ -44,12 +46,12 @@ private val MENU = listOf(
     )),
     MenuGroup("AI", listOf(
         MenuItem(1, EveIcons.Sparkle, "프리셋", "AI 서비스, 모델, API 키"),
-        MenuItem(6, EveIcons.Bookmark, "기억", "나에 대해 기억하는 것 보기·지우기"),
+        MenuItem(6, EveIcons.Memory, "기억", "나에 대해 기억하는 것 보기·지우기"),
         MenuItem(15, EveIcons.Chart, "생활 기록", "지출·몸무게·운동 보기와 고치기, 결제 문자 자동 기록"),
-        MenuItem(16, EveIcons.Bookmark, "혜택 지갑", "쿠폰·멤버십·카드 혜택, 주문 화면에서 알려주기"),
+        MenuItem(16, EveIcons.Ticket, "혜택 지갑", "쿠폰·멤버십·카드 혜택, 주문 화면에서 알려주기"),
         MenuItem(11, EveIcons.Search, "웹 검색", "Tavily 검색 키"),
         MenuItem(14, EveIcons.ThumbDown, "틀린 답 모음", "틀렸다고 누르거나 고쳐 말한 답 보기·복사"),
-        MenuItem(7, EveIcons.Chart, "엑시옴", "분석 서버 연결, 사용 단계·기록"),
+        MenuItem(7, EveIcons.Server, "엑시옴", "분석 서버 연결, 사용 단계·기록"),
     )),
     MenuGroup("전화·알림", listOf(
         MenuItem(8, EveIcons.Phone, "통화 후 할 일", "통화에서 생일·약속·이동 찾아 제안"),
@@ -61,7 +63,7 @@ private val MENU = listOf(
         MenuItem(12, EveIcons.Bus, "출발 알림", "대중교통으로 나갈 시각 알려주기"),
     )),
     MenuGroup("앱", listOf(
-        MenuItem(SETTINGS_ONBOARDING, EveIcons.Flag, "시작", "처음 쓰는 방법과 권한"),
+        MenuItem(SETTINGS_ONBOARDING, EveIcons.Flag, "시작하기", "처음 쓰는 방법과 권한"),
         MenuItem(5, EveIcons.Download, "업데이트", "새 버전 확인"),
     )),
 )
@@ -80,7 +82,9 @@ fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit
     val current = MENU.firstNotNullOfOrNull { g -> g.items.find { it.id == tab } }
     val edits = remember(tab) { Edits() }
     var asking by remember(tab) { mutableStateOf(false) }
-    val leave = { onTab(SETTINGS_MENU) }
+    // 시작 안내에서 들어온 화면은 시작 안내로 돌아간다.
+    var returnTo by rememberSaveable { mutableIntStateOf(SETTINGS_MENU) }
+    val leave = { val to = returnTo; returnTo = SETTINGS_MENU; onTab(to) }
     val toMenu = { if (edits.dirty) asking = true else leave() }
     if (asking) LeaveDialog(onLeave = leave, onStay = { asking = false })
     BackHandler(enabled = current != null, onBack = toMenu)
@@ -102,7 +106,10 @@ fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit
             1 -> PresetSettings(app.settings, content)
             2 -> WakeSettings(app.settings, content)
             3 -> SecuritySettings(app.settings, content)
-            SETTINGS_ONBOARDING -> OnboardingScreen(content)
+            SETTINGS_ONBOARDING -> OnboardingScreen(
+                app, content, onStart = onBack,
+                onConnectAi = { returnTo = SETTINGS_ONBOARDING; onTab(1) },
+            )
             6 -> MemorySettings(app.controller.memory, app.controller.talks, app.settings, content)
             7 -> AxiomSettings(app, content)
             8 -> CallSettings(app, content)

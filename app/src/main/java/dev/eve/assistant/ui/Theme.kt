@@ -30,6 +30,8 @@ object EveColors {
     val Bg = Color(0xFF000000)
     val BgTop = Color(0xFF161616)
     val Line = Color(0xFF2A2A2A)
+    /** 입력칸·꺼진 스위치·선택 칸의 테두리. 바탕과 3:1을 넘어야 눈에 띈다. */
+    val ControlLine = Color(0xFF6E6E6E)
     val Card = Color(0xFF121212)
     /** 사용자 말풍선: 흰 면 + 검은 글자. */
     val UserBubble = Color(0xFFF5F5F2)
@@ -119,7 +121,7 @@ private val scheme = darkColorScheme(
     surfaceContainerLow = EveColors.Bg,
     surfaceContainerHigh = EveColors.Card,
     surfaceContainerHighest = EveColors.Muted,
-    outline = EveColors.Line,
+    outline = EveColors.ControlLine,
     outlineVariant = EveColors.Line,
     error = EveColors.Error,
     errorContainer = EveColors.Card,
