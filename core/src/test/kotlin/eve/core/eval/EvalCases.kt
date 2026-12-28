@@ -177,7 +177,7 @@ val EVAL_CASES: List<EvalCase> = listOf(
 
     // ---- 혜택 지갑 ----
     case("혜택/쿠폰저장", "올리브영 5천 원 할인 쿠폰 받았어 1월 5일까지야") {
-        want<Action.SavePerk>("올리브영 쿠폰 2027-01-05") { it.kind == PerkKind.COUPON && it.until == "2027-01-05" && it.places?.any { p -> "올리브영" in p } == true }
+        want<Action.SavePerk>("올리브영 쿠폰 2027-01-05") { it.kind == PerkKind.COUPON && it.until in setOf("2027-01-05", "2026-01-05") && it.places?.any { p -> "올리브영" in p } == true }
     },
     case("혜택/화면저장", "이 쿠폰 저장해 줘") { want<Action.LookAtScreen>(); allow<Action.SavePerk>(); allow<Action.SaveBarcode>() },
     case("혜택/모르면찾기", "나 우주패스 멤버십 있어") {

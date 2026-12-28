@@ -29,17 +29,38 @@ object PerkDesk {
     private fun save(book: PerkBook, a: Action.SavePerk, today: LocalDate, now: Long, newId: () -> String): PerkOutcome {
         require(!a.fromWeb || a.confirmed) { "웹에서 찾은 혜택은 틀릴 수 있음. 내용을 사용자에게 보여 주고, 맞다고 하면 confirmed=true로 다시 불러" }
         val old = a.target?.let { t -> one(book, t) ?: return PerkOutcome(null, many(book, t, today)) }
+        require(a.benefit == null || !empty(a.benefit, if ((a.kind ?: old?.kind) == PerkKind.COUPON) "" else a.name ?: old?.name.orEmpty())) {
+            "'${a.benefit}'만으로는 무슨 혜택인지 알 수 없어 저장하지 않음. 사용자에게 묻기 전에 지금 바로 web_search를 query='${a.name ?: old?.name} 혜택'으로 불러. " +
+                "찾은 내용을 보여 주고 맞는지 물어본 뒤 저장하고, 찾아도 없을 때만 무슨 혜택인지 물어봐"
+        }
         // 바코드만 먼저 저장해 둔 것이 있으면 거기에 혜택을 채운다.
         val stub = if (old == null) book.perks.firstOrNull { it.benefit.isEmpty() && a.name != null && BarcodeDesk.same(it.name, a.name) } else null
         val base = old ?: stub ?: Perk(newId(), PerkKind.COUPON, "", "", at = now)
         val perk = clean(base.copy(
             kind = a.kind ?: base.kind, name = a.name ?: base.name, benefit = a.benefit ?: base.benefit, places = a.places ?: base.places,
-            until = a.until ?: base.until, note = a.note ?: base.note, app = a.app ?: base.app,
+            until = a.until?.let { upcoming(it, today) } ?: base.until, note = a.note ?: base.note, app = a.app ?: base.app,
         ), today)
         if (old == null) book.perks.firstOrNull { it.copy(id = perk.id, at = perk.at, told = perk.told, missedAt = 0, code = perk.code, changing = perk.changing) == perk }
             ?.let { return PerkOutcome(null, "이미 저장돼 있음: ${line(it, today)}") }
         return PerkOutcome(put(book, perk, today), (if (old == null) "저장했음: " else "고쳤음: ") + line(perk, today))
     }
+
+    /** 연말에 "1월 5일까지"라고 하면 AI가 올해 1월로 적는다. 한 해 뒤가 반년 안이면 그날로 본다. */
+    private fun upcoming(until: String, today: LocalDate): String {
+        val day = runCatching { LocalDate.parse(until) }.getOrNull() ?: return until
+        val next = day.plusYears(1)
+        return if (day < today && next >= today && next <= today.plusMonths(6)) next.toString() else until
+    }
+
+    private val FILLER = Regex("혜택|할인|적립|멤버십|멤버쉽|회원|쿠폰|카드|포인트|서비스|제휴|전용|다양한|여러|각종|기본|제공|이용|사용|가능|있음|받기|모름|미정|없음|등")
+
+    /**
+     * "우주패스 혜택"처럼 이름과 흔한 말뿐이라 얼마나 이득인지 알 수 없는 글. AI가 모르면서 채워 넣을 때 이렇게 적는다.
+     * 쿠폰은 "무료배송 쿠폰"처럼 이름에 혜택이 들어 있을 때가 많아 [name]을 비워서 부른다.
+     */
+    internal fun empty(benefit: String, name: String): Boolean = benefit.none { it.isDigit() } &&
+        name.split(' ').filter { it.isNotEmpty() }.sortedByDescending { it.length }.fold(benefit) { s, w -> s.replace(w, "", ignoreCase = true) }
+            .replace(FILLER, "").none { it.isLetterOrDigit() }
 
     /** 말로 저장할 때와 화면에서 적을 때 같이 쓴다. */
     fun clean(p: Perk, today: LocalDate): Perk {
