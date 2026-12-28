@@ -32,12 +32,24 @@ data class LifeEntry(
     val value: Double,
     val unit: String,
     val category: SpendCategory? = null,
+    /** 결제 문자에서 온 가게 이름. 이름을 바꿔도 남아 분류를 배우고 취소를 찾는 데 쓴다. */
+    val shop: String? = null,
+    /** 결제 문자에서 왔으면 그 종류. 말로만 적은 것은 null. */
+    val pay: PayKind? = null,
 ) {
     val day: LocalDate get() = LocalDate.parse(date)
 }
 
 @Serializable
-data class LifeBook(val entries: List<LifeEntry> = emptyList()) {
+data class LifeBook(
+    val entries: List<LifeEntry> = emptyList(),
+    /** 사용자가 바꾼 가게별 분류([ShopCategory.key]). */
+    val shops: Map<String, SpendCategory> = emptyMap(),
+    /** 이미 다룬 결제 문자의 표식과 그때 시각. */
+    val marks: Map<String, Long> = emptyMap(),
+    /** 아직 답을 못 들은 결제. */
+    val asks: List<PendingPay> = emptyList(),
+) {
     fun encode(): String = EveJson.encodeToString(serializer(), this)
 
     companion object {
@@ -64,15 +76,18 @@ object LifeLog {
             val d = e.day
             val dates = setOf(e.date, "${d.monthValue}/${d.dayOfMonth}")
             val value = LifeText.value(e).replace(",", "").replace(" ", "")
-            words.all { w -> w in dates || w == value || w == value.removeSuffix(e.unit) || w in e.name || w == e.category?.label }
+            words.all { w -> w in dates || w == value || w == value.removeSuffix(e.unit) || w in e.name || e.shop?.contains(w) == true || w == e.category?.label }
         }.sortedWith(compareByDescending<LifeEntry> { it.date }.thenByDescending { it.at })
             .distinctBy { listOf(it.date, it.kind, it.name, it.value, it.unit, it.category) }
     }
 
     fun put(book: LifeBook, e: LifeEntry): LifeBook {
         val i = book.entries.indexOfFirst { it.id == e.id }
-        return LifeBook(if (i < 0) book.entries + e else book.entries.toMutableList().also { it[i] = e })
+        if (i < 0) return book.copy(entries = book.entries + e)
+        // 어디서 고치든 그 가게의 분류를 배운다.
+        val learned = if (e.shop != null && e.category != null && e.category != book.entries[i].category) book.shops + (ShopCategory.key(e.shop) to e.category) else book.shops
+        return book.copy(entries = book.entries.toMutableList().also { it[i] = e }, shops = learned)
     }
 
-    fun remove(book: LifeBook, id: String): LifeBook = LifeBook(book.entries.filterNot { it.id == id })
+    fun remove(book: LifeBook, id: String): LifeBook = book.copy(entries = book.entries.filterNot { it.id == id })
 }

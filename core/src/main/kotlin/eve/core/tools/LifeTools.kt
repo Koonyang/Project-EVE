@@ -30,10 +30,11 @@ internal val lifeTools = listOf<Tool<*>>(
         optText("date", "YYYY-MM-DD. 오늘이면 생략"),
         flag("refund", "환불받은 돈이면 true"),
         flag("confirmed", "아주 큰 금액을 사용자가 맞다고 확인했을 때만 true"),
+        flag("separate", "결제 문자로 이미 적혀 있다는 답을 듣고, 사용자가 따로 적으라고 했을 때만 true"),
         lock = LockRule.OWNER_VOICE,
     ) {
         Action.LogEntry(kind(), str("name"), said("value_text") ?: bad("value_text 누락"), category(),
-            optStr("date")?.let { date("date") }, bool("refund"), bool("confirmed"))
+            optStr("date")?.let { date("date") }, bool("refund"), bool("confirmed"), bool("separate"))
     },
     tool<Action.QueryLog>(
         "query_log", "생활 기록장에서 쓴 돈의 합계나 잰 값의 변화를 찾는다. 합계·평균·비교까지 계산해 준다",

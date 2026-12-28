@@ -48,6 +48,8 @@ sealed interface Action {
     data class LogEntry(
         val kind: LifeKind, val name: String, val valueText: String, val category: SpendCategory? = null,
         val date: String? = null, val refund: Boolean = false, val confirmed: Boolean = false,
+        /** 결제 문자로 적힌 같은 금액이 있어도 따로 적는다. */
+        val separate: Boolean = false,
     ) : Life
     data class QueryLog(val query: LifeQuery) : Life
     data class EditLog(

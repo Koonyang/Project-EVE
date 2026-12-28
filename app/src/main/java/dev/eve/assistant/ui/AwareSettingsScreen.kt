@@ -65,7 +65,7 @@ fun AwareSettings(app: EveApp, modifier: Modifier = Modifier) {
 
     LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            ToggleRow("알림 읽기", "문자·카톡 알림을 보고 광고 번호 차단, 일정 캘린더 등록을 제안해요.", notice) { on ->
+            ToggleRow("알림 읽기", "문자·카톡 알림을 보고 광고 번호 차단, 일정 캘린더 등록을 제안해요. 결제 문자는 AI로 보내지 않아요.", notice) { on ->
                 s.noticeAwareEnabled = on; notice = on
                 if (on && !listenerOn) open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
             }
@@ -115,7 +115,7 @@ fun AwareSettings(app: EveApp, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ToggleRow(title: String, desc: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ToggleRow(title: String, desc: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)

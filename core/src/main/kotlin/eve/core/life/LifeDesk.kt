@@ -35,7 +35,10 @@ object LifeDesk {
 
     private fun log(book: LifeBook, a: Action.LogEntry, today: LocalDate, now: Long, id: String): LifeOutcome {
         val e = if (a.kind == LifeKind.SPEND) {
-            LifeEntry(id, past(a.date, today), now, a.kind, a.name.trim(), spend(a.valueText, a.refund, a.confirmed), "원", a.category ?: SpendCategory.OTHER)
+            LifeEntry(id, past(a.date, today), now, a.kind, a.name.trim(), spend(a.valueText, a.refund, a.confirmed), "원", a.category ?: SpendCategory.OTHER).also { e ->
+                val paid = book.entries.lastOrNull { it.pay != null && it.date == e.date && it.value == e.value && it.value > 0 }
+                if (paid != null && !a.separate) return LifeOutcome(null, LifeText.alreadyPaid(paid))
+            }
         } else {
             val name = LifeUnits.name(a.name)
             val (v, unit) = measure(name, a.valueText)

@@ -15,6 +15,7 @@ open class EveApp : Application() {
     val axiom by lazy { dev.eve.assistant.axiom.AxiomRepository(this, settings) }
     val backup by lazy { dev.eve.assistant.backup.BackupRepository(this, dev.eve.assistant.backup.PhoneData(this)) { axiom.client } }
     val lifeLog by lazy { dev.eve.assistant.data.LifeStore(this, settings) }
+    val payLog by lazy { dev.eve.assistant.aware.PayLog(this) }
     val callFollowUps by lazy { dev.eve.assistant.call.CallFollowUpStore(this, settings) }
     val missedRelay by lazy { dev.eve.assistant.call.RelayStore(settings) }
     val calendar by lazy { dev.eve.assistant.calendar.CalendarRepo(this, settings) }

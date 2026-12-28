@@ -21,6 +21,7 @@ enum class AutoFeature(val label: String) {
     AD_SKIP("유튜브 광고 건너뛰기"),
     DEPARTURE("출발 알림"),
     USAGE_LOG("사용 기록 보내기"),
+    PAY_LOG("결제 문자 자동 기록"),
 }
 
 /**
@@ -53,6 +54,8 @@ data class BackupSettings(
     val tmapDailyLimit: Int,
     val awareExcludedApps: List<String>,
     val talkMemoryEnabled: Boolean,
+    /** 결제 문자를 바로 적어도 된다고 한 보낸 사람. null이면 이 칸이 없던 백업이라 폰의 것을 둔다. */
+    val payLogSenders: List<String>? = null,
 ) {
     val listenRules get() = ListenRules(away, sleepHours, heavyUseHours, drop, charging, headset)
 }
@@ -86,8 +89,8 @@ data class BackupData(
     fun summary(): String = "기억 ${memory.items.size}개, 루틴 ${routines.size}개, 설정" + (lifeLog?.let { ", 생활 기록 ${it.entries.size}건" } ?: "")
 
     companion object {
-        /** 2: 생활 기록. 옛 앱이 기록을 조용히 빠뜨리고 되돌리지 않게 올렸다. */
-        const val SCHEMA = 2
+        /** 2: 생활 기록. 3: 결제 문자 기록. 옛 앱이 기록을 조용히 빠뜨리고 되돌리지 않게 올렸다. */
+        const val SCHEMA = 3
 
         fun decode(json: String): BackupData {
             val schema = runCatching { EveJson.decodeFromString(Head.serializer(), json).schema }.getOrNull() ?: throw BackupUnreadable()

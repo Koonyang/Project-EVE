@@ -46,7 +46,7 @@ object QuickReply {
      * 이유나 조언을 묻거나 다른 일이 섞였으면 AI에 넘긴다.
      */
     private fun life(text: String, done: List<Pair<Action, String>>, casual: Boolean): String? {
-        if (done.isEmpty() || done.any { (a, r) -> a !is Action.Life || !r.endsWith("요.") }) return null
+        if (done.isEmpty() || done.any { (a, r) -> a !is Action.Life || !(r.endsWith("요.") || r.endsWith("요?")) }) return null
         val t = text.trim()
         if (t.length > MAX_LIFE_LENGTH || LIFE_THINK.containsMatchIn(t)) return null
         // "커피 4500원이랑 버스 1500원"은 적은 건수만큼 말한 것이다.

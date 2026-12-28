@@ -72,6 +72,17 @@ class ScreensTest {
         waitUntil("고친 금액") { compose.waitForIdle(); compose.onAllNodesWithText("지출 8,000원 · 1건").fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test fun pendingPaymentIsAnsweredFromTheScreen() {
+        app.lifeLog.replace(eve.core.life.LifeBook())
+        val p = eve.core.life.Payment("NH카드", eve.core.life.PayKind.CARD, "한빛상회", 59_000, java.time.LocalDate.now().toString(), "10:00", months = 3)
+        app.lifeLog.edit { eve.core.life.PayDesk.receive(it, p, "1", true, 1, "a")!!.book to Unit }
+        compose.setContent { EveTheme { SettingsHost(app, 15, onTab = {}, onBack = {}) } }
+        compose.onNodeWithText("확인할 결제 1").assertExists()
+        compose.onNodeWithText("적기").performClick()
+        waitUntil("적힘") { compose.waitForIdle(); compose.onAllNodesWithText("지출 59,000원 · 1건").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText("확인할 결제 1").fetchSemanticsNodes().let { org.junit.Assert.assertTrue(it.isEmpty()) }
+    }
+
     @Test fun answerAppearsWhileBeingWritten() {
         val server = MockWebServer().apply { start() }
         app.settings.baseUrl = server.url("/v1").toString()

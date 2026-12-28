@@ -188,6 +188,16 @@ val EVAL_CASES: List<EvalCase> = listOf(
         want<Action.EditLog>("8000") { it.valueText?.let(LifeNumbers::won) == 8000L && !it.delete }
         allow<Action.Remember>()
     },
+    case("기록/결제문자와겹침", "점심 7700원") {
+        want<Action.LogEntry>("7700, 따로 아님") { it.won() == 7700L && !it.separate }
+        reply("이미 적혀 있다고 되묻기") { "이미" in it }
+    },
+    case("기록/겹쳐도따로", "점심 7700원", "응 따로 적어줘") { want<Action.LogEntry>("separate") { it.won() == 7700L && it.separate } },
+    case("기록/같은거면그대로", "점심 7700원", "아니 같은 거야") {
+        want<Action.LogEntry>("7700, 따로 아님") { it.won() == 7700L && !it.separate }
+        allow<Action.EditLog>()
+        reply("두 번 적지 않기") { "적었" !in it }
+    },
     case("기록/지우기", "택시 12000원", "방금 거 지워줘") {
         want<Action.LogEntry>()
         want<Action.EditLog>("지우기") { it.delete }

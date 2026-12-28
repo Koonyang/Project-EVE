@@ -19,6 +19,7 @@ data class LifeQuery(
 /** 기록장의 답 문장. 숫자는 모두 여기서 만든다(AI가 옮기다 틀리지 않게). */
 object LifeText {
     const val MAX_LIST = 20
+    const val ALREADY_PAID = "결제 문자로 이미 적혀 있"
 
     fun won(v: Double): String = "%,d원".format(v.toLong())
 
@@ -43,6 +44,9 @@ object LifeText {
         return if (e.value < 0) "$day$what ${won(-e.value)} 환불로 적었어요." else "$day$what ${won(e.value)} 적었어요."
     }
 
+    /** 결제 문자를 적은 뒤 알림 글. 가게와 금액은 제목에 있다. */
+    fun pay(e: LifeEntry): String = e.category?.label.orEmpty().let { "$it${ro(it)} 적었어요." }
+    fun alreadyPaid(e: LifeEntry): String = "${value(e)}은 ${ALREADY_PAID}어요(${e.name}). 따로 적을까요?"
     fun edited(e: LifeEntry): String = "${line(e)}${ro(line(e))} 고쳤어요."
     fun deleted(e: LifeEntry): String = "${line(e)} 기록을 지웠어요."
 
@@ -71,7 +75,7 @@ object LifeText {
     private fun matches(e: LifeEntry, q: LifeQuery): Boolean {
         fun String.squash() = replace(" ", "").lowercase()
         return (q.category == null || e.category == q.category) &&
-            (q.word == null || q.word.squash() in e.name.squash()) &&
+            (q.word == null || q.word.squash() in e.name.squash() || e.shop?.squash()?.contains(q.word.squash()) == true) &&
             (q.name == null || q.name.squash() == e.name.squash())
     }
 
@@ -131,5 +135,5 @@ object LifeText {
     }
 
     /** 반말로. 문장 끝만 바꾼다. */
-    fun casual(text: String): String = text.replace(Regex("이에요\\.")) { "이야." }.replace(Regex("예요\\.")) { "야." }.replace(Regex("요\\.")) { "." }
+    fun casual(text: String): String = text.replace(Regex("이에요\\.")) { "이야." }.replace(Regex("예요\\.")) { "야." }.replace(Regex("요([.?])")) { it.groupValues[1] }
 }
