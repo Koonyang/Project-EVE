@@ -94,12 +94,12 @@ class BackupDataTest {
     @Test fun brokenAndNewerDataAreToldApart() {
         assertFailsWith<BackupUnreadable> { BackupData.decode("{}") }
         assertFailsWith<BackupUnreadable> { BackupData.decode("""{"schema":1}""") }
-        assertFailsWith<BackupTooNew> { BackupData.decode("""{"schema":3,"새것":1}""") }
+        assertFailsWith<BackupTooNew> { BackupData.decode("""{"schema":4,"새것":1}""") }
     }
 
     /** 생활 기록이 생기기 전 백업도 열리고, 되돌려도 폰의 기록을 지우지 않게 null로 읽힌다. */
     @Test fun firstFormatStillOpens() {
-        val old = sampleData().encode().replace("\"schema\":2", "\"schema\":1")
+        val old = sampleData().encode().replace("\"schema\":3", "\"schema\":1")
         val d = BackupData.decode(old)
         assertNull(d.lifeLog)
         val phone = LifeBook(listOf(LifeEntry("a", "2026-12-27", 1, LifeKind.SPEND, "점심", 9000.0, "원", SpendCategory.FOOD)))

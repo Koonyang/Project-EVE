@@ -40,7 +40,7 @@ private val MENU = listOf(
     MenuGroup("AI", listOf(
         MenuItem(1, EveIcons.Sparkle, "프리셋", "AI 서비스, 모델, API 키"),
         MenuItem(6, EveIcons.Bookmark, "기억", "나에 대해 기억하는 것 보기·지우기"),
-        MenuItem(15, EveIcons.Chart, "생활 기록", "말로 적은 지출·몸무게·운동 보기, 고치기"),
+        MenuItem(15, EveIcons.Chart, "생활 기록", "지출·몸무게·운동 보기와 고치기, 결제 문자 자동 기록"),
         MenuItem(11, EveIcons.Search, "웹 검색", "Tavily 검색 키"),
         MenuItem(14, EveIcons.ThumbDown, "틀린 답 모음", "틀렸다고 누르거나 고쳐 말한 답 보기·복사"),
         MenuItem(7, EveIcons.Chart, "엑시옴", "분석 서버 연결, 사용 단계·기록"),

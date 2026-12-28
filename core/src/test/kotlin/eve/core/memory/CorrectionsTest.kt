@@ -37,6 +37,11 @@ class CorrectionsTest {
         assertTrue(note.length <= Memories.MAX_LEN)
     }
 
+    @Test fun answeringTheDuplicateQuestionIsNotACorrection() {
+        val asked = listOf(ChatMessage("assistant", "9,000원은 결제 문자로 이미 적혀 있어(김밥나라). 따로 적을까?"))
+        assertNull(Corrections.noteFor(asked, "아니 같은 거야"))
+    }
+
     @Test fun noteFitsLongText() {
         val h = listOf(ChatMessage("assistant", "가".repeat(500)))
         assertTrue(Corrections.noteFor(h, "아니 " + "나".repeat(500))!!.length <= Memories.MAX_LEN)

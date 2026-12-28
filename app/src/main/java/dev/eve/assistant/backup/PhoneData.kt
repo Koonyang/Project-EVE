@@ -37,6 +37,7 @@ class PhoneData(private val app: EveApp) : BackupSource {
                 wakeThreshold = s.wakeThreshold, speakerThreshold = s.speakerThreshold, styleEndings = s.styleEndings,
                 departureBufferMin = s.departureBufferMin, tmapDailyLimit = s.tmapDailyLimit,
                 awareExcludedApps = s.awareExcludedApps.sorted(), talkMemoryEnabled = s.talkMemoryEnabled,
+                payLogSenders = s.payLogSenders.sorted(),
             ),
             relay = BackupRelay(relay.watched, relay.emergency, relay.tellEmergency, relay.siren),
             enabled = AutoFeature.entries.filterTo(sortedSetOf(), ::isOn),
@@ -57,6 +58,7 @@ class PhoneData(private val app: EveApp) : BackupSource {
             s.listenRules = b.listenRules; s.wakeThreshold = b.wakeThreshold; s.speakerThreshold = b.speakerThreshold
             s.styleEndings = b.styleEndings; s.departureBufferMin = b.departureBufferMin; s.tmapDailyLimit = b.tmapDailyLimit
             s.awareExcludedApps = b.awareExcludedApps.toSet(); s.talkMemoryEnabled = b.talkMemoryEnabled
+            b.payLogSenders?.let { s.payLogSenders = it.toSet() }
         }
         app.missedRelay.update {
             it.copy(watched = data.relay.watched, emergency = data.relay.emergency,
@@ -77,6 +79,7 @@ class PhoneData(private val app: EveApp) : BackupSource {
         AutoFeature.AD_SKIP -> s.adSkipEnabled
         AutoFeature.DEPARTURE -> s.departureEnabled
         AutoFeature.USAGE_LOG -> s.usageLogEnabled
+        AutoFeature.PAY_LOG -> app.payLog.enabled
     }
 
     /** 다시 켤 때는 지금부터 본다. 꺼져 있던 사이의 통화·부재중에 뒤늦게 반응하지 않게. */
@@ -93,6 +96,7 @@ class PhoneData(private val app: EveApp) : BackupSource {
             AutoFeature.AD_SKIP -> s.adSkipEnabled = on
             AutoFeature.DEPARTURE -> app.departures.setEnabled(on)
             AutoFeature.USAGE_LOG -> s.usageLogEnabled = on
+            AutoFeature.PAY_LOG -> app.payLog.enabled = on
         }
     }
 }

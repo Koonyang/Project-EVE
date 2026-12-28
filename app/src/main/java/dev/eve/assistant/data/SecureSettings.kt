@@ -222,6 +222,16 @@ class SecureSettings(context: Context) {
         get() = prefs.getBoolean("notice_aware", false)
         set(v) = prefs.edit().putBoolean("notice_aware", v).apply()
 
+    /** 결제 문자 자동 기록을 켠 시각. 이보다 먼저 온 문자는 안 적는다. null이면 꺼짐. */
+    var payLogSince: Long?
+        get() = prefs.getLong("pay_log_since", 0).takeIf { it > 0 }
+        set(v) = prefs.edit().putLong("pay_log_since", v ?: 0).apply()
+
+    /** 결제 문자를 묻지 않고 적어도 된다고 한 보낸 사람. */
+    var payLogSenders: Set<String>
+        get() = prefs.getStringSet("pay_log_senders", null)?.toSet().orEmpty()
+        set(v) = prefs.edit().putStringSet("pay_log_senders", v).apply()
+
     /** 보고 있는 화면에서 일정을 찾아 제안 + "이거 봐줘". 기본 꺼짐. */
     var screenAwareEnabled: Boolean
         get() = prefs.getBoolean("screen_aware", false)

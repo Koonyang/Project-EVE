@@ -49,6 +49,13 @@ class LifeStore(context: Context, private val settings: SecureSettings) {
         return out.reply
     }
 
+    /** 읽고 고치기를 한 번에. 새 책이 null이면 저장하지 않는다. */
+    @Synchronized fun <T> edit(change: (LifeBook) -> Pair<LifeBook?, T>): T {
+        val (book, result) = change(opened())
+        book?.let(::save)
+        return result
+    }
+
     @Synchronized fun put(e: LifeEntry) = save(LifeLog.put(opened(), e))
     @Synchronized fun remove(id: String) = save(LifeLog.remove(opened(), id))
 

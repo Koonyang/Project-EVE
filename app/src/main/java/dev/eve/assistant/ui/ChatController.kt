@@ -157,7 +157,7 @@ class ChatController(
         security = security.copy(styleOk = matchesStyle(t, settings.styleEndings))
         talks.heard(trusted = canSeeMemories())
         // 고치는 말이면 직전 답이 틀렸다는 뜻이다.
-        if (eve.core.memory.Corrections.isCorrection(t) && canSeeMemories()) {
+        if (eve.core.memory.Corrections.noteFor(history, t) != null && canSeeMemories()) {
             _messages.value.lastOrNull { !it.fromUser && !it.isError }?.turn?.let { mistakes.addAuto(it, t) }
         }
         matchRoutine(t, routines.routines.value)?.let { r ->

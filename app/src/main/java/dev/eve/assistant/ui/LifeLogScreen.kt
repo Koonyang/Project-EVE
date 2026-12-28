@@ -1,6 +1,8 @@
 package dev.eve.assistant.ui
 
 import android.app.KeyguardManager
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,11 +33,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.eve.assistant.EveApp
+import dev.eve.assistant.aware.EveNotificationListener
 import eve.core.life.LifeBook
 import eve.core.life.LifeDesk
 import eve.core.life.LifeEntry
 import eve.core.life.LifeKind
 import eve.core.life.LifeText
+import eve.core.life.PayDesk
 import eve.core.life.SpendCategory
 import java.time.LocalDate
 import java.time.YearMonth
@@ -77,6 +81,8 @@ fun LifeLogScreen(app: EveApp, modifier: Modifier = Modifier) {
         if (book == null) {
             item { Text("기록 파일을 열 수 없어요. 엑시옴의 백업에서 되돌려 주세요. 그때까지 새로 적지 않아요.", color = MaterialTheme.colorScheme.error) }
         } else {
+            item { PayLogSection(app, book) { id, yes -> save({}) { app.payLog.answer(id, yes) } } }
+            error?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
             item {
                 Text("\"점심 9천 원\", \"몸무게 70\"처럼 말하면 적어요. 폰에 암호화해 두고, 항목을 누르면 고칠 수 있어요.",
                     style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
@@ -103,7 +109,7 @@ fun LifeLogScreen(app: EveApp, modifier: Modifier = Modifier) {
                 }
             }
         }
-        if (book == null || book.entries.isNotEmpty()) item { TextButton(onClick = { error = null; wiping = true }) { Text("모두 지우기") } }
+        if (book == null || book != LifeBook()) item { TextButton(onClick = { error = null; wiping = true }) { Text("모두 지우기") } }
     }
 
     editing?.let { e ->
@@ -120,11 +126,52 @@ fun LifeLogScreen(app: EveApp, modifier: Modifier = Modifier) {
         AlertDialog(
             onDismissRequest = { wiping = false },
             title = { Text("생활 기록 모두 지우기") },
-            text = { Text(error ?: "폰의 기록을 모두 지워요. 서버에 있는 예전 백업에는 남아 있고, 새 백업이 쌓이면 오래된 것부터 지워져요.") },
-            confirmButton = { TextButton(onClick = { save({ wiping = false }) { store.replace(LifeBook()) } }) { Text("지우기") } },
+            text = { Text(error ?: "폰의 기록과 가게별 분류, 확인할 결제를 모두 지워요. 서버에 있는 예전 백업에는 남아 있고, 새 백업이 쌓이면 오래된 것부터 지워져요.") },
+            confirmButton = { TextButton(onClick = { save({ wiping = false }) { store.replace(LifeBook()); app.payLog.startOver() } }) { Text("지우기") } },
             dismissButton = { TextButton(onClick = { wiping = false }) { Text("취소") } },
         )
     }
+}
+
+/** 결제 문자 자동 기록: 켜고 끄기, 확인할 결제, 바로 적는 번호. */
+@Composable
+private fun PayLogSection(app: EveApp, book: LifeBook, onAnswer: (id: String, yes: Boolean) -> Unit) {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(app.payLog.enabled) }
+    var consent by remember { mutableStateOf(false) }
+    var listening by remember { mutableStateOf(EveNotificationListener.isEnabled(ctx)) }
+    var senders by remember(book) { mutableStateOf(app.settings.payLogSenders) }
+    LifecycleResumeEffect(Unit) { listening = EveNotificationListener.isEnabled(ctx); onPauseOrDispose { } }
+    fun openAccess() = runCatching { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ToggleRow("결제 문자 자동 기록", "카드·휴대폰 결제 문자가 오면 바로 적어요. 헷갈리면 물어봐요.", on) { if (it) consent = true else { app.payLog.enabled = false; on = false } }
+        if (on && !listening) TextButton(onClick = { openAccess() }) { Text("알림 접근이 꺼져서 적지 못하고 있어요. 켜기", color = MaterialTheme.colorScheme.error) }
+        if (book.asks.isNotEmpty()) Text("확인할 결제 ${book.asks.size}", style = MaterialTheme.typography.titleSmall)
+        book.asks.sortedByDescending { it.at }.forEach { a ->
+            val q = PayDesk.question(book, a)
+            Text(q.title)
+            Text(q.text, style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
+            Row {
+                q.yes?.let { TextButton(onClick = { onAnswer(a.id, true) }) { Text(it) } }
+                TextButton(onClick = { onAnswer(a.id, false) }) { Text(q.no) }
+            }
+        }
+        if (on) senders.sorted().forEach { n ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("바로 적는 번호 $n", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { app.settings.payLogSenders -= n; senders = app.settings.payLogSenders }) { Text("빼기") }
+            }
+        }
+        HorizontalDivider(color = EveColors.Line)
+    }
+    if (consent) AlertDialog(
+        onDismissRequest = { consent = false },
+        title = { Text("결제 문자 자동 기록") },
+        text = { Text("지금부터 오는 문자 알림에서 결제 문자를 폰 안에서 읽어요. 날짜·가게·금액·분류만 암호화해 남기고, 문자 원문은 저장하거나 AI로 보내지 않아요. 백업을 켰다면 다른 기록처럼 암호화해 함께 백업해요.") },
+        confirmButton = { TextButton(onClick = { app.payLog.enabled = true; on = true; consent = false; if (!listening) openAccess() }) { Text("켜기") } },
+        dismissButton = { TextButton(onClick = { consent = false }) { Text("취소") } },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

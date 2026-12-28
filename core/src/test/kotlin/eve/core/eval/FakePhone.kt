@@ -9,6 +9,7 @@ import eve.core.life.LifeBook
 import eve.core.life.LifeDesk
 import eve.core.life.LifeEntry
 import eve.core.life.LifeKind
+import eve.core.life.PayKind
 import eve.core.life.SpendCategory
 import java.time.ZonedDateTime
 
@@ -19,6 +20,7 @@ class FakePhone : ActionExecutor {
         LifeEntry("a", "2026-11-20", -3, LifeKind.SPEND, "점심", 8000.0, "원", SpendCategory.FOOD),
         LifeEntry("b", "2026-12-20", -2, LifeKind.SPEND, "커피", 4500.0, "원", SpendCategory.FOOD),
         LifeEntry("c", "2026-12-24", -1, LifeKind.SPEND, "택시", 12000.0, "원", SpendCategory.TRANSPORT),
+        LifeEntry("f", "2026-12-25", -6, LifeKind.SPEND, "한빛상회", 7700.0, "원", SpendCategory.OTHER, "한빛상회", PayKind.CARD),
         LifeEntry("d", "2026-12-01", -5, LifeKind.MEASURE, "몸무게", 71.0, "kg"),
         LifeEntry("e", "2026-12-22", -4, LifeKind.MEASURE, "몸무게", 70.0, "kg"),
     ))

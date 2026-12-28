@@ -1,6 +1,7 @@
 package eve.core.memory
 
 import eve.core.ChatMessage
+import eve.core.life.LifeText
 import java.util.UUID
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -20,6 +21,8 @@ object Corrections {
     fun noteFor(history: List<ChatMessage>, userText: String): String? {
         if (!isCorrection(userText)) return null
         val prev = history.lastOrNull { it.role == "assistant" && !it.content.isNullOrBlank() }?.content ?: return null
+        // "따로 적을까요?"에 "아니 같은 거야"는 물음에 답한 것이지 실수를 고친 게 아니다.
+        if (LifeText.ALREADY_PAID in prev) return null
         val p = prev.replace('\n', ' ').trim().take(70)
         val u = userText.replace('\n', ' ').trim().take(100)
         return "빌레가 '$p'라고 했다가 사용자가 고침: $u".take(Memories.MAX_LEN)
