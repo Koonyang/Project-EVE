@@ -1,6 +1,9 @@
 package eve.core
 
 import eve.core.calendar.CalScope
+import eve.core.life.LifeKind
+import eve.core.life.LifeQuery
+import eve.core.life.SpendCategory
 import eve.core.memory.MemoryTopic
 import eve.core.web.SearchKind
 
@@ -13,6 +16,7 @@ sealed interface Action {
     sealed interface Apps : Action
     sealed interface Screen : Action
     sealed interface Memory : Action
+    sealed interface Life : Action
     sealed interface Calendar : Action
     sealed interface Web : Action
     sealed interface Travel : Action
@@ -39,6 +43,17 @@ sealed interface Action {
     data class Remember(val fact: String, val topic: MemoryTopic? = null) : Memory
     data class Forget(val fact: String) : Memory
     data class RecallMemory(val query: String) : Memory
+
+    /** valueText는 말한 그대로("9천 원"). 숫자는 앱이 읽는다. date: YYYY-MM-DD, null이면 오늘. */
+    data class LogEntry(
+        val kind: LifeKind, val name: String, val valueText: String, val category: SpendCategory? = null,
+        val date: String? = null, val refund: Boolean = false, val confirmed: Boolean = false,
+    ) : Life
+    data class QueryLog(val query: LifeQuery) : Life
+    data class EditLog(
+        val target: String, val valueText: String? = null, val name: String? = null, val category: SpendCategory? = null,
+        val date: String? = null, val delete: Boolean = false,
+    ) : Life
 
     /** from/to: YYYY-MM-DD (to 포함). */
     data class CalendarList(val from: String, val to: String) : Calendar

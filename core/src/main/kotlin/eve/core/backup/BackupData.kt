@@ -3,6 +3,7 @@ package eve.core.backup
 import eve.core.EveJson
 import eve.core.ListenRules
 import eve.core.call.RelayContact
+import eve.core.life.LifeBook
 import eve.core.memory.MemoryBook
 import eve.core.routine.Routine
 import kotlinx.serialization.Serializable
@@ -73,12 +74,20 @@ data class BackupData(
     val relay: BackupRelay = BackupRelay(),
     /** 백업할 때 켜져 있던 자동 기능. */
     val enabled: Set<AutoFeature> = emptySet(),
+    /** null이면 담지 않은 것(형식 1 백업이거나 파일을 열 수 없었음). 되돌릴 때 폰의 기록을 그대로 둔다. */
+    val lifeLog: LifeBook? = null,
 ) {
     fun encode(): String = EveJson.encodeToString(serializer(), this)
-    fun summary(): String = "기억 ${memory.items.size}개, 루틴 ${routines.size}개, 설정"
+    /** 되돌리면 사라지는, 이 백업 뒤에 폰에 적은 기록 수. */
+    fun lostEntries(phone: LifeBook?): Int {
+        val kept = lifeLog?.entries?.mapTo(HashSet()) { it.id } ?: return 0
+        return phone?.entries.orEmpty().count { it.id !in kept }
+    }
+    fun summary(): String = "기억 ${memory.items.size}개, 루틴 ${routines.size}개, 설정" + (lifeLog?.let { ", 생활 기록 ${it.entries.size}건" } ?: "")
 
     companion object {
-        const val SCHEMA = 1
+        /** 2: 생활 기록. 옛 앱이 기록을 조용히 빠뜨리고 되돌리지 않게 올렸다. */
+        const val SCHEMA = 2
 
         fun decode(json: String): BackupData {
             val schema = runCatching { EveJson.decodeFromString(Head.serializer(), json).schema }.getOrNull() ?: throw BackupUnreadable()

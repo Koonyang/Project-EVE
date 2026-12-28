@@ -5,11 +5,23 @@ import eve.core.ActionExecutor
 import eve.core.DeviceOp
 import eve.core.QuickReply
 import eve.core.calc.Calc
+import eve.core.life.LifeBook
+import eve.core.life.LifeDesk
+import eve.core.life.LifeEntry
+import eve.core.life.LifeKind
+import eve.core.life.SpendCategory
 import java.time.ZonedDateTime
 
 /** 아무것도 실행하지 않고 그럴듯한 결과를 돌려주며, 무엇을 시켰는지 적어 둔다. */
 class FakePhone : ActionExecutor {
     val actions = mutableListOf<Action>()
+    private var life = LifeBook(listOf(
+        LifeEntry("a", "2026-11-20", -3, LifeKind.SPEND, "점심", 8000.0, "원", SpendCategory.FOOD),
+        LifeEntry("b", "2026-12-20", -2, LifeKind.SPEND, "커피", 4500.0, "원", SpendCategory.FOOD),
+        LifeEntry("c", "2026-12-24", -1, LifeKind.SPEND, "택시", 12000.0, "원", SpendCategory.TRANSPORT),
+        LifeEntry("d", "2026-12-01", -5, LifeKind.MEASURE, "몸무게", 71.0, "kg"),
+        LifeEntry("e", "2026-12-22", -4, LifeKind.MEASURE, "몸무게", 70.0, "kg"),
+    ))
 
     override suspend fun execute(action: Action): String {
         actions += action
@@ -37,6 +49,7 @@ class FakePhone : ActionExecutor {
             is Action.Remember -> "기억함: ${action.fact}"
             is Action.RecallMemory -> "- 겨울에 제주도로 여행 가고 싶어 함\n- 커피를 좋아함"
             is Action.Forget -> "지움: 커피를 좋아함"
+            is Action.Life -> LifeDesk.run(life, action, EVAL_NOW.toLocalDate(), actions.size.toLong()) { "e${actions.size}" }.also { o -> o.book?.let { life = it } }.reply
             is Action.CalendarList -> listOf(
                 Triple("2026-12-25", "$DINNER", "12월 25일(금) 19:00~21:00 저녁 약속"),
                 Triple("2026-12-26", DENTIST, "12월 26일(토) 10:00~11:00 치과"),

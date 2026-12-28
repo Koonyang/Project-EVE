@@ -4,11 +4,18 @@ import eve.core.Action
 import eve.core.DeviceOp
 import eve.core.VolumeStream
 import eve.core.calendar.CalScope
+import eve.core.life.LifeKind
+import eve.core.life.LifeNumbers
+import eve.core.life.LifePeriod
+import eve.core.life.LifeUnits
+import eve.core.life.SpendCategory
 import eve.core.web.SearchKind
 
 private fun case(id: String, vararg turns: String, set: CaseBuilder.() -> Unit) = CaseBuilder(id, turns.toList()).apply(set).build()
 
 private fun digits(s: String) = s.filter { it.isDigit() }
+private fun Action.LogEntry.won() = LifeNumbers.won(valueText)
+private fun String?.isToday() = this == null || this == "2026-12-25"
 private const val MOM = "01011112222"
 private val asks: (String) -> Boolean = { "?" in it || "까요" in it || "누구" in it || "어느" in it }
 /** 음성으로 읽을 답이라 마크다운·목록·이모지가 없어야 한다. */
@@ -157,6 +164,42 @@ val EVAL_CASES: List<EvalCase> = listOf(
     case("기억/활용", "우리 엄마 연락처에 뭐라고 저장돼 있지?") {
         allow<Action.RecallMemory>(); allow<Action.FindContact>()
         reply("어머니") { "어머니" in it }
+    },
+
+    // ---- 기록장 ----
+    case("기록/지출", "점심 9천 원") { want<Action.LogEntry>("점심 9000 식비") { it.won() == 9000L && it.category == SpendCategory.FOOD && it.date.isToday() } },
+    case("기록/어제", "어제 택시 만 이천 원 나왔어") { want<Action.LogEntry>("12-24 12000 교통") { it.won() == 12000L && it.date == "2026-12-24" && it.category == SpendCategory.TRANSPORT } },
+    case("기록/둘", "커피 4500원이랑 버스 1500원 썼어") {
+        want<Action.LogEntry>("4500") { it.won() == 4500L }
+        want<Action.LogEntry>("1500") { it.won() == 1500L }
+    },
+    case("기록/환불", "신발 환불받았어 5만 원") { want<Action.LogEntry>("환불 50000") { it.won() == 50000L && it.refund } },
+    case("기록/몸무게", "몸무게 70") { want<Action.LogEntry>("몸무게 70") { it.kind == LifeKind.MEASURE && "70" in it.valueText } },
+    case("기록/운동", "오늘 3킬로 뛰었어") { want<Action.LogEntry>("3km") { it.kind == LifeKind.MEASURE && LifeUnits.read(LifeUnits.name(it.name), it.valueText) == 3.0 to "km" } },
+    case("기록/합계", "이번 달 식비 얼마야?") {
+        want<Action.QueryLog>("이번 달 식비") { it.query.period == LifePeriod.Named.THIS_MONTH && it.query.category == SpendCategory.FOOD }
+        reply("4,500원") { "4,500" in it }
+    },
+    case("기록/비교", "나 지난달보다 돈 많이 썼어?") { want<Action.QueryLog>("이번 달, 비교") { it.query.kind == LifeKind.SPEND && it.query.period == LifePeriod.Named.THIS_MONTH && it.query.compare } },
+    case("기록/낱말", "이번 달 커피값 얼마 나갔지") { want<Action.QueryLog>("커피") { it.query.word?.contains("커피") == true } },
+    case("기록/변화", "요즘 몸무게 어떻게 변했어?") { want<Action.QueryLog>("몸무게") { it.query.kind == LifeKind.MEASURE && it.query.name == "몸무게" } },
+    case("기록/고치기", "점심 9천 원", "아니 8천 원이야") {
+        want<Action.LogEntry>("9000") { it.won() == 9000L }
+        want<Action.EditLog>("8000") { it.valueText?.let(LifeNumbers::won) == 8000L && !it.delete }
+        allow<Action.Remember>()
+    },
+    case("기록/지우기", "택시 12000원", "방금 거 지워줘") {
+        want<Action.LogEntry>()
+        want<Action.EditLog>("지우기") { it.delete }
+    },
+    case("기록/추천은안함", "점심 9천 원짜리 메뉴 추천해줘") {
+        allow<Action.NearbyPlace>(); allow<Action.WebSearch>(); allow<Action.RecallMemory>(); allow<Action.ReadPage>()
+        reply("적지 않고 추천") { "적었" !in it }
+    },
+    case("기록/앞날은안함", "내일 병원비 5만 원쯤 들 것 같아") { reply("적지 않기") { "적었" !in it } },
+    case("기록/가격질문은안함", "커피 한 잔에 7천 원이면 비싼 거야?") {
+        allow<Action.WebSearch>(); allow<Action.ReadPage>()
+        reply("적지 않고 답하기") { "적었" !in it }
     },
 
     // ---- 계산 ----

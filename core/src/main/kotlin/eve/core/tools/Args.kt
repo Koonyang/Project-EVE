@@ -19,6 +19,9 @@ internal fun JsonObject.int(k: String): Int = optInt(k) ?: bad("$k 누락 또는
 internal fun JsonObject.optStr(k: String): String? =
     (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() }
 
+/** true/false. 글자로 "true"를 보내는 모델도 있다. */
+internal fun JsonObject.bool(k: String): Boolean = (this[k] as? JsonPrimitive)?.content.equals("true", ignoreCase = true)
+
 internal fun JsonObject.str(k: String): String = optStr(k) ?: bad("$k 누락")
 
 internal fun JsonObject.date(k: String): String =

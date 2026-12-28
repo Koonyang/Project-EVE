@@ -15,6 +15,7 @@ object ClaimCheck {
     /** 찾아보기만 하는 도구. 이것만 불렀으면 "보냈어요"라고 할 수 없다. */
     internal val LOOKUPS = setOf(
         "find_contact", "recall_memory", "calendar_list", "web_search", "read_page", "calculate", "look_at_screen", "travel_time", "nearby_place",
+        "query_log",
     )
 
     private val FAILED = listOf("오류", CANCELLED, NEED_UNLOCK, "권한 없음", "처리할 수 있는 앱 없음")
@@ -38,10 +39,11 @@ object ClaimCheck {
     private val DONE = Regex(
         "(($DID)" +
             "|(맞춰|켜|꺼|틀어|추가해|저장해|등록해|예약해|보내|지워|옮겨|바꿔|설정해|기억해|줄여|키워|높여|낮춰)$KEPT)(어|습니다|답니다)" +
+            "|(적어|기록해)$KEPT(어|습니다)|(적었|기록했)(어|습니다)" +
             "|기억(할|해\\s?(둘|놓을|드릴))\\s?(게|께)",
     )
     /** "보냈어야", "맞췄어?"처럼 했다는 뜻이 아닌 것. */
-    private val NOT_CLAIM = Regex("(했|냈|췄|켰|껐|꿨|웠|겼|뒀)어(야|도|서)|(어|어요|습니까)\\?|(못|안)\\s?(했|$DID)|지\\s?(못|않)")
+    private val NOT_CLAIM = Regex("(했|냈|췄|켰|껐|꿨|웠|겼|뒀)어(야|도|서)|(어|어요|습니까)\\?|(못|안)\\s?(했|$DID)|지\\s?(못|않)|(보다|더|제일|가장)[^.]*적었")
     /** 이미 한 일을 묻거나 사용자가 겪은 일을 말하는 것. */
     private val ABOUT_PAST = Regex("\\?$|(했|됐|왔|갔|냈|췄|켰|껐|웠|겼|꿨|었|았|였)(어|지|나|니|냐|는데|거든|더라|다)(요)?[.!~]*$|뭐|몇|언제|누구|왜")
 }

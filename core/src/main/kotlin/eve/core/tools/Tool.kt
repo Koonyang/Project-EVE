@@ -54,6 +54,8 @@ internal fun number(name: String, desc: String) = Param(name, "integer", desc, t
 internal fun optNumber(name: String, desc: String) = Param(name, "integer", desc, false)
 internal fun optNumbers(name: String, desc: String) = Param(name, "array", desc, false)
 
+internal fun flag(name: String, desc: String) = Param(name, "boolean", desc, false)
+
 /** usage를 넣은 도구만 사용 기록에 남는다. 대화 원문·번호·검색어·주소는 넣지 말 것. */
 internal inline fun <reified A : Action> tool(
     name: String,
