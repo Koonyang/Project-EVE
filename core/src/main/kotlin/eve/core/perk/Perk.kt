@@ -14,13 +14,13 @@ enum class PerkKind(val label: String) {
     }
 }
 
-/** 혜택 하나. 쿠폰 번호나 바코드는 담지 않는다. */
+/** 혜택 하나. */
 @Serializable
 data class Perk(
     val id: String,
     val kind: PerkKind,
     val name: String,
-    /** 사람이 말한 그대로. 숫자는 [Benefit]이 읽는다. 예: "천 원당 100원 할인" */
+    /** 사람이 말한 그대로. 숫자는 [Benefit]이 읽는다. 예: "천 원당 100원 할인". 바코드만 저장했으면 빈 글. */
     val benefit: String,
     /** 쓸 수 있는 곳. 비어 있으면 어디서나. */
     val places: List<String> = emptyList(),
@@ -35,7 +35,12 @@ data class Perk(
     val told: Int = 0,
     /** 놓쳤다고 마지막으로 알린 시각. */
     val missedAt: Long = 0,
+    /** 계산대에서 찍는 바코드. AI에 보내는 글([PerkDesk.line])에는 넣지 않는다. */
+    val code: Barcode? = null,
+    /** 번호가 몇 분마다 바뀌는 바코드라 앱에서 봐야 하는지. */
+    val changing: Boolean = false,
 ) {
+    val hasCode: Boolean get() = code != null || changing
     val lastDay: LocalDate? get() = until?.let(LocalDate::parse)
     fun expired(today: LocalDate) = lastDay?.let { it < today } == true
     /** 쓸 곳을 안 적은 쿠폰은 그 앱의 쿠폰으로 본다. */

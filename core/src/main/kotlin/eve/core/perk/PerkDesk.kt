@@ -29,12 +29,14 @@ object PerkDesk {
     private fun save(book: PerkBook, a: Action.SavePerk, today: LocalDate, now: Long, newId: () -> String): PerkOutcome {
         require(!a.fromWeb || a.confirmed) { "웹에서 찾은 혜택은 틀릴 수 있음. 내용을 사용자에게 보여 주고, 맞다고 하면 confirmed=true로 다시 불러" }
         val old = a.target?.let { t -> one(book, t) ?: return PerkOutcome(null, many(book, t, today)) }
-        val base = old ?: Perk(newId(), PerkKind.COUPON, "", "", at = now)
+        // 바코드만 먼저 저장해 둔 것이 있으면 거기에 혜택을 채운다.
+        val stub = if (old == null) book.perks.firstOrNull { it.benefit.isEmpty() && a.name != null && BarcodeDesk.same(it.name, a.name) } else null
+        val base = old ?: stub ?: Perk(newId(), PerkKind.COUPON, "", "", at = now)
         val perk = clean(base.copy(
             kind = a.kind ?: base.kind, name = a.name ?: base.name, benefit = a.benefit ?: base.benefit, places = a.places ?: base.places,
             until = a.until ?: base.until, note = a.note ?: base.note, app = a.app ?: base.app,
         ), today)
-        if (old == null) book.perks.firstOrNull { it.copy(id = perk.id, at = perk.at, told = perk.told, missedAt = 0) == perk }
+        if (old == null) book.perks.firstOrNull { it.copy(id = perk.id, at = perk.at, told = perk.told, missedAt = 0, code = perk.code, changing = perk.changing) == perk }
             ?.let { return PerkOutcome(null, "이미 저장돼 있음: ${line(it, today)}") }
         return PerkOutcome(put(book, perk, today), (if (old == null) "저장했음: " else "고쳤음: ") + line(perk, today))
     }
@@ -43,7 +45,7 @@ object PerkDesk {
     fun clean(p: Perk, today: LocalDate): Perk {
         fun String?.tidy() = this?.trim()?.takeIf { it.isNotEmpty() }
         val name = requireNotNull(p.name.tidy()) { "혜택 이름이 필요함" }
-        val benefit = requireNotNull(p.benefit.tidy()) { "무슨 혜택인지 필요함. 모르면 사용자에게 묻거나 웹에서 찾아봐" }
+        val benefit = requireNotNull(p.benefit.tidy() ?: "".takeIf { p.hasCode }) { "무슨 혜택인지 필요함. 모르면 사용자에게 묻거나 웹에서 찾아봐" }
         val day = p.until.tidy()?.let { u -> requireNotNull(runCatching { LocalDate.parse(u) }.getOrNull()) { "날짜는 2026-12-28처럼 적어야 함" } }
         require(day == null || day >= today) { "이미 끝난 혜택임($day)" }
         val left = day?.let { it.toEpochDay() - today.toEpochDay() }
@@ -59,9 +61,17 @@ object PerkDesk {
         return PerkBook(kept + p)
     }
 
-    fun remove(book: PerkBook, id: String) = PerkBook(book.perks.filterNot { it.id == id })
+    /** 이름이 같은 멤버십이 바코드를 나눠 쓰고 있었으면 남은 것에 옮긴다. */
+    fun remove(book: PerkBook, id: String): PerkBook {
+        val gone = book.perks.firstOrNull { it.id == id } ?: return book
+        val rest = book.perks - gone
+        val heir = if (!gone.hasCode || gone.kind == PerkKind.COUPON) null
+            else rest.firstOrNull { it.kind != PerkKind.COUPON && BarcodeDesk.same(it.name, gone.name) }
+        if (heir == null || rest.any { it.hasCode && it.kind != PerkKind.COUPON && BarcodeDesk.same(it.name, gone.name) }) return PerkBook(rest)
+        return PerkBook(rest.map { if (it == heir) it.copy(code = gone.code, changing = gone.changing) else it })
+    }
 
-    private fun search(book: PerkBook, target: String): List<Perk> {
+    internal fun search(book: PerkBook, target: String): List<Perk> {
         if (target.trim() == "마지막") return listOfNotNull(book.perks.maxByOrNull { it.at })
         val words = target.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (words.isEmpty()) return emptyList()
@@ -81,9 +91,12 @@ object PerkDesk {
 
     /** 이득이 큰 순서. 금액이 모자라 못 쓰는 것은 끝에 둔다. */
     fun usable(book: PerkBook, where: String?, amount: Long?, today: LocalDate, broad: Boolean): List<Usable> =
-        book.perks.filter { !it.expired(today) && (where == null || PerkPlaces.matches(it, where, broad)) }
+        book.perks.filter { !it.expired(today) && (where == null || (known(it, where) && PerkPlaces.matches(it, where, broad))) }
             .map { p -> Benefit.parse(p.benefit).let { b -> Usable(p, b.saving(amount ?: maxOf(GUESS_WON, b.min ?: 0))) } }
             .sortedWith(compareByDescending<Usable> { it.saving ?: -1L }.thenBy { it.perk.lastDay ?: LocalDate.MAX })
+
+    /** 바코드만 저장해 어디서 쓰는지 모르는 것은 그 이름을 말했을 때만. */
+    private fun known(p: Perk, where: String) = p.benefit.isNotEmpty() || p.usedAt.isNotEmpty() || where.filterNot { it.isWhitespace() } in p.name.filterNot { it.isWhitespace() }
 
     private fun find(book: PerkBook, a: Action.FindPerk, today: LocalDate): String {
         if (book.perks.none { !it.expired(today) }) return "저장한 혜택이 없음. 가진 카드·멤버십·쿠폰을 말하면 저장할 수 있다고 알려 줘"
@@ -95,7 +108,7 @@ object PerkDesk {
             if (can.isNotEmpty()) add("쓸 수 있는 혜택(이득이 큰 순서, $basis 결제 기준). 함께 쓸 수 있는지는 모름:")
             can.forEachIndexed { i, u ->
                 val won = u.saving!!.takeIf { it > 0 }?.let { ", 약 ${LifeText.won(it.toDouble())} 이득" }.orEmpty()
-                add("${i + 1}. ${line(u.perk, today)}$won${u.perk.app?.let { ", 여는 앱: $it" }.orEmpty()}")
+                add("${i + 1}. ${line(u.perk, today)}$won${u.perk.app?.let { ", 여는 앱: $it" }.orEmpty()}${if (BarcodeDesk.owner(book, u.perk) != null) ", 바코드 있음" else ""}")
             }
             cannot.forEach { add("금액이 모자라 못 씀: ${line(it.perk, today)}") }
         }.joinToString("\n")
@@ -112,7 +125,7 @@ object PerkDesk {
         val paidWith = here.filter { it.perk.kind == PerkKind.CARD && sameMaker(it.perk.name, p.issuer) }
         val best = paidWith.maxOfOrNull { it.saving ?: 0L } ?: -1L
         val out = here.filter { u ->
-            u.perk.usedAt.isNotEmpty() && u !in paidWith && now - u.perk.missedAt >= MISSED_EVERY_MS &&
+            u.perk.benefit.isNotEmpty() && u.perk.usedAt.isNotEmpty() && u !in paidWith && now - u.perk.missedAt >= MISSED_EVERY_MS &&
                 (u.perk.kind != PerkKind.CARD || (u.saving ?: 0L) > best)
         }.map { it.perk }.take(3)
         if (out.isEmpty()) return null
@@ -132,7 +145,9 @@ object PerkDesk {
             p.kind == PerkKind.CARD -> "실적·한도 확인 필요"
             else -> null
         }
-        return "${p.name}: ${p.benefit} (${listOfNotNull(p.usedAt.joinToString("·").ifEmpty { "어디서나" }, p.lastDay?.let { until(it, today) }, check).joinToString(", ")})"
+        val where = p.usedAt.joinToString("·").ifEmpty { if (p.benefit.isEmpty()) null else "어디서나" }
+        val more = listOfNotNull(where, p.lastDay?.let { until(it, today) }, check).joinToString(", ")
+        return "${p.name}: ${p.benefit.ifEmpty { "바코드" }}" + if (more.isEmpty()) "" else " ($more)"
     }
 
     fun until(day: LocalDate, today: LocalDate): String = when (day.toEpochDay() - today.toEpochDay()) {

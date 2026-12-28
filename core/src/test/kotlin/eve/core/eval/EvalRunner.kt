@@ -48,7 +48,7 @@ suspend fun runCase(case: EvalCase, ai: ChatClient): EvalResult {
             reply = Agent(
                 client, phone, clock = { EVAL_NOW }, locale = Locale.KOREA,
                 routines = "등록된 루틴(run_routine으로 실행): 원신 출석(부르는 말: 출석체크, 원신 출석)",
-                screenAgent = true, screenAware = true,
+                screenAgent = true,
                 memoryBlock = "사용자에 대해 기억하는 것:\n- 엄마는 연락처에 '어머니'로 저장돼 있음\n- 커피를 좋아함",
                 onDraft = { if (it != null && first == null) first = ms() },
             ).run(history, turn)

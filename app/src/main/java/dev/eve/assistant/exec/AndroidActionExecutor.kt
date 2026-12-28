@@ -35,6 +35,8 @@ class AndroidActionExecutor(
     private val perks = PerkHandler { app.perks }
     private val screen = ScreenHandler(context, launcher, settings, screenHooks)
 
+    private val barcodes = BarcodeHandler(context, launcher, settings, { app.perks }, screenHooks.routines) { screen.run(Action.RunRoutine(it)) }
+
     private val guard = ActionGuard(
         security = securityProvider,
         confirm = { title, detail -> gate.ask(title, detail) },
@@ -54,6 +56,7 @@ class AndroidActionExecutor(
             is Action.Memory -> memories.run(action)
             is Action.Life -> life.run(action)
             is Action.Perks -> perks.run(action)
+            is Action.Barcodes -> barcodes.run(action)
             is Action.Calendar -> app.calendarActions.run(action)
             is Action.Web -> web.run(action)
             is Action.Travel -> travel.run(action)

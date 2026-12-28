@@ -29,11 +29,9 @@ class Agent(
     private val name: String = DEFAULT_NAME,
     private val routines: String = "",
     /** 실행하면 모델을 다시 부르지 않고 결과를 바로 답으로 쓰는 도구(무료 모델 한도 절약). */
-    private val terminalTools: Set<String> = setOf("run_routine", "operate_screen", "interpret"),
+    private val terminalTools: Set<String> = setOf("run_routine", "operate_screen", "interpret", "show_barcode", "save_barcode"),
     /** AI 화면 조작 사용 여부. 끄면 operate_screen 도구를 목록에서 뺀다. */
     private val screenAgent: Boolean = false,
-    /** 화면 인식("이거 봐줘") 사용 여부. 끄면 look_at_screen 도구를 목록에서 뺀다. */
-    private val screenAware: Boolean = false,
     /** 이번 요청에 고른 기억 블록(selectMemories(...).toPrompt()). 시스템 프롬프트 끝에 넣는다. */
     private val memoryBlock: String = "",
     /** 이번 말이 음성 인식 결과일 때의 안내([eve.core.voice.Heard.note]). 타자로 친 말이면 빈 문자열. */
@@ -55,7 +53,8 @@ class Agent(
     fun strongNote(): String? = router.note()
 
     private val tools = ToolCatalog.specs.filter {
-        (screenAgent || it.function.name != "operate_screen") && (screenAware || it.function.name != "look_at_screen")
+        // look_at_screen은 꺼져 있어도 남긴다. 빼면 AI가 까닭을 몰라 "화면을 볼 수 없어요"라고만 한다. 꺼졌는지는 실행할 때 알려 준다.
+        screenAgent || it.function.name != "operate_screen"
     }
 
     suspend fun run(history: MutableList<ChatMessage>, userText: String): String {
@@ -136,7 +135,8 @@ class Agent(
                     onFailure = { "오류: ${it.message}" },
                 )
                 history += ChatMessage("tool", result, toolCallId = call.id)
-                if (call.function.name in terminalTools) terminal = result
+                // 바코드를 못 찾았으면 까닭을 보고 AI가 되묻거나 방법을 알려 준다.
+                if (call.function.name in terminalTools && !(result.startsWith("오류") && call.function.name.endsWith("_barcode"))) terminal = result
                 if (ClaimCheck.acted(call.function.name, result)) acted = true
             }
             // 교정하는 말이면 무엇을 틀렸는지 AI가 기억까지 해야 하니 끝내지 않는다.

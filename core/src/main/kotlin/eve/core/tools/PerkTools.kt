@@ -40,4 +40,15 @@ internal val perkTools = listOf<Tool<*>>(
         text("target", "지울 혜택의 이름. 방금 저장한 것이면 '마지막'"),
         lock = LockRule.OWNER_VOICE,
     ) { Action.RemovePerk(str("target")) },
+    tool<Action.ShowBarcode>(
+        "show_barcode", "저장한 멤버십·쿠폰의 바코드를 계산대에서 찍을 수 있게 화면에 크게 띄운다",
+        text("target", "혜택 이름. 예: KT 멤버십"),
+        lock = LockRule.UNLOCK, usage = nameOnly,
+    ) { Action.ShowBarcode(str("target")) },
+    tool<Action.SaveBarcode>(
+        "save_barcode", "지금 화면에 보이는 바코드나 QR을 폰 안에서 읽어 혜택 지갑에 저장한다. 번호는 너에게 보이지 않는다",
+        text("name", "무슨 바코드인지 짧은 이름. 예: KT 멤버십, 스타벅스 쿠폰. 이미 저장한 혜택이면 그 이름 그대로. 짐작할 수 없으면 물어볼 것"),
+        optText("kind", "coupon|membership|card|point"),
+        lock = LockRule.UNLOCK, usage = nameOnly,
+    ) { Action.SaveBarcode(str("name"), optStr("kind")?.let { PerkKind.of(it) ?: bad("kind는 coupon, membership, card, point 중 하나") }) },
 )

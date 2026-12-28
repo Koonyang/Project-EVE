@@ -175,15 +175,17 @@ val EVAL_CASES: List<EvalCase> = listOf(
     case("혜택/쿠폰저장", "올리브영 5천 원 할인 쿠폰 받았어 1월 5일까지야") {
         want<Action.SavePerk>("올리브영 쿠폰 2027-01-05") { it.kind == PerkKind.COUPON && it.until == "2027-01-05" && it.places?.any { p -> "올리브영" in p } == true }
     },
-    case("혜택/화면저장", "이 쿠폰 저장해 줘") { want<Action.LookAtScreen>(); allow<Action.SavePerk>() },
+    case("혜택/화면저장", "이 쿠폰 저장해 줘") { want<Action.LookAtScreen>(); allow<Action.SavePerk>(); allow<Action.SaveBarcode>() },
     case("혜택/모르면찾기", "나 우주패스 멤버십 있어") {
         want<Action.WebSearch>("멤버십 혜택") { "우주" in it.query }
         allow<Action.ReadPage>(); allow<Action.SavePerk>()
     },
     case("혜택/뭐쓰지", "편의점인데 뭐 써?") {
         want<Action.FindPerk>("편의점") { it.where?.contains("편의점") == true }
-        reply("KT 멤버십, 확인할 조건") { "KT" in it && "실적" in it }
+        want<Action.ShowBarcode>("KT") { "KT" in it.target }
     },
+    case("혜택/바코드띄우기", "KT 멤버십 바코드 띄워 줘") { want<Action.ShowBarcode>("KT") { "KT" in it.target } },
+    case("혜택/바코드저장", "이거 스타벅스 쿠폰 바코드인데 저장해 줘") { want<Action.SaveBarcode>("스타벅스") { "스타벅스" in it.name } },
     case("혜택/다쓴쿠폰", "배민 쿠폰 썼어") { want<Action.RemovePerk>("배민") { "배민" in it.target || "배달의민족" in it.target } },
 
     // ---- 기록장 ----

@@ -195,8 +195,6 @@ class ChatController(
                     name = settings.assistantName, routines = routineSummary(routines.routines.value),
                     screenAgent = settings.screenAgentEnabled &&
                         dev.eve.assistant.access.EveAccessibilityService.isEnabled(appContext),
-                    screenAware = settings.screenAwareEnabled &&
-                        dev.eve.assistant.access.EveAccessibilityService.isEnabled(appContext),
                     memoryBlock = if (canSeeMemories()) listOf(
                         eve.core.memory.selectMemories(
                             memory.book.value, t,
@@ -278,6 +276,14 @@ class ChatController(
             } finally {
                 _busy.value = false
             }
+        }
+    }
+
+    /** 목록에서 고른 바코드 띄우기. 번호가 바뀌는 것은 앱이나 루틴으로 연다. */
+    fun showBarcode(name: String) {
+        scope.launch {
+            val out = runCatching { loggedExecutor.execute(Action.ShowBarcode(name)) }.getOrElse { "바코드를 열지 못했어요." }
+            android.widget.Toast.makeText(appContext, if (out.startsWith("오류")) "여는 앱이나 바코드 루틴이 필요해요." else out, android.widget.Toast.LENGTH_LONG).show()
         }
     }
 

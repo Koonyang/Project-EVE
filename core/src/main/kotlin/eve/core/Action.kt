@@ -19,6 +19,7 @@ sealed interface Action {
     sealed interface Memory : Action
     sealed interface Life : Action
     sealed interface Perks : Action
+    sealed interface Barcodes : Action
     sealed interface Calendar : Action
     sealed interface Web : Action
     sealed interface Travel : Action
@@ -68,6 +69,11 @@ sealed interface Action {
     ) : Perks
     data class FindPerk(val where: String?, val amount: Long? = null) : Perks
     data class RemovePerk(val target: String) : Perks
+
+    /** 저장한 바코드를 화면에 띄운다. */
+    data class ShowBarcode(val target: String) : Barcodes
+    /** 지금 화면에 보이는 바코드를 읽어 혜택 지갑에 저장한다. */
+    data class SaveBarcode(val name: String, val kind: PerkKind?) : Barcodes
 
     /** from/to: YYYY-MM-DD (to 포함). */
     data class CalendarList(val from: String, val to: String) : Calendar

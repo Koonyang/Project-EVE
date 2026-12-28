@@ -10,6 +10,7 @@ import dev.eve.assistant.access.AndroidScreenDevice
 import dev.eve.assistant.access.EveAccessibilityService
 import dev.eve.assistant.access.PlayResult
 import dev.eve.assistant.access.RoutinePlayer
+import dev.eve.assistant.access.ScreenCover
 import dev.eve.assistant.access.ScreenOverlay
 import dev.eve.assistant.data.SecureSettings
 import eve.core.Action
@@ -94,13 +95,17 @@ class ScreenHandler(
     }
 
     /** "이거 봐줘": 앞 화면 글자를 가려서 돌려준다. 보호된 화면은 읽지 않는다. 기록하지 않는다. */
-    private fun lookAtScreen(): String {
-        val svc = EveAccessibilityService.instance ?: return "접근성 권한이 필요해요"
-        val (snap, pkg) = svc.foregroundSnapshot() ?: return "지금 화면을 읽을 수 없어요"
-        val excluded = settings.awareExcludedApps
-        if (ScreenGuard.skip(snap.root, pkg, excluded, onDemand = true)) return "이 화면은 볼 수 없어요(보호된 화면)"
-        val text = Redactor.redact(ScreenGuard.screenText(snap.root))
-        return ScreenGuard.toolResult(text)
+    private suspend fun lookAtScreen(): String {
+        if (!settings.screenAwareEnabled) return "오류: 화면 인식이 꺼져 있음. 빌레 앱의 설정 > 알림·화면 인식에서 '화면 인식'을 켜 달라고 그대로 안내해"
+        if (!EveAccessibilityService.isEnabled(context)) return "오류: 접근성이 꺼져 있음(앱을 새로 깔면 꺼질 수 있음). 폰 설정 > 접근성 > 설치된 앱에서 빌레를 켜 달라고 그대로 안내해"
+        val svc = EveAccessibilityService.instance ?: return "오류: 접근성이 켜져 있지만 멈춰 있음. 폰 설정 > 접근성에서 빌레를 껐다 켜 달라고 그대로 안내해"
+        return ScreenCover.aside(svc, pixels = false) { front ->
+            val (snap, pkg) = front ?: return@aside "오류: 앞에 떠 있는 앱 화면을 찾지 못함. 읽을 화면을 띄운 채 전원 버튼을 길게 눌러 빌레를 불러 달라고 안내해"
+            if (ScreenGuard.skip(snap.root, pkg, settings.awareExcludedApps, onDemand = true)) return@aside "오류: 비밀번호 칸이 있거나 은행·결제 앱이라 보호된 화면. 그래서 읽지 않는다고 안내해"
+            val text = ScreenGuard.screenText(snap.root)
+            if (text.isBlank()) "오류: 이 화면에는 읽을 글자가 없음(그림으로만 된 화면). 내용을 말로 알려 달라고 안내해"
+            else ScreenGuard.toolResult(Redactor.redact(text))
+        }
     }
 
     private suspend fun runRoutine(name: String): String {

@@ -2,8 +2,12 @@ package dev.eve.assistant.data
 
 import android.content.Context
 import eve.core.Action
+import eve.core.perk.Barcode
+import eve.core.perk.BarcodeDesk
+import eve.core.perk.Perk
 import eve.core.perk.PerkBook
 import eve.core.perk.PerkDesk
+import eve.core.perk.PerkKind
 import java.io.File
 import java.io.IOException
 import java.time.LocalDate
@@ -22,6 +26,11 @@ class PerkStore(context: Context, private val settings: SecureSettings, private 
 
     fun run(a: Action.Perks): String = edit { b ->
         PerkDesk.run(b, a, LocalDate.now(), System.currentTimeMillis()) { UUID.randomUUID().toString() }.let { it.book to it.reply }
+    }
+
+    /** 읽은 바코드를 [name] 혜택에 붙인다([BarcodeDesk.save]). */
+    fun addCode(name: String, kind: PerkKind?, code: Barcode, changing: Boolean, app: String?): Perk = edit { b ->
+        BarcodeDesk.save(b, name, kind, code, changing, app, LocalDate.now(), System.currentTimeMillis()) { UUID.randomUUID().toString() }.let { it.book to it.perk }
     }
 
     /** 읽고 고치기를 한 번에. 새 지갑이 null이면 저장하지 않는다. */

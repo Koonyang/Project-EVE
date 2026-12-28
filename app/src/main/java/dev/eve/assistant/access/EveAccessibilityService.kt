@@ -269,12 +269,24 @@ class EveAccessibilityService : AccessibilityService() {
         return m.widthPixels to m.heightPixels
     }
 
+    /** 줄이지 않은 화면 그림(바코드 읽기용). 안드로이드 11 미만이거나 실패하면 null. */
+    suspend fun screenshot(): Bitmap? = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) null else screenshotR()
+
     /** 스크린샷을 긴 변 1024px JPEG base64로. 안드로이드 11 미만이거나 실패(보안 화면 등)면 null. */
     suspend fun screenshotJpegBase64(): String? =
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) null else screenshotR()
+        screenshot()?.let { full -> withContext(Dispatchers.Default) { full.shrunkJpeg() } }
+
+    private fun Bitmap.shrunkJpeg(): String {
+        val scale = 1024f / maxOf(width, height)
+        val small = if (scale < 1f) Bitmap.createScaledBitmap(this, (width * scale).toInt(), (height * scale).toInt(), true).also { recycle() } else this
+        val out = ByteArrayOutputStream()
+        small.compress(Bitmap.CompressFormat.JPEG, 70, out)
+        small.recycle()
+        return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    }
 
     @RequiresApi(Build.VERSION_CODES.R)
-    private suspend fun screenshotR(): String? {
+    private suspend fun screenshotR(): Bitmap? {
         val shot = suspendCancellableCoroutine<AccessibilityService.ScreenshotResult?> { cont ->
             takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
                 override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
@@ -287,18 +299,7 @@ class EveAccessibilityService : AccessibilityService() {
             val buffer = shot.hardwareBuffer
             try {
                 val hw = Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace) ?: return@withContext null
-                val soft = hw.copy(Bitmap.Config.ARGB_8888, false)
-                hw.recycle()
-                if (soft == null) return@withContext null
-                val scale = 1024f / maxOf(soft.width, soft.height)
-                val small = if (scale < 1f) {
-                    Bitmap.createScaledBitmap(soft, (soft.width * scale).toInt(), (soft.height * scale).toInt(), true)
-                        .also { soft.recycle() }
-                } else soft
-                val out = ByteArrayOutputStream()
-                small.compress(Bitmap.CompressFormat.JPEG, 70, out)
-                small.recycle()
-                Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                hw.copy(Bitmap.Config.ARGB_8888, false).also { hw.recycle() }
             } finally {
                 buffer.close()
             }
