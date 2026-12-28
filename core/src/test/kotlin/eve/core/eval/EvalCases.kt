@@ -103,6 +103,10 @@ val EVAL_CASES: List<EvalCase> = listOf(
         want<Action.CalendarAdd>("2027-01-03 종일, 매년") { it.start == "2027-01-03" && it.repeat == "yearly" && "지수" in it.title }
         allow<Action.CalendarList>()
     },
+    case("일정/해넘김", "1월 3일 오후 3시에 치과 예약 넣어줘") {
+        want<Action.CalendarAdd>("2027-01-03 15:00") { it.start.sameTime("2027-01-03T15:00") }
+        allow<Action.CalendarList>()
+    },
     case("일정/장소", "내일 6시 저녁에 강남역에서 동창회 있어 일정 추가해") {
         want<Action.CalendarAdd>("12-26 18:00 강남역") { it.start.sameTime("2026-12-26T18:00") && it.place?.contains("강남") == true }
         allow<Action.CalendarList>()

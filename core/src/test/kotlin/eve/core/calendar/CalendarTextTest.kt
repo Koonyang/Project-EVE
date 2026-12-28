@@ -109,4 +109,18 @@ class CalendarTextTest {
         val e = ev(1, allDayUtcMillis(LocalDate.of(2026, 12, 25)), allDayUtcMillis(LocalDate.of(2026, 12, 28)), "휴가", allDay = true)
         assertEquals("12/25(금)~12/27(일) 종일 휴가", describe(e, zone))
     }
+
+    @Test fun yearlyStartsAtTheNextOne() {
+        val today = LocalDate.parse("2026-12-25")
+        fun next(start: String, end: String? = null, repeat: String? = "yearly", on: LocalDate = today) = nextYearly(start, end, repeat, on)
+        assertEquals("2027-01-03" to "2027-01-03", next("2026-01-03", "2026-01-03"))
+        assertEquals("2027-01-03" to null, next("2025-01-03"))
+        assertEquals("2027-01-03T18:00" to "2027-01-03T20:00", next("2026-01-03T18:00", "2026-01-03T20:00"))
+        assertEquals("2026-12-31" to "2027-01-01", next("2025-12-31", "2026-01-01")) // 해를 넘기는 일정
+        assertEquals("2027-01-03" to "2027-01-04", next("2026-01-03", "2027-01-04"))
+        assertEquals("2028-02-29" to null, next("2024-02-29", on = LocalDate.parse("2025-06-01")))
+        // 그대로 두는 것: 오늘, 앞날, 직접 말한 옛 해, 매년이 아닌 것
+        for (d in listOf("2026-12-25", "2027-01-03", "2020-05-01")) assertEquals(d to null, next(d))
+        for (r in listOf(null, "none", "monthly")) assertEquals("2026-01-03" to null, next("2026-01-03", repeat = r))
+    }
 }

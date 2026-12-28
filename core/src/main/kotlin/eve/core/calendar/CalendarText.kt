@@ -103,3 +103,18 @@ fun repeatRule(repeat: String?): String? = when (repeat?.trim()?.lowercase()) {
     "yearly" -> "FREQ=YEARLY"
     else -> throw IllegalArgumentException("repeat은 none|daily|weekly|monthly|yearly")
 }
+
+/**
+ * 매년 반복인데 시작이 이미 지났으면 다음에 돌아오는 날로 옮긴 시작·끝. AI가 연도 없는 생일에 올해나 작년을 붙일 때가 많다.
+ * 2년 넘게 지난 해는 사용자가 직접 말한 것("2020년 결혼기념일")으로 보고 그대로 둔다. 2월 29일은 다음 윤년으로 간다.
+ */
+fun nextYearly(start: String, end: String?, repeat: String?, today: LocalDate): Pair<String, String?> {
+    if (repeat?.trim()?.lowercase() != "yearly") return start to end
+    val day = runCatching { LocalDate.parse(start.trim().take(10)) }.getOrNull() ?: return start to end
+    if (day >= today || day < today.minusYears(2)) return start to end
+    val years = (1L..8L).first { n -> day.plusYears(n).let { it >= today && it.dayOfMonth == day.dayOfMonth } }
+    fun move(s: String) = LocalDate.parse(s.trim().take(10)).plusYears(years).toString() + s.trim().drop(10)
+    val moved = move(start)
+    // 끝에는 맞는 해를 붙였으면 그대로 둔다.
+    return moved to end?.let { if (it.trim().take(10) < moved.take(10)) move(it) else it }
+}
