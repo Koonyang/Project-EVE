@@ -16,7 +16,7 @@ import dev.eve.assistant.voice.toUnitFloats
 import eve.core.ConfirmRequest
 import eve.core.SecurityContext
 import eve.core.parseYesNo
-import eve.core.stripWakeName
+import eve.core.voice.Heard
 import eve.core.voice.SpeakerVerifier
 import eve.core.voice.Utterance
 import eve.core.voice.VoiceGate
@@ -68,32 +68,32 @@ internal class WakeConversation(private val context: Context, private val onStop
             launch { OfflineAsr.warmUp(context) }
             // 호출은 진동(onWake)으로만 알린다. 이름에 이어 말하든 잠깐 쉬고 말하든 열어 둔 마이크로 한 번에 받는다
             // (약 5.8초 안에 말을 시작해야 함). 호출어가 잡히기까지 시간차 동안 말한 앞부분은 hit.clip에 있으니
-            // 이어 붙인다(앞에 붙은 이름은 stripWakeName이 뗀다).
+            // 이어 붙인다(앞에 붙은 이름은 withoutName이 뗀다).
             val pcm = captureUtterance(mic, hit.gate, waitChunks = 72)
-            var text = pcm?.let { recognizePcm(input, hit.clip + it) }?.let { stripWakeName(it, s.assistantName) }
-            if (pcm != null && (text == null || text.length < 2)) {
+            var heard = pcm?.let { recognizePcm(input, hit.clip + it) }?.withoutName(s.assistantName)
+            if (pcm != null && (heard == null || heard.text.length < 2)) {
                 // 말은 했는데 못 알아들은 경우: 한 번 더 듣는다.
                 speaker.speakAndWait("다시 말씀해 주세요.")
                 bubble.show("${s.assistantName} 듣는 중…")
-                text = hear(input, hit.gate, waitChunks = 62, speaker, mic, pcmCapable.await())?.let { stripWakeName(it, s.assistantName) }
+                heard = hear(input, hit.gate, waitChunks = 62, speaker, mic, pcmCapable.await())?.withoutName(s.assistantName)
             }
             c.security = SecurityContext(locked = locked, voiceVerified = verified.await(), rulesEnabled = s.lockRulesEnabled)
             var first = true
             for (turn in 0 until MAX_TURNS) {
-                if (text == null || text.length < 2) {
+                if (heard == null || heard.text.length < 2) {
                     if (first) speaker.speakAndWait("잘 못 알아들었어요.")
                     break
                 }
                 first = false
-                bubble.show("“$text”")
+                bubble.show("“${heard.text}”")
                 val before = c.messages.value.size
-                c.send(text)
+                c.send(heard)
                 c.busy.first { !it }
                 val reply = c.messages.value.drop(before).lastOrNull { !it.fromUser }?.text ?: break
                 bubble.show(reply)
                 reader.finishAndWait(reply)
                 bubble.show("더 말씀하세요…")
-                text = hear(input, hit.gate, waitChunks = 50, speaker, mic, pcmCapable.await())?.let { stripWakeName(it, s.assistantName) }
+                heard = hear(input, hit.gate, waitChunks = 50, speaker, mic, pcmCapable.await())?.withoutName(s.assistantName)
             }
         } finally {
             confirmJob.cancel()
@@ -127,7 +127,7 @@ internal class WakeConversation(private val context: Context, private val onStop
         repeat(2) {
             bubble.show("${req.title}? (네/아니요)")
             speaker.speakAndWait("${req.title}. ${req.detail.replace('\n', ' ')}. 실행할까?")
-            val yn = hear(input, gate, waitChunks = 62, speaker, mic, pcmCapable)?.let(::parseYesNo)
+            val yn = hear(input, gate, waitChunks = 62, speaker, mic, pcmCapable)?.let { parseYesNo(it.text) }
             if (stillAsking(req) && yn != null) { app.controller.gate.answer(yn); return }
             if (!stillAsking(req)) return
         }
@@ -140,7 +140,7 @@ internal class WakeConversation(private val context: Context, private val onStop
      */
     private suspend fun hear(
         input: SpeechInput, gate: VoiceGate, waitChunks: Int, speaker: Speaker, mic: LiveMic, pcmCapable: Boolean,
-    ): String? {
+    ): Heard? {
         if (pcmCapable && !mic.closed) {
             repeat(2) { attempt ->
                 // 말하는 동안 들어온 소리(우리 목소리)는 버리고, 스피커 끝자락 80ms도 건너뛴다.
@@ -161,8 +161,8 @@ internal class WakeConversation(private val context: Context, private val onStop
     }
 
     /** 이미 녹음한 말을 인식: 받아 둔 기기 내 인식기가 있으면 그걸로, 없으면 시스템 인식기에 넘긴다. */
-    private suspend fun recognizePcm(input: SpeechInput, pcm: ShortArray): String? =
-        if (OfflineAsr.isInstalled(context)) OfflineAsr.recognize(context, pcm) else input.recognize(pcm)
+    private suspend fun recognizePcm(input: SpeechInput, pcm: ShortArray): Heard? =
+        if (OfflineAsr.isInstalled(context)) OfflineAsr.recognize(context, pcm)?.let { Heard(it) } else input.recognize(pcm)
 
     private fun stillAsking(req: ConfirmRequest) = app.controller.gate.pending.value == req
 }

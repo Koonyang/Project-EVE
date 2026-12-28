@@ -86,9 +86,9 @@ class SpeechInput(private val context: Context) {
      * 인식기가 직접 마이크로 한 마디 듣는다. 메인 스레드에서 부를 것. 못 알아들으면 null.
      * [onReady]는 인식기가 실제로 듣기 시작한 순간(그 전에 한 말은 잘린다).
      */
-    suspend fun listenOnce(onReady: (() -> Unit)? = null): String? = suspendCancellableCoroutine { cont ->
+    suspend fun listenOnce(onReady: (() -> Unit)? = null): Heard? = suspendCancellableCoroutine { cont ->
         cont.invokeOnCancellation { stop() }
-        listen({ if (cont.isActive) cont.resume(it.text) }, { if (cont.isActive) cont.resume(null) }, onReady)
+        listen({ if (cont.isActive) cont.resume(it) }, { if (cont.isActive) cont.resume(null) }, onReady)
     }
 
     /**
@@ -137,19 +137,19 @@ class SpeechInput(private val context: Context) {
      * 이미 녹음한 16kHz 모노 PCM을 인식한다(안드로이드 13+, 마이크를 다시 열지 않음).
      * 메인 스레드에서 부를 것. 못 알아들으면 null.
      */
-    suspend fun recognize(pcm: ShortArray): String? {
+    suspend fun recognize(pcm: ShortArray): Heard? {
         val onDevice = canRecognizeOnDevice()
-        val text = recognizeWith(pcm, onDevice)
+        val heard = recognizeWith(pcm, onDevice)
         if (onDevice) {
-            sourceFailures = if (text == null) sourceFailures + 1 else 0
-            if (text == null) Log.w("SpeechInput", "on-device recognition of passed audio failed ($sourceFailures)")
+            sourceFailures = if (heard == null) sourceFailures + 1 else 0
+            if (heard == null) Log.w("SpeechInput", "on-device recognition of passed audio failed ($sourceFailures)")
         }
-        return text
+        return heard
     }
 
-    private suspend fun recognizeWith(pcm: ShortArray, onDevice: Boolean): String? = suspendCancellableCoroutine { cont ->
+    private suspend fun recognizeWith(pcm: ShortArray, onDevice: Boolean): Heard? = suspendCancellableCoroutine { cont ->
         cont.invokeOnCancellation { stop() }
-        val done = { t: String? -> if (cont.isActive) cont.resume(t) }
+        val done = { h: Heard? -> if (cont.isActive) cont.resume(h) }
         if (Build.VERSION.SDK_INT < 33 ||
             context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             done(null); return@suspendCancellableCoroutine
@@ -158,7 +158,7 @@ class SpeechInput(private val context: Context) {
         val r = (if (onDevice) runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }.getOrNull() else null)
             ?: create() ?: run { done(null); return@suspendCancellableCoroutine }
         recognizer = r
-        r.setRecognitionListener(listener(r, { done(it.text) }, { done(null) }))
+        r.setRecognitionListener(listener(r, { done(it) }, { done(null) }))
         val (read, write) = ParcelFileDescriptor.createPipe()
         source = read
         thread(isDaemon = true, name = "eve-pcm-pipe") {
