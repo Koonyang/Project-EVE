@@ -45,6 +45,8 @@ object BackupCrypto {
     private const val SALT = 16
     private const val NONCE = 12
     private const val HEADER = 4 + 1 + 4 + SALT + NONCE
+    /** GCM 인증 값. 이보다 짧게 잘린 암호문은 자바 버전마다 다른 예외를 내서 미리 거른다. */
+    private const val TAG = 16
 
     /** 일부러 느린 계산(폰에서 1초 안팎). 화면 스레드에서 부르지 않는다. */
     fun deriveKey(code: String, salt: ByteArray = randomBytes(SALT), iterations: Int = ITERATIONS): BackupKey {
@@ -62,7 +64,7 @@ object BackupCrypto {
 
     /** 푼 JSON과, 다음 백업에 이어 쓸 수 있는 키. */
     fun open(sealed: ByteArray, code: String): Pair<String, BackupKey> {
-        if (sealed.size <= HEADER || !sealed.copyOf(4).contentEquals(MAGIC)) throw BackupUnreadable()
+        if (sealed.size <= HEADER + TAG || !sealed.copyOf(4).contentEquals(MAGIC)) throw BackupUnreadable()
         if (sealed[4].toInt() != VERSION) throw if (sealed[4] > VERSION) BackupTooNew() else BackupUnreadable()
         val header = sealed.copyOf(HEADER)
         val iterations = ByteBuffer.wrap(header, 5, 4).int

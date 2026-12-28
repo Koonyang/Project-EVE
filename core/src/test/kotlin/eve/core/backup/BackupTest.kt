@@ -67,7 +67,7 @@ class BackupCryptoTest {
             val bad = sealed.copyOf().also { it[i] = (it[i].toInt() xor 1).toByte() }
             assertFailsWith<BackupUnreadable>("$i") { BackupCrypto.open(bad, CODE) }
         }
-        for (n in listOf(0, 10, 37, 40)) assertFailsWith<BackupUnreadable> { BackupCrypto.open(sealed.copyOf(n), CODE) }
+        for (n in listOf(0, 10, 37, 40, 52, 53, 54, sealed.size - 1)) assertFailsWith<BackupUnreadable> { BackupCrypto.open(sealed.copyOf(n), CODE) }
         assertFailsWith<BackupTooNew> { BackupCrypto.open(sealed.copyOf().also { it[4] = 2 }, CODE) }
     }
 
