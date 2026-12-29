@@ -100,6 +100,10 @@ object Memories {
     fun others(book: MemoryBook, found: List<MemoryItem>, limit: Int = 30): List<MemoryItem> =
         if (found.size >= ENOUGH) emptyList() else (book.items - found.toSet()).sortedByDescending { it.updatedAt }.take(limit)
 
+    /** 지울 기억을 못 찾았을 때 보여 줄 비슷한 기억. 비슷한 것도 없으면 최근 것. */
+    fun near(book: MemoryBook, query: String): List<String> =
+        recall(book, query).ifEmpty { others(book, emptyList(), 15) }.map { it.text }
+
     /** 이만큼 찾았으면 나머지는 보여 주지 않는다. */
     internal const val ENOUGH = 3
 

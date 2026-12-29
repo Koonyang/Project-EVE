@@ -245,15 +245,16 @@ class DepartureEngine(private val ports: DeparturePorts, private val now: () -> 
 
     suspend fun cancel(to: String, arriveBy: Long? = null): String = withBook {
         val word = to.filterNot { it.isWhitespace() }.lowercase()
+        fun name(t: Trip) = "${t.placeName ?: t.placeText}" + t.title?.let { "($it)" }.orEmpty()
         fun match(t: Trip) = t.stage != TripStage.DONE && (arriveBy == null || t.arriveAt == arriveBy) &&
-            listOfNotNull(t.placeName, t.placeText, t.title).any { word in it.filterNot { c -> c.isWhitespace() }.lowercase() }
+            listOfNotNull(t.placeName, t.placeText, t.title, name(t)).any { word in it.filterNot { c -> c.isWhitespace() }.lowercase() }
         // 아직 예약에 올라오지 않은 먼 날의 일정도 미리 끌 수 있다.
         val hits = book.trips.filter(::match).ifEmpty { upcoming().filter(::match) }.sortedBy { it.arriveAt }.take(MAX_CANCEL_OPTIONS)
         when (hits.size) {
-            0 -> "그런 출발 알림이 없어"
+            0 -> eve.core.Near.askFirst("오류: '$to' 출발 알림이 없음", (book.trips + upcoming()).filter { it.stage != TripStage.DONE }.sortedBy { it.arriveAt }.map(::name).distinct())
             1 -> hits.single().let { update(book.put(it.copy(stage = TripStage.DONE))); ports.dismiss(it.key); "${it.placeName ?: it.placeText} 출발 알림을 껐어" }
             else -> "여러 개야. 어느 것인지 물어볼 것: " + hits.joinToString(" / ") { t ->
-                "${dayHm(t.arriveAt, now(), ports.zone)} ${t.placeName ?: t.placeText}" + t.title?.let { "($it)" }.orEmpty()
+                "${dayHm(t.arriveAt, now(), ports.zone)} ${name(t)}"
             }
         }
     }

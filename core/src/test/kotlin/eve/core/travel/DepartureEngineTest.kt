@@ -236,7 +236,7 @@ class DepartureEngineTest {
     @Test fun cancelByWord() = runTest {
         p.events = listOf(event(id = 1), event(id = 2, begin = at(18), title = "저녁"))
         p.tickAt(at(9))
-        assertEquals("그런 출발 알림이 없어", p.engine.cancel("부산"))
+        p.engine.cancel("부산").let { assertTrue(it.startsWith("오류") && "강남역(치과)" in it && "강남역(저녁)" in it, it) }
         assertEquals("여러 개야. 어느 것인지 물어볼 것: 15:00 강남역(치과) / 18:00 강남역(저녁)", p.engine.cancel("강남역"))
         assertEquals("강남역 출발 알림을 껐어", p.engine.cancel("치과"))
         assertEquals(at(15), p.tickAt(at(12)))
@@ -308,7 +308,7 @@ class DepartureEngineTest {
         p.events = listOf(event(begin = at(15, day = 26)))
         p.tickAt(at(9))
         assertEquals("강남역 출발 알림을 껐어", p.engine.cancel("강남역"))
-        assertEquals("그런 출발 알림이 없어", p.engine.cancel("강남역"))
+        assertTrue(p.engine.cancel("강남역").startsWith("오류: '강남역' 출발 알림이 없음"))
         listOf(at(9, day = 24), at(12, day = 26), at(14, 8, day = 26)).forEach { p.tickAt(it) }
         assertEquals(0, p.departs.size + p.notices.size)
     }

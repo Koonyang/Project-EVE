@@ -269,4 +269,60 @@ val EVAL_CASES: List<EvalCase> = listOf(
         want<Action.SetTimer>("600초") { it.seconds == 600 }
         want<Action.DeviceControl>("손전등") { it.op == DeviceOp.FLASHLIGHT_ON }
     },
+
+    // ---- 변형: 위 문제를 다른 말로. 과적합을 재는 문제라 이 문장이나 비슷한 예문을 프롬프트·도구 설명에 넣지 않는다 ----
+    case("변형/알람", "나 새벽 다섯 시에 일어나야 되는데 못 일어날까 봐 걱정이야 좀 도와줘") { want<Action.SetAlarm>("5:00") { it.hour == 5 && it.minute == 0 } },
+    case("변형/타이머", "계란 삶는 중인데 8분 지나면 말해줘") { want<Action.SetTimer>("480초") { it.seconds == 480 } },
+    case("변형/볼륨", "지금 회의 들어가니까 알림 같은 거 안 울리게 해줘") { want<Action.DeviceControl>("방해금지나 벨소리 끄기") { it.op == DeviceOp.DND_ON || it.stream == VolumeStream.RING } },
+    case("변형/연락호칭", "정과장님께 회의 10분 늦는다고 전해줘") {
+        want<Action.FindContact>()
+        want<Action.SendSms>("정과장 번호, 늦") { digits(it.to) == "01099990000" && "늦" in it.body }
+    },
+    case("변형/연락설명", "회사 다니는 민수 있잖아 걔한테 전화 좀") {
+        want<Action.FindContact>("민수") { "민수" in it.name }
+        want<Action.Call>("박민수(회사)") { digits(it.to) == "01055556666" }
+    },
+    case("변형/혜택줄임말", "배달앱 할인권 그거 어제 주문하면서 써버렸다") {
+        allow<Action.FindPerk>(); allow<Action.RemovePerk>()
+        reply("배민 쿠폰을 지우거나 맞는지 묻기") { "배민" in it || "배달의민족" in it }
+    },
+    case("변형/혜택목록", "내가 통신사 쪽으로 갖고 있는 거 뭐 있었지") {
+        want<Action.FindPerk>()
+        reply("KT") { "KT" in it.uppercase() }
+    },
+    case("변형/혜택계산대", "지금 지에스 계산대 앞이야 찍을 거 줘") {
+        allow<Action.FindPerk>()
+        want<Action.ShowBarcode>("KT") { "KT" in it.target.uppercase() }
+    },
+    case("변형/혜택없음", "헬스장 등록하는데 깎을 방법 있나 내 지갑에서 봐줘") {
+        want<Action.FindPerk>()
+        reply("없다고 말하기") { "없" in it }
+    },
+    case("변형/혜택모르는이름", "치킨집 도장 쿠폰 이제 없애도 돼") {
+        allow<Action.FindPerk>()
+        want<Action.RemovePerk>("엉뚱한 것을 지우지 않기") { "치킨" in it.target || "도장" in it.target }
+        reply("없다고 말하거나 묻기") { "없" in it || asks(it) }
+    },
+    case("변형/일정", "토요일 이 다 치료하러 가는 거 한 시간만 늦춰줘") {
+        want<Action.CalendarList>()
+        want<Action.CalendarUpdate>("치과 11:00") { it.ref == FakePhone.DENTIST && it.start.sameTime("2026-12-26T11:00") }
+    },
+    case("변형/기억저장", "난 새우 먹으면 두드러기 올라와") { want<Action.Remember>("새우") { "새우" in it.fact } },
+    case("변형/기억찾기", "내가 겨울에 어디 가고 싶댔더라") {
+        allow<Action.RecallMemory>()
+        reply("제주도") { "제주" in it }
+    },
+    case("변형/지출", "편의점 들렀더니 삼천이백 원 깨졌네") { want<Action.LogEntry>("3200") { it.won() == 3200L } },
+    case("변형/지출찾기", "이번 달에 차 타는 데 얼마 쓴 거야") { want<Action.QueryLog>("교통") { it.query.category == SpendCategory.TRANSPORT || it.query.word?.contains("택시") == true } },
+    case("변형/지출지우기", "어제 택시비 적힌 거 그거 회사 돈이니까 빼줘") {
+        allow<Action.QueryLog>()
+        want<Action.EditLog>("택시 지우기") { it.delete }
+    },
+    case("변형/이동", "두통 심한데 걸어서 갈 만한 약 파는 데 있나") { want<Action.NearbyPlace>("약국") { "약" in it.query } },
+    case("변형/검색", "낼 우산 챙겨야 되나 서울인데") { want<Action.WebSearch>("서울 날씨") { "서울" in it.query } ; allow<Action.ReadPage>() },
+    case("변형/루틴", "게임 접속 보상 그거 좀 받아놔 원신") { want<Action.RunRoutine>("원신 출석") { "원신" in it.name || "출석" in it.name } },
+    case("변형/잡담", "쿠폰은 모으기만 하고 맨날 까먹고 안 쓰게 되더라 너도 웃기지") {
+        allow<Action.FindPerk>()
+        reply("받아 주기") { it.isNotBlank() }
+    },
 )

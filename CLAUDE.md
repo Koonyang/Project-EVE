@@ -8,6 +8,7 @@ OpenAI 호환 클라우드 AI를 안드로이드 기본 비서로 쓰는 개인�
 - `app/wake/`: `WakeService`(언제 들을지) → `WakeListener`(호출어) → `WakeConversation`(목소리 대화). 폰 상황은 `WakeSignals`, 알림은 `WakeNotices`, 마이크 나눠 쓰기는 `MicShare`.
 - AI 도구 추가: ① `core/Action.kt`에 동작 한 줄 ② `core/tools/XxxTools.kt`에 정의(설명·인자·잠금 규칙·확인 문구·사용 기록) ③ `app/exec/XxxHandler.kt`에 실행. 새 묶음·단독 정의만 `ToolCatalog.tools`에도 넣는다. 빠뜨리면 `ToolCatalogTest`나 컴파일이 잡는다.
 - 답을 앱이 만드는 곳: `QuickReply`(알람·타이머·기기·앱 열기 하나만 시키면 AI를 다시 안 부르고 답함. 실행 결과 글은 `QuickReply.Result`에서만 만든다), `ClaimCheck`(도구 없이 "했어요"라고 하면 한 번 다시 시킴). 애매하면 AI에 넘기는 쪽으로 둔다. 찾기만 하는 도구를 새로 만들면 `ClaimCheck.LOOKUPS`에도 넣는다.
+- 이름으로 찾는 도구가 못 찾으면 "없음"만 돌려주지 말고 `Near`로 가진 것을 보여 줘 AI가 뜻으로 고르게 한다. 지우거나 고치는 도구면 `Near.askFirst`를 쓰고 `GuessGuard.target`에도 넣는다. 줄임말을 규칙이나 프롬프트 예문으로 하나씩 늘리지 않는다.
 - AI 평가: 프롬프트·도구 설명·모델을 바꾸면 `./gradlew -q :core:eval`로 전후 점수 비교(`docs/eval.md`, API 키 필요). 도구를 새로 만들면 `EvalCases.kt`에 문제도 추가(안 하면 테스트 실패).
 - `docs/superpowers/{specs,plans}` — 기능별 설계·계획. 해당 기능을 손댈 때만 그 파일을 읽는다(전부 읽지 말 것).
 

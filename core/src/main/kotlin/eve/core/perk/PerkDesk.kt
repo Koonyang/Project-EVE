@@ -1,6 +1,7 @@
 package eve.core.perk
 
 import eve.core.Action
+import eve.core.Near
 import eve.core.life.LifeText
 import eve.core.life.Payment
 import java.time.LocalDate
@@ -14,6 +15,7 @@ data class Usable(val perk: Perk, val saving: Long?)
 /** 혜택 지갑 도구가 할 일. 저장은 app이 하고, 저장에 성공했을 때만 reply를 답으로 쓴다. */
 object PerkDesk {
     private const val MAX = 300
+    private const val MAX_OTHERS = 15
     private const val KEEP_EXPIRED_DAYS = 30L
     /** 금액을 모를 때 정률과 정액을 견주는 기준. */
     private const val GUESS_WON = 10_000L
@@ -107,17 +109,25 @@ object PerkDesk {
         if (target.trim() == LAST) return listOfNotNull(book.perks.maxByOrNull { it.at })
         val words = target.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (words.isEmpty()) return emptyList()
-        return book.perks.filter { p ->
-            val all = (listOf(p.name, p.benefit, p.kind.label) + p.places).joinToString(" ").lowercase().let { it + it.replace(" ", "") }
-            words.all { it in all }
+        fun text(p: Perk) = (listOf(p.name, p.benefit, p.kind.label) + p.places).joinToString(" ")
+        fun has(p: Perk, w: String) = text(p).lowercase().let { w in it || w in it.replace(" ", "") }
+        return book.perks.filter { p -> words.all { has(p, it) } }.ifEmpty {
+            // 가게 이름을 달리 불렀을 수 있다. "배민"과 "배달의민족".
+            val brands = words.associateWith(PerkPlaces::brands)
+            book.perks.filter { p ->
+                val at = PerkPlaces.brands(text(p))
+                words.all { w -> has(p, w) || brands.getValue(w).any { it in at } }
+            }
         }
     }
 
-    private fun one(book: PerkBook, target: String) = search(book, target).singleOrNull()
+    /** 이름이 똑같은 것이 하나면 그것, 아니면 하나만 맞을 때. */
+    private fun one(book: PerkBook, target: String): Perk? =
+        search(book, target).let { all -> all.filter { BarcodeDesk.same(it.name, target) }.singleOrNull() ?: all.singleOrNull() }
 
     private fun many(book: PerkBook, target: String, today: LocalDate): String {
         val found = search(book, target)
-        return if (found.isEmpty()) "오류: '$target'에 맞는 혜택이 없음"
+        return if (found.isEmpty()) Near.askFirst("오류: '$target'에 맞는 혜택이 없음", book.perks.sortedByDescending { it.at }.map { it.name }.distinct())
         else "오류: 여러 개라 못 고름: ${found.take(5).joinToString(" / ") { line(it, today) }}. 어느 것인지 사용자에게 물어봐"
     }
 
@@ -133,7 +143,9 @@ object PerkDesk {
     private fun find(book: PerkBook, a: Action.FindPerk, today: LocalDate): String {
         if (book.perks.none { !it.expired(today) }) return "저장한 혜택이 없음. 가진 카드·멤버십·쿠폰을 말하면 저장할 수 있다고 알려 줘"
         val found = usable(book, a.where, a.amount, today, broad = true)
-        if (found.isEmpty()) return "저장한 혜택 중 '${a.where}'에서 쓸 수 있는 것은 없음"
+        if (found.isEmpty()) return "저장한 혜택 중 '${a.where}'에서 쓸 수 있는 것은 없음. 가진 혜택: " +
+            book.perks.filterNot { it.expired(today) }.take(MAX_OTHERS).joinToString(" / ") { line(it, today) } +
+            ". '${a.where}'이(가) 이 중 하나의 이름이거나 쓸 곳과 뜻이 같으면 그것으로 답하고, 아니면 쓸 수 있는 것이 없다고 말해"
         val (can, cannot) = found.partition { it.saving != null }
         val basis = a.amount?.let { LifeText.won(it.toDouble()) } ?: "금액을 몰라 1만 원"
         return buildList {

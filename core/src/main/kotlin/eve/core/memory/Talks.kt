@@ -119,7 +119,9 @@ fun recallText(
 }
 
 /** forget 결과. */
-fun forgetText(query: String, memories: List<String>, talks: Int): String = listOfNotNull(
+fun forgetText(query: String, memories: List<String>, talks: Int, near: List<String> = emptyList()): String = if (memories.isEmpty() && talks == 0) {
+    eve.core.Near.askFirst("오류: '$query'에 해당하는 기억이 없음", near)
+} else listOfNotNull(
     memories.takeIf { it.isNotEmpty() }?.let { "지움: ${it.joinToString(" / ")}" },
     talks.takeIf { it > 0 }?.let { "지난 대화 요약 ${it}개 지움" },
-).joinToString("\n").ifEmpty { "'$query'에 해당하는 기억이 없음" }
+).joinToString("\n")

@@ -26,6 +26,8 @@ import eve.core.axiom.Failures
 import eve.core.call.Redactor
 import eve.core.matchApp
 import eve.core.routine.Routine
+import eve.core.routine.noRoutine
+import eve.core.routine.routineNamed
 import eve.core.routine.RoutineStep
 import eve.core.routine.fallbackGoal
 import eve.core.screen.LearnedRoutines
@@ -109,9 +111,7 @@ class ScreenHandler(
     }
 
     private suspend fun runRoutine(name: String): String {
-        val key = name.filterNot { it.isWhitespace() }.lowercase()
-        val r = hooks.routines().firstOrNull { it.name.filterNot { c -> c.isWhitespace() }.lowercase() == key }
-            ?: return "등록된 루틴 없음: $name"
+        val r = routineNamed(name, hooks.routines()) ?: return noRoutine(name, hooks.routines())
         val locked = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked ?: true
         if (locked && hooks.unlocker()?.unlock() != true) return NEED_UNLOCK
         withContext(Dispatchers.Main) { hooks.onLaunched() }

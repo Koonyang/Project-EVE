@@ -2,9 +2,9 @@ package eve.core.eval
 
 import eve.core.Action
 import eve.core.ActionExecutor
+import eve.core.ContactSearch
 import eve.core.DeviceOp
 import eve.core.QuickReply
-import eve.core.SimilarContacts
 import eve.core.calc.Calc
 import eve.core.life.LifeBook
 import eve.core.life.LifeDesk
@@ -16,6 +16,9 @@ import eve.core.perk.Perk
 import eve.core.perk.PerkBook
 import eve.core.perk.PerkDesk
 import eve.core.perk.PerkKind
+import eve.core.routine.Routine
+import eve.core.routine.noRoutine
+import eve.core.routine.routineNamed
 import java.time.ZonedDateTime
 
 /** 아무것도 실행하지 않고 그럴듯한 결과를 돌려주며, 무엇을 시켰는지 적어 둔다. */
@@ -41,12 +44,7 @@ class FakePhone : ActionExecutor {
         return when (action) {
             is Action.SetAlarm -> QuickReply.Result.alarm(action)
             is Action.SetTimer -> QuickReply.Result.timer(action)
-            is Action.FindContact -> when {
-                "어머니" in action.name -> "어머니: 01011112222"
-                "민수" in action.name -> "김민수: 01033334444\n박민수(회사): 01055556666"
-                "최서율" in action.name -> "최서율: 01077778888"
-                else -> SimilarContacts.notFound(action.name, listOf("어머니", "김민수", "박민수(회사)", "최서율"))
-            }
+            is Action.FindContact -> ContactSearch.find(action.name, CONTACTS)
             is Action.SendSms -> "문자 전송함: ${action.to}"
             is Action.Call -> "전화 거는 중: ${action.to}"
             is Action.DeviceControl -> when (action.op) {
@@ -57,7 +55,7 @@ class FakePhone : ActionExecutor {
             is Action.SearchInApp -> "${action.app}에서 '${action.query}' 검색 결과를 엶"
             is Action.OpenUrl -> "열었음: ${action.url}"
             is Action.Interpret -> "${action.language ?: "영어"} 통역 화면을 열었어요"
-            is Action.RunRoutine -> "${action.name} 화면 열었어요"
+            is Action.RunRoutine -> if (routineNamed(action.name, ROUTINES) != null) "원신 출석 화면 열었어요" else noRoutine(action.name, ROUTINES)
             is Action.OperateScreen -> "주문 내역 화면을 열었어요"
             is Action.LookAtScreen -> "화면 글자:\n배송 안내\n택배가 12월 27일 도착 예정입니다"
             is Action.Remember -> "기억함: ${action.fact}"
@@ -90,6 +88,8 @@ class FakePhone : ActionExecutor {
     }
 
     companion object {
+        private val ROUTINES = listOf(Routine("r", "원신 출석", listOf("출석체크", "원신 출석"), "genshin", emptyList()))
+        private val CONTACTS = listOf("어머니" to "01011112222", "김민수" to "01033334444", "박민수(회사)" to "01055556666", "최서율" to "01077778888", "정과장" to "01099990000")
         private fun ref(id: Int, at: String) = "$id@${ZonedDateTime.parse("$at+09:00[Asia/Seoul]").toInstant().toEpochMilli()}"
         val DINNER = ref(11, "2026-12-25T19:00")
         val DENTIST = ref(12, "2026-12-26T10:00")

@@ -15,6 +15,18 @@ fun matchRoutine(utterance: String, routines: List<Routine>): Routine? {
     return scored.filter { it.second == best }.singleOrNull()?.first
 }
 
+/** AI가 부른 이름의 루틴. 이름이 조금 달라도 맞는 것이 하나뿐이면 그것으로 본다. */
+fun routineNamed(name: String, routines: List<Routine>): Routine? {
+    val key = clean(name)
+    if (key.isEmpty()) return null
+    fun words(r: Routine) = (r.triggers + r.name).map(::clean).filter { it.isNotEmpty() }
+    return routines.firstOrNull { clean(it.name) == key }
+        ?: routines.filter { r -> words(r).any { it == key } }.ifEmpty { routines.filter { r -> words(r).any { key.length >= 2 && key in it || it.length >= 2 && it in key } } }.singleOrNull()
+}
+
+fun noRoutine(name: String, routines: List<Routine>): String =
+    eve.core.Near.pick("오류: '$name' 루틴이 없음", routines.map { it.name })
+
 fun routineSummary(routines: List<Routine>): String =
     if (routines.isEmpty()) ""
     else "등록된 루틴(run_routine으로 실행): " + routines.joinToString("; ") { "${it.name}(부르는 말: ${it.triggers.joinToString(", ")})" }

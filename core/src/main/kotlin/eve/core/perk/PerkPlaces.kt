@@ -45,6 +45,9 @@ object PerkPlaces {
         return Tags(found.mapTo(HashSet()) { it.name }, groups + found.map { it.group })
     }
 
+    /** 글에 나온 가게·앱의 대표 이름. "배민"과 "배달의민족"이 같다는 것을 알 때 쓴다. */
+    internal fun brands(text: String): Set<String> = tags(text).brands
+
     private fun norm(s: String) = s.filterNot { it.isWhitespace() }.lowercase()
 
     /**

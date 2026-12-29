@@ -1,6 +1,7 @@
 package eve.core.life
 
 import eve.core.Action
+import eve.core.Near
 import java.time.LocalDate
 
 /** 바뀐 기록장(안 바뀌었으면 null)과 답 문장. */
@@ -8,6 +9,8 @@ data class LifeOutcome(val book: LifeBook?, val reply: String)
 
 /** 기록장 도구가 할 일. 저장은 app이 하고, 저장에 성공했을 때만 reply를 답으로 쓴다. */
 object LifeDesk {
+    /** 못 찾았을 때 보여 줄 최근 기록 수. */
+    private const val RECENT = 10
     private const val BIG_WON = 100_000_000L
 
     fun run(book: LifeBook, a: Action.Life, today: LocalDate, now: Long, newId: () -> String): LifeOutcome = when (a) {
@@ -51,7 +54,9 @@ object LifeDesk {
 
     private fun edit(book: LifeBook, a: Action.EditLog, today: LocalDate): LifeOutcome {
         val found = LifeLog.find(book, a.target)
-        require(found.isNotEmpty()) { "'${a.target}'에 맞는 기록이 없음" }
+        require(found.isNotEmpty()) {
+            Near.askFirst("'${a.target}'에 맞는 기록이 없음", book.entries.sortedByDescending { it.at }.take(RECENT).map { LifeText.line(it) }.distinct())
+        }
         if (found.size > 1) {
             val more = if (found.size > 5) " 등 ${found.size}개" else ""
             return LifeOutcome(null, "여러 개라 못 고름: ${found.take(5).joinToString(" / ") { LifeText.line(it) }}$more. 어느 것인지 사용자에게 물어봐")
