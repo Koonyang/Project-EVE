@@ -23,20 +23,26 @@ fun asksDeepThinking(text: String): Boolean = ASKS_DEPTH.containsMatchIn(text)
 /**
  * 요청 하나 동안 평소 모델과 센 모델 중 누구에게 보낼지 정한다.
  * 센 모델이 실패하면(한도, 시간 초과 등) 평소 모델로 돌아가 끝까지 답한다.
+ * 과부하나 한도로 실패했으면 [hold] 동안은 물어보지 않는다. 질문마다 막힌 서버를 기다리지 않게.
  */
 class StrongRouter(
     private val normal: ChatClient,
     private val strong: ChatClient?,
     private val strongName: String = "",
+    private val hold: FallbackHold = FallbackHold(),
 ) {
     private var active = false
     private var failure: ChatApiException? = null
 
     /** 지금 센 모델로 넘길 수 있는지. */
-    val canEscalate: Boolean get() = strong != null && !active && failure == null
+    val canEscalate: Boolean get() = strong != null && !active && failure == null && !hold.active()
+
+    /** 센 모델에 묻고 싶었지만 막혀서 쉬는 중이라 못 물었는지. */
+    private var skipped = false
 
     fun escalate() {
         if (canEscalate) active = true
+        else if (strong != null && !active && failure == null) skipped = true
     }
 
     /** tools에는 [THINK_HARDER_SPEC]을 넣지 않는다. 넘길 수 있을 때만 여기서 붙인다. */
@@ -48,6 +54,8 @@ class StrongRouter(
                 ChatLog.sink("센 모델 $strongName 실패(${e.code}), 평소 모델로 답함")
                 active = false
                 failure = e
+                if (e.code == FallbackChatClient.QUOTA_CODE) hold.tripQuota(e.retryAfterSec)
+                else if (e.code in FallbackChatClient.OVERLOAD_CODES) hold.trip()
             }
         }
         return normal.complete(messages, if (canEscalate && tools.isNotEmpty()) tools + THINK_HARDER_SPEC else tools, onText)
@@ -61,6 +69,7 @@ class StrongRouter(
             404 -> "없는 이름이라"
             else -> "응답하지 않아"
         } + " 평소 모델이 답했어요"
+        skipped -> "센 모델($strongName)이 조금 전에 ${if (hold.quota) "한도에 걸려" else "응답하지 않아"} 평소 모델이 답했어요"
         else -> null
     }
 }
@@ -68,4 +77,4 @@ class StrongRouter(
 /** 설정값으로 센 모델용 클라이언트를 만든다. 비었거나 평소 모델과 같으면 null. */
 fun strongClientFor(baseUrl: String, apiKey: String, model: String, strongModel: String, effort: ThinkingEffort): ChatClient? =
     strongModel.trim().takeIf { it.isNotEmpty() && it != model.trim() }
-        ?.let { OpenAiChatClient(baseUrl, apiKey, it, effort = effort) }
+        ?.let { OpenAiChatClient(baseUrl, apiKey, it, effort = effort, hasBackup = true) }

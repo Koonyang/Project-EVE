@@ -41,13 +41,15 @@ class Agent(
     /** 어려운 질문에만 쓸 센 모델. null이면 안 씀. */
     strongClient: ChatClient? = null,
     strongName: String = "",
+    /** 센 모델이 막히면 한동안 안 묻게 하는 것. 요청마다 Agent를 새로 만드니 앱이 하나를 계속 넘긴다. */
+    strongHold: FallbackHold = FallbackHold(),
     /**
      * 답을 쓰는 동안 지금까지 쓴 글 전체를 받는다([ChatClient.complete]의 onText). null이면 지금까지 쓴 건 답이 아니니
      * 버리라는 뜻(도구를 부르기 전에 한 말). 마지막 답은 [run]의 결과로도 돌려준다.
      */
     private val onDraft: (String?) -> Unit = {},
 ) {
-    private val router = StrongRouter(client, strongClient, strongName)
+    private val router = StrongRouter(client, strongClient, strongName, strongHold)
 
     /** 센 모델을 썼거나 쓰려다 실패했을 때의 안내([StrongRouter.note]). */
     fun strongNote(): String? = router.note()
@@ -90,11 +92,13 @@ class Agent(
         val contacts = ContactGuard(userText)
         /** 도구 없이 했다고만 한 답. 이걸 짚어 한 번만 다시 시킨다. */
         var claim: ChatMessage? = null
+        /** 폰 조작·저장 도구를 불렀지만 실패했는지. */
+        var failed = false
         // 했다고 말만 한 답은 읽어 주기 전에 잡아야 해서, 확인이 끝날 때까지 보여 주지 않는다.
         val draft: (String?) -> Unit = { if (it == null || acted || !ClaimCheck.claims(userText, it)) onDraft(it) }
         repeat(maxSteps) { step ->
             ChatLog.sink("에이전트 ${step + 1}번째 호출")
-            val messages = claim?.let { history + it + ChatMessage("user", ClaimCheck.NUDGE) } ?: history.toList()
+            val messages = claim?.let { history + it + ChatMessage("user", if (failed) ClaimCheck.NUDGE_FAILED else ClaimCheck.NUDGE) } ?: history.toList()
             var raw = router.complete(messages, tools, draft)
             if (router.canEscalate && raw.toolCalls.orEmpty().any { it.function.name == THINK_HARDER }) {
                 // 넘긴다는 답은 버리고(함께 부른 도구도 실행 안 함) 같은 요청을 센 모델에 다시 보낸다.
@@ -139,6 +143,7 @@ class Agent(
                 // 바코드를 못 찾았으면 까닭을 보고 AI가 되묻거나 방법을 알려 준다.
                 if (call.function.name in terminalTools && !(result.startsWith("오류") && call.function.name.endsWith("_barcode"))) terminal = result
                 if (ClaimCheck.acted(call.function.name, result)) acted = true
+                else if (call.function.name !in ClaimCheck.LOOKUPS) failed = true
             }
             // 교정하는 말이면 무엇을 틀렸는지 AI가 기억까지 해야 하니 끝내지 않는다.
             if (terminal == null && !fix && done.size == calls.size) {

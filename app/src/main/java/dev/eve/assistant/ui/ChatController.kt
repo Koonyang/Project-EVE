@@ -206,6 +206,7 @@ class ChatController(
                     strongClient = eve.core.strongClientFor(settings.baseUrl, settings.apiKey,
                         settings.model, settings.strongModel, settings.thinkingEffort),
                     strongName = settings.strongModel,
+                    strongHold = eve.core.FallbackHold.forStrong(settings.strongModel),
                     onDraft = { showDraft(turn, it) })
                 eve.core.ChatLog.sink("AI 호출 전 준비 ${System.currentTimeMillis() - sentAt}ms")
                 val out = agent.run(history, t).ifBlank { "완료했어요." }

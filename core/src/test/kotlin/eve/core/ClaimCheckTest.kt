@@ -14,6 +14,7 @@ class ClaimCheckTest {
             "일정 추가해" to "내일 저녁 6시에 강남역 동창회 일정 추가해 뒀어요.",
             "7시 알람" to "7시 알람 맞췄습니다.",
             "엄마한테 문자 보내줘" to "어머니께 문자 보냈어요!",
+            "올리브영 5천 원 쿠폰 받았어 1월 5일까지야" to "올리브영 쿠폰, 1월 5일까지 쓸 수 있는 거 혜택 지갑에 넣어 둘게.",
         )) assertTrue(ClaimCheck.claims(q, a), a)
     }
 
@@ -25,6 +26,8 @@ class ClaimCheckTest {
             "문자 보내줘" to "연락처를 못 찾아서 못 했어요.",
             "문자 보내줘" to "취소하셔서 안 보냈어요.",
             "알람 맞춰줘" to "권한이 없어서 못 맞췄어요.",
+            "나 우주패스 멤버십 있어" to "주요 혜택을 알려주면 혜택 지갑에 바로 담아둘게.",
+            "나 우주패스 멤버십 있어" to "어떤 걸 쓰는지 알려주시면 정확히 넣어 둘게요!",
             "안녕" to "안녕하세요! 오늘 하루 어땠어요?",
             "세종대왕 얘기해줘" to "세종대왕은 한글을 만들었어요. 집현전을 열었어요. " + "백성을 아꼈고 학문을 좋아했어요. ".repeat(8),
         )) assertFalse(ClaimCheck.claims(q, a), a)
@@ -64,6 +67,16 @@ class ClaimCheckTest {
         assertFalse(drafts.contains("고수 못 먹는 거 기억해 둘게요."), "거짓말은 읽어 주지 않는다")
         assertTrue(history.none { it.content == ClaimCheck.NUDGE || it.content == "고수 못 먹는 거 기억해 둘게요." })
         assertTrue(c.sent[2].none { it.content == ClaimCheck.NUDGE })
+    }
+
+    /** 도구가 거절했는데 해 두겠다고 하면, 까닭을 보고 고쳐 다시 하게 한다. */
+    @Test fun claimAfterFailedToolIsSentBack() = runTest {
+        val save = call("set_alarm", """{"hour":7,"minute":0,"label":"회의"}""")
+        val c = Script(save, say("7시 알람 맞춰 둘게."), save, say("7시 알람 맞췄어요."))
+        var n = 0
+        assertEquals("7시 알람 맞췄어요.", Agent(c, { if (n++ == 0) error("앱이 바쁨") else "설정함" }).run(mutableListOf(), "7시 회의 알람하고 알려줘"))
+        assertEquals(2, n)
+        assertEquals(ClaimCheck.NUDGE_FAILED, c.sent[2].last().content)
     }
 
     @Test fun stubbornClaimBecomesHonest() = runTest {

@@ -73,6 +73,25 @@ class StrongModelTest {
         assertTrue(a.strongNote()!!.contains("한도"))
     }
 
+    /** 터진 센 모델은 한동안 다시 기다리지 않는다. */
+    @Test fun blockedStrongModelIsSkippedForAWhile() = runTest {
+        var now = 0L
+        val hold = FallbackHold(clock = { now })
+        fun ask(n: Fake, s: Fake) = Agent(n, { "ok" }, strongClient = s, strongName = "pro", strongHold = hold)
+        val broken = Fake(failCode = 503)
+        assertEquals("평소 답", ask(Fake(say("평소 답")), broken).run(mutableListOf(), "깊게 생각해 봐"))
+        assertEquals(1, broken.sent.size)
+
+        val n = Fake(say("평소 답")); val a = ask(n, broken)
+        a.run(mutableListOf(), "깊게 생각해 봐")
+        assertEquals(1, broken.sent.size)
+        assertFalse(THINK_HARDER in n.tools[0])
+        assertTrue("조금 전에" in a.strongNote()!!)
+
+        now += FallbackHold.DEFAULT_HOLD_MS
+        assertEquals("센 답", ask(Fake(), Fake(say("센 답"))).run(mutableListOf(), "깊게 생각해 봐"))
+    }
+
     @Test fun explicitRequestGoesStraightToStrong() = runTest {
         val n = Fake(); val s = Fake(say("답"))
         assertEquals("답", agent(n, s).run(mutableListOf(), "깊게 생각해 보고 답해줘"))
