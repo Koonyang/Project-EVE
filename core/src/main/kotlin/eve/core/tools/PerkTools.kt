@@ -37,7 +37,7 @@ internal val perkTools = listOf<Tool<*>>(
     },
     tool<Action.RemovePerk>(
         "remove_perk", "다 쓴 쿠폰이나 없어진 혜택을 혜택 지갑에서 지운다",
-        text("target", "지울 혜택의 이름. 방금 저장한 것이면 '마지막'"),
+        text("target", "지울 혜택의 이름. 예: 배민 쿠폰. 이름 없이 '방금 거'라고만 했을 때만 '마지막'"),
         lock = LockRule.OWNER_VOICE,
     ) { Action.RemovePerk(str("target")) },
     tool<Action.ShowBarcode>(

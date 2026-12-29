@@ -17,13 +17,24 @@ object PerkDesk {
     private const val KEEP_EXPIRED_DAYS = 30L
     /** 금액을 모를 때 정률과 정액을 견주는 기준. */
     private const val GUESS_WON = 10_000L
+    private const val LAST = "마지막"
+    /** 이 안에 저장한 것만 '마지막'으로 지울 수 있다. */
+    private const val JUST_NOW_MS = 10L * 60 * 1000
     private const val MISSED_EVERY_MS = 7L * 24 * 3600 * 1000
 
     fun run(book: PerkBook, a: Action.Perks, today: LocalDate, now: Long, newId: () -> String): PerkOutcome = when (a) {
         is Action.SavePerk -> save(book, a, today, now, newId)
         is Action.FindPerk -> PerkOutcome(null, find(book, a, today))
-        is Action.RemovePerk -> one(book, a.target)?.let { PerkOutcome(remove(book, it.id), "지웠음: ${line(it, today)}") }
-            ?: PerkOutcome(null, many(book, a.target, today))
+        is Action.RemovePerk -> {
+            val it = one(book, a.target)
+            when {
+                it == null -> PerkOutcome(null, many(book, a.target, today))
+                // 이름을 말했는데도 AI가 '마지막'으로 불러 엉뚱한 혜택을 지울 때가 있다.
+                a.target.trim() == LAST && now - it.at > JUST_NOW_MS ->
+                    PerkOutcome(null, "오류: 방금 저장한 혜택이 없어 '$LAST'으로는 지우지 않음. 사용자가 말한 이름으로 다시 불러. 이름을 말하지 않았으면 물어봐")
+                else -> PerkOutcome(remove(book, it.id), "지웠음: ${line(it, today)}")
+            }
+        }
     }
 
     private fun save(book: PerkBook, a: Action.SavePerk, today: LocalDate, now: Long, newId: () -> String): PerkOutcome {
@@ -93,7 +104,7 @@ object PerkDesk {
     }
 
     internal fun search(book: PerkBook, target: String): List<Perk> {
-        if (target.trim() == "마지막") return listOfNotNull(book.perks.maxByOrNull { it.at })
+        if (target.trim() == LAST) return listOfNotNull(book.perks.maxByOrNull { it.at })
         val words = target.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (words.isEmpty()) return emptyList()
         return book.perks.filter { p ->

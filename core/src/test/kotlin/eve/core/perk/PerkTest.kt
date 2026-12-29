@@ -203,6 +203,16 @@ class CheckoutTest {
         assertNull(Checkout.bubble(book, "한빛샵", Order(20_000), TODAY))
     }
 
+    /** "배민 쿠폰 썼어"에 AI가 '마지막'을 지우라고 해도 예전에 저장한 다른 혜택을 지우지 않는다. */
+    @Test fun lastMeansJustSaved() {
+        val day = java.time.LocalDate.parse("2026-12-28")
+        val b = PerkBook(listOf(perk("배민 쿠폰", "3천 원"), perk("KT 멤버십", "10% 할인").copy(at = 1_000)))
+        fun remove(t: String, now: Long) = PerkDesk.run(b, Action.RemovePerk(t), day, now) { "x" }
+        assertEquals(listOf("배민 쿠폰"), remove("마지막", 60_000).book!!.perks.map { it.name })
+        assertNull(remove("마지막", 3_600_000).book)
+        assertEquals(listOf("KT 멤버십"), remove("배민", 3_600_000).book!!.perks.map { it.name })
+    }
+
     @Test fun januaryCouponInDecemberIsNextYear() {
         val day = java.time.LocalDate.parse("2026-12-28")
         fun save(until: String) = PerkDesk.run(PerkBook(), Action.SavePerk(PerkKind.COUPON, "쿠폰", "3천 원", until = until), day, 1) { "x" }.book!!.perks.single().until
