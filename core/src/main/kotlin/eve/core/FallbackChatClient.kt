@@ -19,6 +19,10 @@ class FallbackHold(
         /** 언제 풀리는지 모르는 한도 초과(하루 한도 등)일 때 쉬는 시간. */
         const val QUOTA_HOLD_MS = 60 * 60_000L
         val shared = FallbackHold()
+
+        private val strong = java.util.concurrent.ConcurrentHashMap<String, FallbackHold>()
+        /** 센 모델용. 설정에서 다른 모델로 바꾸면 바로 써 보게 이름마다 따로 둔다. */
+        fun forStrong(model: String): FallbackHold = strong.getOrPut(model) { FallbackHold() }
     }
 
     @Volatile private var until = 0L
@@ -41,7 +45,7 @@ class FallbackHold(
 }
 
 /**
- * 원래 모델이 과부하(502/503/504/529)거나 한도를 넘으면(429) 예비 모델로 다시 보낸다.
+ * 원래 모델이 과부하(502/503/504/529, 응답 없음도 504로 침)거나 한도를 넘으면(429) 예비 모델로 다시 보낸다.
  * 한 번 넘어가면 이 인스턴스(=요청 하나) 동안, 그리고 [hold]가 켜진 동안은 예비 모델을 계속 쓴다.
  * 모든 호출의 걸린 시간을 [log]로 남긴다.
  */
@@ -166,8 +170,8 @@ fun chatClientFor(
     log: (String) -> Unit = { ChatLog.sink(it) },
     effort: ThinkingEffort = ThinkingEffort.AUTO,
 ): FallbackChatClient {
-    val primary = OpenAiChatClient(baseUrl, apiKey, model, effort = effort)
     val fbName = fallbackModel.trim().takeIf { it.isNotEmpty() && it != model.trim() }
+    val primary = OpenAiChatClient(baseUrl, apiKey, model, effort = effort, hasBackup = fbName != null)
     val fb = fbName?.let { OpenAiChatClient(baseUrl, apiKey, it, effort = effort) }
     return FallbackChatClient(primary, fb, hold, log, model.trim(), fbName ?: "-")
 }

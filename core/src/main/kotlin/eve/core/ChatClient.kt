@@ -67,6 +67,8 @@ class OpenAiChatClient(
     private val model: String,
     private val http: OkHttpClient = DEFAULT_HTTP,
     private val effort: ThinkingEffort = ThinkingEffort.AUTO,
+    /** 막히면 대신 답할 모델이 있는지. 있으면 오래 기다리지 않는다. */
+    private val hasBackup: Boolean = false,
 ) : ChatClient {
     companion object {
         /** 공유 클라이언트. 추론형 모델은 응답이 느려 읽기 제한을 넉넉히 둔다. */
@@ -86,8 +88,11 @@ class OpenAiChatClient(
     private val endpoint = normalizeBaseUrl(baseUrl) + "/chat/completions"
 
     /** '높음'은 답이 늦게 시작되므로 더 기다린다(연결 풀은 공유). */
-    private val client: OkHttpClient =
-        if (effort == ThinkingEffort.HIGH) http.newBuilder().readTimeout(java.time.Duration.ofSeconds(180)).build() else http
+    private val client: OkHttpClient = when {
+        hasBackup -> http.newBuilder().readTimeout(backupWait(effort)).build()
+        effort == ThinkingEffort.HIGH -> http.newBuilder().readTimeout(java.time.Duration.ofSeconds(180)).build()
+        else -> http
+    }
 
     /** 생각 강도를 지원하지 않는 모델이면(400/422) 빼고 한 번 다시 보낸다. */
     override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage {
@@ -138,24 +143,31 @@ class OpenAiChatClient(
         } catch (e: IllegalArgumentException) {
             throw ChatApiException("서버 주소(Base URL)가 올바르지 않아요.", e)
         }
+        val wrote = java.util.concurrent.atomic.AtomicBoolean()
         try {
             awaitCall(client.newCall(request)) { r, alive ->
                 if (!r.isSuccessful) throw httpError(r.code, r.body?.string().orEmpty(), r.header("Retry-After")?.trim()?.toLongOrNull())
                 val source = r.body!!.source()
                 // 조각 전송을 부탁해도 한 번에 보내는 서버가 있다.
                 if (onText != null && r.header("Content-Type").orEmpty().startsWith("text/event-stream")) {
-                    readStream(source) { if (alive()) onText(it) }
+                    readStream(source) { wrote.set(true); if (alive()) onText(it) }
                 } else {
                     wholeReply(source.readUtf8())
                 }
             }
         } catch (e: java.net.SocketTimeoutException) {
-            throw ChatApiException("AI 응답 시간이 너무 오래 걸려요. 잠시 후 다시 시도해 주세요.", e)
+            // 한 글자도 못 받았으면 서버가 막힌 것(504)으로 보고 예비 모델에 넘긴다. 쓰다가 끊긴 답은 이미 읽어 줬을 수 있어 넘기지 않는다.
+            throw ChatApiException("AI 응답 시간이 너무 오래 걸려요. 잠시 후 다시 시도해 주세요.", e, code = if (wrote.get()) null else 504)
         } catch (e: IOException) {
             throw ChatApiException("네트워크 연결에 실패했어요.", e)
         }
     }
 }
+
+/** 대신 답할 모델이 있을 때 첫 글자를 기다리는 시간. 멀쩡한 서버는 보통 몇 초 안에 답을 시작한다. */
+internal fun backupWait(effort: ThinkingEffort): java.time.Duration = java.time.Duration.ofSeconds(
+    when (effort) { ThinkingEffort.HIGH -> 90; ThinkingEffort.MEDIUM -> 45; else -> 25 },
+)
 
 private fun wholeReply(text: String): ChatMessage = try {
     EveJson.decodeFromString(ChatResponse.serializer(), text).choices.firstOrNull()?.message

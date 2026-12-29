@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
+import eve.core.SimilarContacts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -25,7 +26,13 @@ class Contacts(private val context: Context) {
                 found += "${c.getString(0)}: ${c.getString(1).filter { it.isDigit() || it == '+' }}"
             }
         }
-        if (found.isEmpty()) "'$name'과 일치하는 연락처 없음" else found.joinToString("\n")
+        if (found.isEmpty()) SimilarContacts.notFound(name, allNames()) else found.joinToString("\n")
+    }
+
+    private fun allNames(): List<String> {
+        val col = ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME
+        return context.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(col), null, null, null)
+            ?.use { c -> generateSequence { if (c.moveToNext()) c.getString(0).orEmpty() else null }.toList() }.orEmpty()
     }
 
     /** 번호에 해당하는 연락처 이름이 있으면 "이름 (번호)" 형태로. */

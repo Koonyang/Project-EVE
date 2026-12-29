@@ -35,6 +35,12 @@ class HeardTest {
         assertFalse(Heard("불 켜줘").note().contains("다른 후보"))
     }
 
+    @Test fun wakeNameIsRemovedFromEveryCandidate() {
+        val h = Heard("빌레야, 불 켜줘", listOf("빌레야 불 꺼줘", "빌레 불 켜줘", "빌레")).withoutName("빌레")
+        assertEquals(Heard("불 켜줘", listOf("불 꺼줘")), h)
+        assertEquals("", Heard("빌레", listOf("빌레 시간")).withoutName("빌레").text) // 이름만 들었으면 다시 듣게 빈 글
+    }
+
     @Test fun agentGetsNoteOnlyForThatTurnAndHistoryKeepsText() = runTest {
         val seen = mutableListOf<List<ChatMessage>>()
         val client = object : ChatClient {

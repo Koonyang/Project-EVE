@@ -220,6 +220,22 @@ class ChatControllerTest {
         assertNull(shadowOf(android.telephony.SmsManager.getDefault()).lastSentMultipartTextMessageParams)
     }
 
+    /** 잘못 들은 이름이면 비슷한 이름을 AI에 알려 되묻게 하고, 묻기 전엔 보내지 않는다. */
+    @Test fun misheardNameIsAskedBack() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.SEND_SMS, android.Manifest.permission.READ_CONTACTS)
+        org.robolectric.Robolectric.setupContentProvider(FakeContacts::class.java, "com.android.contacts")
+        server.enqueue(answer(call("find_contact", """{"name":"최소율"}""")))
+        server.enqueue(answer(call("send_sms", """{"to":"01011112222","body":"늦어"}""")))
+        server.enqueue(answer(text("최서율 말이에요?")))
+        say("최소율한테 늦는다고 보내줘")
+        server.takeRequest()
+        val second = server.takeRequest().body.readUtf8()
+        assertTrue("최서율" in second && "01011112222" !in second, second.takeLast(500))
+        @Suppress("DEPRECATION")
+        assertNull(shadowOf(android.telephony.SmsManager.getDefault()).lastSentMultipartTextMessageParams)
+        assertEquals("최서율 말이에요?", c.messages.value.last().text)
+    }
+
     /** 잠긴 화면에서 누가 불렀는지 모르면 문자를 못 보내고 기억도 AI에 안 넘긴다. */
     @Test fun lockedPhoneKeepsSecrets() {
         c.memory.add("엄마 생일은 5월")

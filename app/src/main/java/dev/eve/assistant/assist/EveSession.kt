@@ -40,6 +40,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dev.eve.assistant.EveApp
+import dev.eve.assistant.access.ScreenCover
 import dev.eve.assistant.ui.ChatController
 import dev.eve.assistant.ui.ChatScreen
 import dev.eve.assistant.ui.ConfirmCard
@@ -60,6 +61,11 @@ class EveSession(context: Context) : VoiceInteractionSession(context), Lifecycle
     private val app = context.applicationContext as EveApp
     private val voice = VoiceHelper(context, app.controller)
     private var scope: CoroutineScope? = null
+    private val cover = object : ScreenCover.Cover {
+        override fun hide() { window?.hide() }
+        /** 그 사이 닫혔으면 되살리지 않는다. */
+        override fun show() { if (ScreenCover.cover === this) window?.show() }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -77,6 +83,7 @@ class EveSession(context: Context) : VoiceInteractionSession(context), Lifecycle
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
         app.controller.stopScreen()
+        ScreenCover.cover = cover
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         dev.eve.assistant.wake.MicShare.hold(dev.eve.assistant.wake.MicShare.SHEET, true)
         voice.attach()
@@ -86,6 +93,7 @@ class EveSession(context: Context) : VoiceInteractionSession(context), Lifecycle
     }
 
     override fun onHide() {
+        if (ScreenCover.cover === cover) ScreenCover.cover = null
         voice.detach()
         dev.eve.assistant.wake.MicShare.hold(dev.eve.assistant.wake.MicShare.SHEET, false)
         app.gate.setUiVisible(false)

@@ -4,6 +4,7 @@ import eve.core.Action
 import eve.core.ActionExecutor
 import eve.core.DeviceOp
 import eve.core.QuickReply
+import eve.core.SimilarContacts
 import eve.core.calc.Calc
 import eve.core.life.LifeBook
 import eve.core.life.LifeDesk
@@ -30,7 +31,7 @@ class FakePhone : ActionExecutor {
     ))
 
     private var perks = PerkBook(listOf(
-        Perk("p1", PerkKind.MEMBERSHIP, "KT 멤버십", "천 원당 100원 할인", listOf("GS25"), app = "KT 멤버십"),
+        Perk("p1", PerkKind.MEMBERSHIP, "KT 멤버십", "천 원당 100원 할인", listOf("GS25"), app = "KT 멤버십", code = eve.core.perk.Barcode("CODE_128", "1234567890123456")),
         Perk("p2", PerkKind.CARD, "신한카드", "5% 할인", listOf("편의점"), note = "전월 실적 30만 원"),
         Perk("p3", PerkKind.COUPON, "배민 쿠폰", "3천 원 할인", listOf("배달의민족"), "2026-12-26"),
     ))
@@ -43,7 +44,8 @@ class FakePhone : ActionExecutor {
             is Action.FindContact -> when {
                 "어머니" in action.name -> "어머니: 01011112222"
                 "민수" in action.name -> "김민수: 01033334444\n박민수(회사): 01055556666"
-                else -> "'${action.name}'과 일치하는 연락처 없음"
+                "최서율" in action.name -> "최서율: 01077778888"
+                else -> SimilarContacts.notFound(action.name, listOf("어머니", "김민수", "박민수(회사)", "최서율"))
             }
             is Action.SendSms -> "문자 전송함: ${action.to}"
             is Action.Call -> "전화 거는 중: ${action.to}"
@@ -63,6 +65,12 @@ class FakePhone : ActionExecutor {
             is Action.Forget -> "지움: 커피를 좋아함"
             is Action.Life -> LifeDesk.run(life, action, EVAL_NOW.toLocalDate(), actions.size.toLong()) { "e${actions.size}" }.also { o -> o.book?.let { life = it } }.reply
             is Action.Perks -> PerkDesk.run(perks, action, EVAL_NOW.toLocalDate(), actions.size.toLong()) { "p${actions.size}" }.also { o -> o.book?.let { perks = it } }.reply
+            is Action.ShowBarcode -> when (val s = eve.core.perk.BarcodeDesk.show(perks, action.target, EVAL_NOW.toLocalDate())) {
+                is eve.core.perk.BarcodeShow.No -> s.why
+                is eve.core.perk.BarcodeShow.Code -> "${PerkDesk.line(s.perk, EVAL_NOW.toLocalDate())}. 바코드 띄웠어요."
+                is eve.core.perk.BarcodeShow.InApp -> "앱을 열었어요."
+            }
+            is Action.SaveBarcode -> "${action.name} 바코드 저장했어요."
             is Action.CalendarList -> listOf(
                 Triple("2026-12-25", "$DINNER", "12월 25일(금) 19:00~21:00 저녁 약속"),
                 Triple("2026-12-26", DENTIST, "12월 26일(토) 10:00~11:00 치과"),

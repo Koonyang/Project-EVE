@@ -184,6 +184,11 @@ class SecureSettings(context: Context) {
         get() = prefs.getFloat("wake_threshold_v1", 0.70f)
         set(v) = prefs.edit().putFloat("wake_threshold_v1", v).apply()
 
+    /** 이름 호출 대화에서 답을 읽는 중에 이름을 부르면 멈추고 듣기. */
+    var bargeInEnabled: Boolean
+        get() = prefs.getBoolean("barge_in", true)
+        set(v) = prefs.edit().putBoolean("barge_in", v).apply()
+
     var speakerThreshold: Float
         get() = prefs.getFloat("speaker_threshold", 0.45f)
         set(v) = prefs.edit().putFloat("speaker_threshold", v).apply()

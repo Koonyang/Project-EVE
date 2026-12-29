@@ -202,4 +202,36 @@ class CheckoutTest {
             Checkout.bubble(book, "배달의민족", Order(20_000), TODAY))
         assertNull(Checkout.bubble(book, "한빛샵", Order(20_000), TODAY))
     }
+
+    /** "배민 쿠폰 썼어"에 AI가 '마지막'을 지우라고 해도 예전에 저장한 다른 혜택을 지우지 않는다. */
+    @Test fun lastMeansJustSaved() {
+        val day = java.time.LocalDate.parse("2026-12-28")
+        val b = PerkBook(listOf(perk("배민 쿠폰", "3천 원"), perk("KT 멤버십", "10% 할인").copy(at = 1_000)))
+        fun remove(t: String, now: Long) = PerkDesk.run(b, Action.RemovePerk(t), day, now) { "x" }
+        assertEquals(listOf("배민 쿠폰"), remove("마지막", 60_000).book!!.perks.map { it.name })
+        assertNull(remove("마지막", 3_600_000).book)
+        assertEquals(listOf("KT 멤버십"), remove("배민", 3_600_000).book!!.perks.map { it.name })
+    }
+
+    @Test fun januaryCouponInDecemberIsNextYear() {
+        val day = java.time.LocalDate.parse("2026-12-28")
+        fun save(until: String) = PerkDesk.run(PerkBook(), Action.SavePerk(PerkKind.COUPON, "쿠폰", "3천 원", until = until), day, 1) { "x" }.book!!.perks.single().until
+        assertEquals("2027-01-05", save("2026-01-05"))
+        assertEquals("2027-01-05", save("2027-01-05"))
+        assertFailsWith<IllegalArgumentException> { save("2026-12-27") } // 어제 끝난 건 그대로 끝난 것
+        assertFailsWith<IllegalArgumentException> { save("2026-08-01") }
+    }
+
+    /** AI가 모르는 혜택을 "우주패스 혜택"이라고 채워 저장하던 것. 맞다고 했다고(confirmed) 우겨도 안 받는다. */
+    @Test fun emptyBenefitIsNotSaved() {
+        val a = Action.SavePerk(PerkKind.MEMBERSHIP, "우주패스 멤버십", "우주패스 혜택", fromWeb = true, confirmed = true)
+        val day = java.time.LocalDate.parse("2026-12-28")
+        assertTrue("web_search" in assertFailsWith<IllegalArgumentException> { PerkDesk.run(PerkBook(), a, day, 1) { "x" } }.message!!)
+        // 쿠폰은 이름에 혜택이 들어 있을 때가 많다.
+        for ((name, b) in listOf("올리브영 5천 원 할인 쿠폰" to "5천 원 할인", "무료배송 쿠폰" to "무료배송")) {
+            assertNotNull(PerkDesk.run(PerkBook(), Action.SavePerk(PerkKind.COUPON, name, b), day, 1) { "x" }.book, name)
+        }
+        for (b in listOf("멤버십 혜택 제공", "다양한 할인", "할인")) assertTrue(PerkDesk.empty(b, "우주패스 멤버십"), b)
+        for (b in listOf("10% 할인", "무료 배송", "생일 쿠폰", "천 원당 100원 적립", "아메리카노 1잔", "1+1")) assertTrue(!PerkDesk.empty(b, "우주패스 멤버십"), b)
+    }
 }

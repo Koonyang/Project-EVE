@@ -100,6 +100,28 @@ class ScreensTest {
         waitUntil("목록") { compose.waitForIdle(); compose.onAllNodesWithText("쿠폰  배민 쿠폰: 3천 원 할인 (어디서나)").fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test fun barcodeIsTypedShownAndUsedUp() {
+        app.perks.replace(eve.core.perk.PerkBook(listOf(eve.core.perk.Perk("c", eve.core.perk.PerkKind.COUPON, "빵 쿠폰", "4천 원 할인"))))
+        var shown by androidx.compose.runtime.mutableStateOf(false)
+        var closed = false
+        compose.setContent { EveTheme { if (shown) dev.eve.assistant.perk.BarcodeScreen(app, null, {}, { closed = true }) else SettingsHost(app, 16, onTab = {}, onBack = {}) } }
+        compose.onNodeWithText("쿠폰  빵 쿠폰: 4천 원 할인 (어디서나)").performClick()
+        compose.onNodeWithText("바코드 번호").performTextReplacement("12")
+        compose.onNodeWithText("저장").performClick()
+        compose.onNodeWithText("영어·숫자 4자리 이상이어야 해요.", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("바코드 번호").performTextReplacement("1234 5678 9012")
+        compose.onNodeWithText("저장").performClick()
+        waitUntil("저장") { compose.waitForIdle(); app.perks.book.value!!.perks.single().code?.text == "123456789012" }
+        compose.runOnIdle { shown = true }
+        compose.onNodeWithText("1234 5678 9012").assertExists()
+        compose.onNodeWithContentDescription("바코드").assertExists()
+        compose.onNodeWithText("썼어요").performClick()
+        org.junit.Assert.assertEquals(1, app.perks.book.value!!.perks.size)
+        compose.onNodeWithText("한 번 더 누르면 지워요").performClick()
+        waitUntil("지움") { compose.waitForIdle(); closed }
+        org.junit.Assert.assertTrue(app.perks.book.value!!.perks.isEmpty())
+    }
+
     @Test fun answerAppearsWhileBeingWritten() {
         val server = MockWebServer().apply { start() }
         app.settings.baseUrl = server.url("/v1").toString()
