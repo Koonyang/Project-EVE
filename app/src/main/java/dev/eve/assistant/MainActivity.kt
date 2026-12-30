@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
         dev.eve.assistant.wake.WakeService.setAppInFront(this, true)
         if (app.settings.wakeEnabled) dev.eve.assistant.wake.WakeService.start(this)
         app.gate.setUiVisible(true)
+        app.updater.onReturn()
         app.updater.requestCheck(manual = false)
     }
 

@@ -6,10 +6,12 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.widget.Toast
 import dev.eve.assistant.BuildConfig
 import dev.eve.assistant.data.SecureSettings
+import eve.core.update.BlockerGate
 import eve.core.update.GitHubUpdater
 import eve.core.update.UpdateCandidate
 import eve.core.update.UpdateCheck
@@ -46,7 +48,33 @@ class AppUpdater(context: Context, private val settings: SecureSettings) {
 
     fun requestCheck(manual: Boolean) { scope.launch { check(manual) } }
 
-    fun requestInstall() { scope.launch { install() } }
+    private val gate = BlockerGate()
+
+    /** 삼성 자동 차단이 켜져 있으면 받기 전에 그 화면부터 연다. 끄고 돌아오면 [onReturn]이 이어간다. */
+    fun requestInstall() {
+        if (_state.value !is UpdateUi.Available) return
+        if (gate.onInstall(AutoBlocker.isOn(ctx), SystemClock.elapsedRealtime())) openBlocker()
+        else scope.launch { install() }
+    }
+
+    /** 앱 화면이 다시 앞에 옴. */
+    fun onReturn() {
+        if (gate.onReturn(AutoBlocker.isOn(ctx), SystemClock.elapsedRealtime())) scope.launch { install() }
+    }
+
+    /** 시스템이 설치를 막음. 자동 차단 화면으로 보냈으면 true. */
+    fun onBlocked(): Boolean {
+        if (!AutoBlocker.exists(ctx) || !gate.onBlocked(AutoBlocker.isOn(ctx), SystemClock.elapsedRealtime())) return false
+        openBlocker()
+        return true
+    }
+
+    private fun openBlocker() {
+        val opened = AutoBlocker.open(ctx)
+        val text = if (opened) "자동 차단을 끄고 빌레로 돌아오면 설치를 이어갈게요"
+        else "설정 → 보안 및 개인정보 보호에서 자동 차단을 끄고 돌아와 주세요"
+        Toast.makeText(ctx, text, Toast.LENGTH_LONG).show()
+    }
 
     /** manual=false면 하루 1번만, 오류는 조용히 넘김. 최신일 때만 확인 시각을 기록(새 버전 알림이 사라지지 않게). */
     private suspend fun check(manual: Boolean) {
