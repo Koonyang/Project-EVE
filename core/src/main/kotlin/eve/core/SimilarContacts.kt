@@ -6,6 +6,7 @@ package eve.core
  */
 object SimilarContacts {
     private const val MAX = 3
+    private const val MAX_COMMON = 5
     /** 자모 중 이만큼까지 달라도 비슷한 이름으로 본다. */
     private const val MAX_DIFF = 0.3
 
@@ -16,6 +17,16 @@ object SimilarContacts {
             .map { name -> name to parts(name).minOf { editDistance(q, it).toDouble() / maxOf(q.length, it.length, 1) } }
             .filter { it.second <= MAX_DIFF }
             .sortedBy { it.second }.take(MAX).map { it.first }
+            .ifEmpty { sharing(query, names) }
+    }
+
+    /** 소리로도 못 찾으면 이름에 같은 두 글자가 든 사람("민수 형" → 김민수). "팀장"처럼 여러 명에게 있는 글자는 단서가 안 된다. */
+    private fun sharing(query: String, names: List<String>): List<String> {
+        fun pairs(s: String) = Near.norm(s).windowed(2).filter { p -> p.all { it in '가'..'힣' } }.toSet()
+        val each = names.map { it.trim() }.filter { it.isNotEmpty() }.distinct().map { it to pairs(it) }
+        val clues = pairs(query).filter { q -> each.count { q in it.second } <= MAX_COMMON }
+        return each.map { (name, p) -> name to clues.count { it in p } }.filter { it.second > 0 }
+            .sortedByDescending { it.second }.take(MAX).map { it.first }
     }
 
     /** 못 찾았을 때 AI에 돌려줄 결과. */
@@ -27,7 +38,7 @@ object SimilarContacts {
             "이 사람이 맞는지 사용자에게 먼저 물어볼 것. 맞다고 하면 그 이름으로 find_contact를 다시 부를 것"
     }
 
-    internal const val HINT = "소리가 비슷한 연락처:"
+    internal const val HINT = "비슷한 이름의 연락처:"
 
     /** 이름 전체, 띄어 쓴 낱말, 성을 뗀 이름("최서율 팀장" → 최서율팀장·최서율·서율·팀장). */
     private fun parts(name: String): Set<String> {

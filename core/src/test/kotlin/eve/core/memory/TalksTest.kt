@@ -96,6 +96,7 @@ class TalksTest {
             recallText("x", listOf(m), TalkRecall(true, one), ZoneOffset.UTC))
         assertTrue(recallText("x", emptyList(), TalkRecall(false, one)).startsWith("낱말이 맞는 지난 대화는 없음"))
         assertEquals("지움: 라떼\n지난 대화 요약 2개 지움", forgetText("라떼", listOf("라떼"), 2))
-        assertEquals("'x'에 해당하는 기억이 없음", forgetText("x", emptyList(), 0))
+        assertEquals("오류: 'x'에 해당하는 기억이 없음", forgetText("x", emptyList(), 0))
+        assertTrue("라떼를 좋아함" in forgetText("커피 취향", emptyList(), 0, listOf("라떼를 좋아함")))
     }
 }

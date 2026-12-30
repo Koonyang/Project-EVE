@@ -8,6 +8,7 @@ import eve.core.FunctionCall
 import eve.core.ToolCall
 import eve.core.ToolCatalog
 import eve.core.ToolSpec
+import eve.core.systemPrompt
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
@@ -31,6 +32,16 @@ class EvalTest {
     @Test fun everyToolHasACase() {
         val wanted = EVAL_CASES.flatMap { c -> c.wants.map { it.type } }.toSet()
         assertEquals(emptyList(), ToolCatalog.tools.filter { it.type !in wanted }.map { it.name })
+    }
+
+    /** 변형 문제의 말이 프롬프트에 예문으로 들어가면 외운 것인지 알아들은 것인지 구별할 수 없다. 세 낱말이 이어서 같으면 샌 것으로 본다. */
+    @Test fun variantsAreNotInThePrompt() {
+        fun words(s: String) = s.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        val told = " " + words(systemPrompt(EVAL_NOW, java.util.Locale.KOREA, screenAgent = true) + " " + ToolCatalog.specs.joinToString(" ")).joinToString(" ") + " "
+        val variants = EVAL_CASES.filter { it.group == "변형" }
+        assertTrue(variants.size >= 15)
+        val leaked = variants.flatMap { it.turns }.flatMap { words(it).windowed(3) }.map { it.joinToString(" ") }.filter { " $it " in told }
+        assertEquals(emptyList(), leaked)
     }
 
     @Test fun rightAnswerPasses() = runTest {

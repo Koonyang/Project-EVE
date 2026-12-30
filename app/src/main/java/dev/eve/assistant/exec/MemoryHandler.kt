@@ -17,7 +17,7 @@ class MemoryHandler(private val memory: MemoryStore, private val talks: TalkKeep
         }
         is Action.Forget -> {
             val gone = memory.remove(action.fact).map { it.text }
-            forgetText(action.fact, gone, talks.forget(listOf(action.fact) + gone))
+            forgetText(action.fact, gone, talks.forget(listOf(action.fact) + gone), Memories.near(memory.book.value, action.fact))
         }
     }
 }

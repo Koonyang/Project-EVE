@@ -16,6 +16,9 @@ const val WRAP_UP_HINT = "도구를 더 쓸 수 없어. 지금까지 도구 결�
 
 const val TOO_MANY_STEPS = "작업이 너무 길어져 중단했어요."
 
+/** 바로 답으로 쓰는 도구 중, 오류면 AI가 이어서 처리하는 것. */
+private val EXPLAINED = setOf("show_barcode", "save_barcode", "run_routine")
+
 fun interface ActionExecutor {
     suspend fun execute(action: Action): String
 }
@@ -90,6 +93,7 @@ class Agent(
         val casual = "반말" in memoryBlock && "존댓말" !in memoryBlock
         var acted = false
         val contacts = ContactGuard(userText)
+        val guesses = GuessGuard(userText)
         /** 도구 없이 했다고만 한 답. 이걸 짚어 한 번만 다시 시킨다. */
         var claim: ChatMessage? = null
         /** 폰 조작·저장 도구를 불렀지만 실패했는지. */
@@ -127,10 +131,11 @@ class Agent(
             var terminal: String? = null
             val done = mutableListOf<Pair<Action, String>>()
             for (call in calls) {
-                val result = ToolParser.parse(call.function.name, call.function.arguments).fold(
+                val parsed = ToolParser.parse(call.function.name, call.function.arguments)
+                val result = parsed.fold(
                     onSuccess = { action ->
                         try {
-                            contacts.block(action) ?: contacts.check(action, executor.execute(action)).also { done += action to it }
+                            contacts.block(action) ?: guesses.block(action) ?: contacts.check(action, executor.execute(action)).also { done += action to it }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -139,9 +144,10 @@ class Agent(
                     },
                     onFailure = { "오류: ${it.message}" },
                 )
+                parsed.onSuccess { guesses.check(it, result) }
                 history += ChatMessage("tool", result, toolCallId = call.id)
-                // 바코드를 못 찾았으면 까닭을 보고 AI가 되묻거나 방법을 알려 준다.
-                if (call.function.name in terminalTools && !(result.startsWith("오류") && call.function.name.endsWith("_barcode"))) terminal = result
+                // 바코드나 루틴을 못 찾았으면 까닭을 보고 AI가 다시 고르거나 되묻는다.
+                if (call.function.name in terminalTools && !(result.startsWith("오류") && call.function.name in EXPLAINED)) terminal = result
                 if (ClaimCheck.acted(call.function.name, result)) acted = true
                 else if (call.function.name !in ClaimCheck.LOOKUPS) failed = true
             }

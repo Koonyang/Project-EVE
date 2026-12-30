@@ -1,5 +1,6 @@
 package eve.core.perk
 
+import eve.core.Near
 import eve.core.routine.Routine
 import java.time.LocalDate
 
@@ -30,7 +31,7 @@ object BarcodeDesk {
 
     fun show(book: PerkBook, target: String, today: LocalDate): BarcodeShow {
         val hits = PerkDesk.search(book, target).let { all -> all.filter { same(it.name, target) }.ifEmpty { all } }
-        if (hits.isEmpty()) return BarcodeShow.No("오류: '$target'에 맞는 혜택이 없음. $HOW")
+        if (hits.isEmpty()) return BarcodeShow.No(Near.pick("오류: '$target'에 맞는 혜택이 없음", list(book, today).map { it.name }.distinct()) + ". 맞는 것이 없으면 $HOW")
         val live = hits.filterNot { it.expired(today) }
         if (live.isEmpty()) return BarcodeShow.No("오류: ${hits.first().name}은(는) 이미 끝났음")
         val owners = live.mapNotNull { owner(book, it) }.filterNot { it.expired(today) }.distinctBy { it.id }

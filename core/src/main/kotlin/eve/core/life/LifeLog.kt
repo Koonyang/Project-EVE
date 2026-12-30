@@ -1,6 +1,7 @@
 package eve.core.life
 
 import eve.core.EveJson
+import eve.core.Near
 import java.time.LocalDate
 import kotlinx.serialization.Serializable
 
@@ -70,6 +71,8 @@ object LifeLog {
      */
     fun find(book: LifeBook, target: String): List<LifeEntry> {
         if (target.replace(" ", "") in LAST_WORDS) return listOfNotNull(book.entries.maxByOrNull { it.at })
+        val same = book.entries.filter { Near.norm(LifeText.line(it)) == Near.norm(target) }
+        if (same.isNotEmpty()) return listOf(same.maxBy { it.at })
         val words = target.split(Regex("\\s+")).map { it.replace(",", "") }.filter { it.isNotEmpty() }
         if (words.isEmpty()) return emptyList()
         return book.entries.filter { e ->

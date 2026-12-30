@@ -25,6 +25,7 @@ open class EveApp : Application() {
     val calendarJournal by lazy { dev.eve.assistant.calendar.CalendarJournalStore(this, settings) }
     val calendarActions by lazy { dev.eve.assistant.calendar.CalendarActions(this, calendar, calendarJournal, gate) }
     val departures by lazy { dev.eve.assistant.travel.DepartureAlerts(this, settings) }
+    val ticketProbe by lazy { dev.eve.assistant.ticket.TicketProbe(this) }
     val noticeSuggestions by lazy { dev.eve.assistant.aware.NoticeSuggestions() }
     val controller by lazy { ChatController(this, settings, gate, routines, MainScope(), axiom = axiom) }
 

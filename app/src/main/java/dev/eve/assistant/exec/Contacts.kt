@@ -5,34 +5,18 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
-import eve.core.SimilarContacts
+import eve.core.ContactSearch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** 연락처 조회. */
 class Contacts(private val context: Context) {
     suspend fun find(name: String): String = withContext(Dispatchers.IO) {
-        val cols = arrayOf(
-            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-            ContactsContract.CommonDataKinds.Phone.NUMBER,
-        )
-        val found = linkedSetOf<String>()
-        context.contentResolver.query(
-            ContactsContract.CommonDataKinds.Phone.CONTENT_URI, cols,
-            "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?", arrayOf("%$name%"),
-            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-        )?.use { c ->
-            while (c.moveToNext() && found.size < 5) {
-                found += "${c.getString(0)}: ${c.getString(1).filter { it.isDigit() || it == '+' }}"
-            }
-        }
-        if (found.isEmpty()) SimilarContacts.notFound(name, allNames()) else found.joinToString("\n")
-    }
-
-    private fun allNames(): List<String> {
-        val col = ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME
-        return context.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(col), null, null, null)
-            ?.use { c -> generateSequence { if (c.moveToNext()) c.getString(0).orEmpty() else null }.toList() }.orEmpty()
+        val cols = arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
+        val all = context.contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI, cols, null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+        )?.use { c -> generateSequence { if (c.moveToNext()) c.getString(0).orEmpty() to c.getString(1).orEmpty() else null }.toList() }.orEmpty()
+        ContactSearch.find(name, all.filter { it.second.isNotBlank() })
     }
 
     /** 번호에 해당하는 연락처 이름이 있으면 "이름 (번호)" 형태로. */
