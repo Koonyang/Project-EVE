@@ -229,6 +229,9 @@
             </intent-filter>
         </receiver>
         <receiver
+            android:name=".ticket.TicketProbeReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".calendar.CalendarUndoReceiver"
             android:exported="false" />
         <receiver

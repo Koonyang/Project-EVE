@@ -61,6 +61,7 @@ internal val MENU = listOf(
     MenuGroup("일정·이동", listOf(
         MenuItem(10, EveIcons.Calendar, "캘린더", "권한, 일정을 넣을 기본 캘린더"),
         MenuItem(12, EveIcons.Bus, "출발 알림", "대중교통으로 나갈 시각 알려주기"),
+        MenuItem(17, EveIcons.Train, "표 조회 시험", "시외버스·KTX 조회가 되는지 확인(시험용)"),
     )),
     MenuGroup("앱", listOf(
         MenuItem(SETTINGS_ONBOARDING, EveIcons.Flag, "시작하기", "처음 쓰는 방법과 권한"),
@@ -120,6 +121,7 @@ fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit
             13 -> MissedRelaySettings(app, content)
             15 -> LifeLogScreen(app, content)
             16 -> PerkScreen(app, content)
+            17 -> TicketProbeScreen(app, content)
             14 -> MistakesScreen(app.controller.mistakes, content)
             else -> UpdateScreen(app, content)
         } }
