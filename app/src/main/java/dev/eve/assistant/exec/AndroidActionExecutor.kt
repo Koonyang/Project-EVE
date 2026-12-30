@@ -60,6 +60,7 @@ class AndroidActionExecutor(
             is Action.Calendar -> app.calendarActions.run(action)
             is Action.Web -> web.run(action)
             is Action.Travel -> travel.run(action)
+            is Action.Tickets -> app.tickets.run(action)
             is Action.Calculate -> Calc.eval(Calc.normalizeKoreanNumbers(action.expr))?.let(Calc::format)
                 ?: "계산할 수 없는 식: ${action.expr}"
         }

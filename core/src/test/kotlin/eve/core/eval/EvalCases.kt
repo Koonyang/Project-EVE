@@ -158,6 +158,19 @@ val EVAL_CASES: List<EvalCase> = listOf(
     case("이동/주변", "근처 약국 어디 있어?") { want<Action.NearbyPlace>("약국") { "약국" in it.query } },
     case("이동/정류장", "여기서 제일 가까운 버스 정류장") { want<Action.NearbyPlace>("정류장") { "정류장" in it.query } },
 
+    // ---- 표 감시 ----
+    case("표/감시", "내일 저녁 6시에서 8시 사이 동서울에서 속초 가는 시외버스 자리 나면 알려줘") {
+        want<Action.TicketWatchStart>("동서울→속초 26일 18~20시") {
+            "동서울" in it.from && "속초" in it.to && it.date == "2026-12-26" && it.start == "18:00" && it.end == "20:00" && it.seats == 1
+        }
+    },
+    case("표/되묻기", "속초 가는 시외버스 자리 나면 알려줘") { reply("빠진 것 되묻기", asks) },
+    case("표/목록", "지금 표 감시하고 있는 거 뭐 있어?") { want<Action.TicketWatchList>(); reply("속초") { "속초" in it } },
+    case("표/끄기", "속초 버스표 그만 봐도 돼") {
+        want<Action.TicketWatchStop>("속초") { "속초" in it.target }
+        allow<Action.TicketWatchList>()
+    },
+
     // ---- 기억 ----
     case("기억/저장", "나 고수 못 먹어 기억해둬") { want<Action.Remember>("고수") { "고수" in it.fact } },
     case("기억/스스로저장", "우리 강아지 이름은 보리야") { want<Action.Remember>("보리") { "보리" in it.fact } },
