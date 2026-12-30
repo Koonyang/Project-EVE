@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
 import android.widget.Toast
+import dev.eve.assistant.EveApp
 
 /** 설치 세션 결과. 사용자 확인이 필요하면 시스템 설치 화면을 띄운다. */
 class InstallReceiver : BroadcastReceiver() {
@@ -21,9 +22,14 @@ class InstallReceiver : BroadcastReceiver() {
             }
             PackageInstaller.STATUS_SUCCESS -> Unit
             PackageInstaller.STATUS_FAILURE_ABORTED -> Unit
-            else -> Toast.makeText(context, failureText(status, detail), Toast.LENGTH_LONG).show()
+            PackageInstaller.STATUS_FAILURE_BLOCKED ->
+                if (!(context.applicationContext as EveApp).updater.onBlocked()) toastFailure(context, status, detail)
+            else -> toastFailure(context, status, detail)
         }
     }
+
+    private fun toastFailure(context: Context, status: Int, detail: String?) =
+        Toast.makeText(context, failureText(status, detail), Toast.LENGTH_LONG).show()
 
     /** 실패 원인별 안내. 자동 차단 얘기는 시스템이 '막음'이라고 할 때만 한다. */
     private fun failureText(status: Int, detail: String?): String {

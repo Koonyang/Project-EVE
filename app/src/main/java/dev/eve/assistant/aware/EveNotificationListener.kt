@@ -16,7 +16,7 @@ import eve.core.aware.NoticeDedup
 import eve.core.aware.NoticeText
 import eve.core.call.CallFollowUps
 import eve.core.call.Redactor
-import eve.core.chatClientFor
+import eve.core.lightClientFor
 import eve.core.life.PayNotice
 import java.time.Instant
 import java.time.LocalDateTime
@@ -118,7 +118,7 @@ class EveNotificationListener : NotificationListenerService() {
 
         scope.launch {
             try {
-                val reply = chatClientFor(s.baseUrl, s.apiKey, s.model, s.fallbackModel)
+                val reply = lightClientFor(s.baseUrl, s.apiKey, s.model, s.fallbackModel)
                     .complete(AwareAi.noticeMessages(redacted, at), emptyList()).content
                 val suggestion = when (val v = AwareAi.parseNotice(reply, at, allowSpam)) {
                     NoticeVerdict.Spam -> open?.takeIf { !dedup.seenSpamSender(pkg, title) }?.let { NoticeSuggestion.Block(pkg, it) }

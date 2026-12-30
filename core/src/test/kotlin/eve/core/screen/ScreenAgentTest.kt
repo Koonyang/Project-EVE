@@ -161,13 +161,13 @@ class ScreenAgentTest {
         assertFailsWith<ChatApiException> { agent(c, FakeDevice({ three })).run("x") }
     }
 
-    @Test fun historyKeepsLastFive() = runTest {
-        val c = FakeClient(*Array(7) { call("tap", """{"index":2}""") }, call("done", """{"summary":"끝"}"""))
+    @Test fun historyKeepsLastTen() = runTest {
+        val c = FakeClient(*Array(12) { call("tap", """{"index":2}""") }, call("done", """{"summary":"끝"}"""))
         agent(c, FakeDevice({ buttons("s$it", "b", "c") })).run("x")
         val last = c.requests.last()
         assertEquals(2, last.size)
         val recent = last[1].content!!.substringAfter("최근 행동:\n").substringBefore("\n현재 화면:")
-        assertEquals(5, recent.lines().size)
+        assertEquals(10, recent.lines().size)
     }
 }
 
@@ -229,5 +229,128 @@ class ScreenAgentEmptyReplyTest {
             override suspend fun perform(action: ScreenAction, item: ScreenItem?) = true
         }
         assertEquals(SCREEN_EMPTY_REPLY, ScreenAgent(client, device, confirmRisk = { true }).run("x"))
+    }
+}
+
+/** 한 번 물어 여러 동작을 받는 경우. */
+class ScreenAgentBatchTest {
+    private class Client(vararg replies: ChatMessage) : ChatClient {
+        val queue = ArrayDeque(replies.toList())
+        val asked = mutableListOf<String>()
+        override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage {
+            asked += messages.last().content.orEmpty()
+            return queue.removeFirst()
+        }
+    }
+
+    /** 동작을 하나 할 때마다 다음 화면으로 넘어간다(마지막 화면에서 멈춤). */
+    private class Device(vararg val screens: UiNode, val shot: String? = null, val ok: Boolean = true) : ScreenDevice {
+        val done = mutableListOf<Pair<ScreenAction, String?>>()
+        private fun now() = screens[done.size.coerceAtMost(screens.lastIndex)]
+        override suspend fun capture() = ScreenCapture(now(), "앱", 1000, 1000)
+        override suspend fun screenshotJpegBase64() = shot
+        override suspend fun perform(action: ScreenAction, item: ScreenItem?): Boolean { done += action to item?.label; return ok }
+    }
+
+    private fun node(text: String?, cls: String = "Button", password: Boolean = false) =
+        UiNode(text, null, null, cls, true, false, password, intArrayOf(0, 0, 10, 10))
+    private fun input(text: String) = node(text, "EditText")
+    private fun screen(vararg c: UiNode) = UiNode(null, null, null, "Frame", false, false, false, intArrayOf(0, 0, 1000, 1000), c.toList())
+    private fun calls(vararg c: Pair<String, String>) =
+        ChatMessage("assistant", null, toolCalls = c.mapIndexed { i, (n, a) -> ToolCall("c$i", function = FunctionCall(n, a)) })
+    private fun tap(i: Int) = "tap" to """{"index":$i}"""
+    private fun type(i: Int, t: String) = "type_text" to """{"index":$i,"text":"$t"}"""
+    private val end = calls("done" to """{"summary":"끝"}""")
+    private fun agent(c: Client, d: Device, confirm: suspend (String) -> Boolean = { true }) = ScreenAgent(c, d, confirm, sleep = {})
+
+    private val form = screen(input("검색어"), node("검색"), node("홈"), node("메뉴"))
+
+    @Test fun typeAndTapInOneCall() = runTest {
+        // 입력하니 지우기 버튼이 생겨 번호가 밀렸다. 번호가 아니라 글자로 다시 찾는다.
+        val typed = screen(input("우유"), node("지우기"), node("검색"), node("홈"), node("메뉴"))
+        val c = Client(calls(type(1, "우유"), tap(2)), end)
+        val d = Device(form, typed, screen(node("결과"), node("b"), node("c")))
+        val a = agent(c, d)
+        assertEquals("끝", a.run("x"))
+        assertEquals(listOf("검색어", "검색"), d.done.map { it.second })
+        assertEquals(2, c.asked.size)
+        assertEquals(listOf("검색어", "검색"), a.trace.map { it.item!!.label })
+    }
+
+    @Test fun differentScreenDropsRest() = runTest {
+        // 같은 글자 버튼이 있어도 다른 화면(갑자기 뜬 팝업)이면 누르지 않는다.
+        val popup = screen(node("앱을 종료할까요?"), node("취소"), node("검색"))
+        val c = Client(calls(tap(3), tap(2)), end)
+        val d = Device(form, popup)
+        agent(c, d).run("x")
+        assertEquals(listOf<ScreenAction>(ScreenAction.Tap(3)), d.done.map { it.first })
+        assertTrue("남은 동작은 안 함: tap 2" in c.asked[1])
+    }
+
+    @Test fun ambiguousOrMissingTargetDropsRest() = runTest {
+        for (next in listOf(screen(input("우유"), node("검색"), node("검색"), node("홈"), node("메뉴")), screen(input("우유"), node("홈"), node("메뉴")))) {
+            val d = Device(form, next)
+            agent(Client(calls(type(1, "우유"), tap(2)), end), d).run("x")
+            assertEquals(1, d.done.size)
+        }
+        // 처음 화면에서부터 글자가 없거나 겹치면 뒤에 이어 하지 않는다.
+        val twins = screen(node("홈"), node("담기"), node("담기"), node(null))
+        for (i in listOf(2, 4)) {
+            val d = Device(twins)
+            agent(Client(calls(tap(1), tap(i)), end), d).run("x")
+            assertEquals(1, d.done.size)
+        }
+    }
+
+    @Test fun doneInBatchIsCheckedOnNewScreen() = runTest {
+        val c = Client(calls(tap(2), "done" to """{"summary":"성급함"}"""), end)
+        assertEquals("끝", agent(c, Device(form)).run("x"))
+        assertEquals(2, c.asked.size)
+    }
+
+    @Test fun riskyInBatchStillAsks() = runTest {
+        val s = screen(node("쿠폰"), node("결제하기"), node("홈"))
+        val asked = mutableListOf<String>()
+        val d = Device(s)
+        val out = agent(Client(calls(tap(1), tap(2))), d) { asked += it; false }.run("x")
+        assertEquals(listOf("결제하기"), asked)
+        assertEquals("'결제하기' 안 누르고 멈췄어요", out)
+        assertEquals(1, d.done.size)
+    }
+
+    @Test fun nothingFollowsRiskyTap() = runTest {
+        val s = screen(node("쿠폰"), node("결제하기"), node("홈"))
+        val d = Device(s)
+        agent(Client(calls(tap(2), tap(1)), end), d).run("x")
+        assertEquals(1, d.done.size)
+    }
+
+    @Test fun passwordInBatchRefused() = runTest {
+        val s = screen(input("아이디"), node("pw", "EditText", password = true), node("로그인"), node("홈"))
+        val c = Client(calls(type(1, "me"), type(2, "1234")), end)
+        val d = Device(s)
+        agent(c, d).run("x")
+        assertEquals(1, d.done.size)
+        assertTrue("비밀번호 칸은 입력 안 해요" in c.asked[1])
+    }
+
+    @Test fun coordinatesOnlyFirst() = runTest {
+        val d = Device(form, shot = "IMG")
+        agent(Client(calls(tap(3), "tap_xy" to """{"x":5,"y":5,"label":"그림"}"""), end), d).run("x")
+        assertEquals(1, d.done.size)
+    }
+
+    @Test fun failureStopsBatchAndBatchIsCapped() = runTest {
+        val f = Device(form, ok = false)
+        agent(Client(calls(tap(2), tap(3)), end), f).run("x")
+        assertEquals(1, f.done.size)
+        val many = Device(form)
+        agent(Client(calls(tap(2), tap(3), tap(4), tap(2), tap(3), tap(4)), end), many).run("x")
+        assertEquals(4, many.done.size)
+    }
+
+    @Test fun repeatedBatchIsStuck() = runTest {
+        val c = Client(*Array(3) { calls(tap(2), tap(3)) })
+        assertEquals(SCREEN_STUCK, agent(c, Device(form)).run("x"))
     }
 }
