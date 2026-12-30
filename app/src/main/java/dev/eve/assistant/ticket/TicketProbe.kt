@@ -1,9 +1,6 @@
 package dev.eve.assistant.ticket
 
 import android.app.AlarmManager
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ContentValues
@@ -13,8 +10,8 @@ import android.os.Build
 import android.provider.MediaStore
 import androidx.core.content.edit
 import dev.eve.assistant.EveApp
-import dev.eve.assistant.MainActivity
-import dev.eve.assistant.R
+import dev.eve.assistant.card.VilleChannel
+import dev.eve.assistant.card.VilleNotices
 import eve.core.ticket.PageProbe
 import eve.core.ticket.PageShot
 import java.io.File
@@ -119,13 +116,13 @@ class TicketProbe(private val app: EveApp) {
     }
 
     private fun notifyDone() {
-        val nm = app.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH, "표 조회 시험", NotificationManager.IMPORTANCE_DEFAULT))
-        val open = PendingIntent.getActivity(app, 0, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val title = "표 조회 시험이 끝났어요"
+        val text = "설정 > 표 조회 시험에서 파일로 저장해 주세요"
+        val open = VilleNotices.openApp(app)
         runCatching {
-            nm.notify(NOTICE, Notification.Builder(app, CH).setSmallIcon(R.drawable.ic_stat_working)
-                .setContentTitle("표 조회 시험이 끝났어요").setContentText("설정 > 표 조회 시험에서 파일로 저장해 주세요")
-                .setContentIntent(open).setAutoCancel(true).build())
+            VilleNotices.post(app, VilleChannel.TICKET_TEST, null, NOTICE,
+                VilleNotices.builder(app, VilleChannel.TICKET_TEST, title, text, title).setContentIntent(open),
+                title, text, listOf(VilleNotices.close(null, NOTICE), VilleNotices.press("빌레 열기", null, NOTICE, open)))
         }
     }
 
@@ -138,7 +135,6 @@ class TicketProbe(private val app: EveApp) {
         private const val LEFT = "left"
         private const val DUE = "due"
         private const val LINES = "lines"
-        private const val CH = "ticket_probe"
         private const val NOTICE = 0x71
     }
 }

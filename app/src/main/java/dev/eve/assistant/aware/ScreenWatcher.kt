@@ -8,6 +8,10 @@ import dev.eve.assistant.EveApp
 import dev.eve.assistant.access.EveAccessibilityService
 import dev.eve.assistant.access.Snapshot
 import dev.eve.assistant.call.CallActions
+import dev.eve.assistant.card.Card
+import dev.eve.assistant.card.CardButton
+import dev.eve.assistant.card.VilleCards
+import dev.eve.assistant.card.VilleNotices
 import eve.core.aware.AwareAi
 import eve.core.aware.AwarePatterns
 import eve.core.aware.ChatScreen
@@ -15,6 +19,7 @@ import eve.core.aware.ScreenGuard
 import eve.core.aware.ScreenThrottle
 import eve.core.call.FollowUp
 import eve.core.call.Redactor
+import eve.core.card.CardKind
 import eve.core.lightClientFor
 import eve.core.perk.Checkout
 import eve.core.perk.Order
@@ -40,7 +45,6 @@ class ScreenWatcher(private val svc: EveAccessibilityService) {
     private val handler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val throttle = ScreenThrottle()
-    private val bubble = AwareBubble(svc)
     private var job: Job? = null
     private var chatJob: Job? = null
     private val chatThrottle = ScreenThrottle()
@@ -60,11 +64,10 @@ class ScreenWatcher(private val svc: EveAccessibilityService) {
 
     fun stop() {
         handler.removeCallbacks(check)
-        bubble.hide()
         scope.cancel()
     }
 
-    /** 디바운스 뒤 호출(메인). 읽기·검사는 백그라운드, 말풍선만 메인에서. */
+    /** 디바운스 뒤 호출(메인). 읽기·검사는 백그라운드, 카드만 메인에서. */
     private fun inspect() {
         val app = svc.applicationContext as EveApp
         val s = app.settings
@@ -118,7 +121,8 @@ class ScreenWatcher(private val svc: EveAccessibilityService) {
         val now = System.currentTimeMillis()
         if (perkShown.first == "$pkg\u0000$text" && now - perkShown.second < PERK_AGAIN_MS) return
         perkShown = "$pkg\u0000$text" to now
-        bubble.show(text, PERK_SHOW_MS) {}
+        val key = "perk"
+        VilleCards.post(Card(key, CardKind.RESULT, "혜택", null, text, holdMs = PERK_SHOW_MS, onTap = { VilleCards.remove(key) }))
     }
 
     /** 화면을 읽어 보낼 글(가림 처리 끝)을 만든다. 보낼 게 없으면 null. */
@@ -133,7 +137,13 @@ class ScreenWatcher(private val svc: EveAccessibilityService) {
 
     private fun suggest(event: FollowUp.Event) {
         val day = LocalDate.parse(event.date).let { "${it.monthValue}월 ${it.dayOfMonth}일" }
-        bubble.show("'${event.title}' $day${event.time?.let { " $it" }.orEmpty()} 캘린더에 넣을까요?") { CallActions.run(svc, event) }
+        val title = "'${event.title}' $day${event.time?.let { " $it" }.orEmpty()} 캘린더에 넣을까요?"
+        val key = "event/$title"
+        if (VilleCards.ready()) VilleNotices.signal(svc, CardKind.ASK)
+        VilleCards.post(Card(key, CardKind.ASK, "제안", title, null, listOf(
+            CardButton("괜찮아요") { VilleCards.remove(key) },
+            CardButton("캘린더 저장") { VilleCards.remove(key); CallActions.run(svc, event) },
+        )))
     }
 
     // ---- 대화에서 약속 찾기 ----

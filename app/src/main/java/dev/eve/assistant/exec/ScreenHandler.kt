@@ -1,9 +1,6 @@
 package dev.eve.assistant.exec
 
 import android.app.KeyguardManager
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.content.Context
 import android.widget.Toast
 import dev.eve.assistant.access.AndroidScreenDevice
@@ -12,6 +9,9 @@ import dev.eve.assistant.access.PlayResult
 import dev.eve.assistant.access.RoutinePlayer
 import dev.eve.assistant.access.ScreenCover
 import dev.eve.assistant.access.ScreenOverlay
+import dev.eve.assistant.card.VilleCards
+import dev.eve.assistant.card.VilleChannel
+import dev.eve.assistant.card.VilleNotices
 import dev.eve.assistant.data.SecureSettings
 import eve.core.Action
 import eve.core.ChatApiException
@@ -26,10 +26,10 @@ import eve.core.axiom.Failures
 import eve.core.call.Redactor
 import eve.core.matchApp
 import eve.core.routine.Routine
-import eve.core.routine.noRoutine
-import eve.core.routine.routineNamed
 import eve.core.routine.RoutineStep
 import eve.core.routine.fallbackGoal
+import eve.core.routine.noRoutine
+import eve.core.routine.routineNamed
 import eve.core.screen.LearnedRoutines
 import eve.core.screen.SCREEN_STOPPED
 import eve.core.screen.ScreenAgent
@@ -48,6 +48,7 @@ private const val SCREEN_MAX_STEPS = 15
 private const val LAUNCH_SETTLE_MS = 1500L
 private const val CLOSE_SETTLE_MS = 800L
 private const val RETURN_GRACE_MS = 3000L
+private const val FAILED_ID = 7302
 
 /** 화면 조작이 대화 쪽에 알리거나 물어보는 것들. */
 class ScreenHooks(
@@ -127,7 +128,7 @@ class ScreenHandler(
             PlayResult.AppMissing -> "앱이 설치되어 있지 않아요"
         }
         withContext(Dispatchers.Main) {
-            Toast.makeText(context, out, Toast.LENGTH_LONG).show()
+            VilleCards.result(context, out)
             hooks.onResult(out)
         }
         return out
@@ -138,7 +139,7 @@ class ScreenHandler(
         val svc = EveAccessibilityService.instance ?: return null
         val client = hooks.client() ?: return null
         withContext(Dispatchers.Main) {
-            Toast.makeText(context, "${res.step}단계 '${res.label}'이 안 보여서 AI가 이어서 할게요", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "빌레: ${res.step}단계 '${res.label}'이 안 보여서 AI가 이어서 할게요", Toast.LENGTH_SHORT).show()
         }
         stopRequested = false
         screenStartedAt = System.currentTimeMillis()
@@ -178,7 +179,7 @@ class ScreenHandler(
             }
         }
         withContext(Dispatchers.Main) {
-            Toast.makeText(context, out, Toast.LENGTH_LONG).show()
+            VilleCards.result(context, out)
             hooks.onResult(out)
         }
         return out
@@ -192,7 +193,7 @@ class ScreenHandler(
         onEnd: (ScreenAgent) -> Unit = {},
     ): String {
         val pm = context.packageManager
-        return supervisorScope {
+        return VilleCards.held { supervisorScope {
             lateinit var overlay: ScreenOverlay
             overlay = withContext(Dispatchers.Main) {
                 // 중지는 바로 보이게: 오버레이를 먼저 내리고 작업 취소(진행 중 요청은 취소로 끊김)
@@ -229,20 +230,12 @@ class ScreenHandler(
                 screenJob = null
                 withContext(NonCancellable + Dispatchers.Main) { overlay.hide() }
             }
-        }
+        } }
     }
 
     private fun notifyFailure(text: String) {
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        nm.createNotificationChannel(NotificationChannel("routine", "루틴", NotificationManager.IMPORTANCE_DEFAULT))
-        nm.notify(
-            7301,
-            Notification.Builder(context, "routine")
-                .setSmallIcon(android.R.drawable.stat_notify_error)
-                .setContentTitle("루틴 실패")
-                .setContentText(text)
-                .setAutoCancel(true)
-                .build(),
-        )
+        val title = "루틴 실패"
+        VilleNotices.post(context, VilleChannel.ROUTINE, null, FAILED_ID,
+            VilleNotices.builder(context, VilleChannel.ROUTINE, title, text, title), title, text, listOf(VilleNotices.close(null, FAILED_ID)))
     }
 }

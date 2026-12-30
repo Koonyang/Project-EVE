@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import dev.eve.assistant.EveApp
+import dev.eve.assistant.card.VilleCards
 import dev.eve.assistant.ui.ChatScreen
 import dev.eve.assistant.ui.ConfirmCard
 import dev.eve.assistant.ui.EveTheme
@@ -29,9 +30,12 @@ import eve.core.Unlocker
 import eve.core.parseYesNo
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+
+private const val TOUCH_WAIT_MS = 40_000L
 
 /** 이름으로 불렸을 때 잠금화면 위에 뜨는 손 안 대는 대화 화면. */
 class HandsFreeActivity : ComponentActivity() {
@@ -100,7 +104,14 @@ class HandsFreeActivity : ComponentActivity() {
                 app.controller.gate.pending.value != req -> Unit
                 yn != null -> app.controller.gate.answer(yn)
                 retry -> confirmByVoice(req, retry = false)
-                else -> app.controller.gate.answer(false)
+                // 목소리로는 못 들었지만 화면의 버튼은 누를 수 있으니 조금 더 기다린다.
+                else -> lifecycleScope.launch {
+                    delay(TOUCH_WAIT_MS)
+                    if (app.controller.gate.pending.value == req) {
+                        VilleCards.result(this@HandsFreeActivity, VilleCards.NO_ANSWER)
+                        app.controller.gate.answer(false)
+                    }
+                }
             }
         }
     }

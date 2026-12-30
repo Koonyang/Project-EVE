@@ -5,8 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
-import android.widget.Toast
 import dev.eve.assistant.EveApp
+import dev.eve.assistant.card.VilleCards
 
 /** 설치 세션 결과. 사용자 확인이 필요하면 시스템 설치 화면을 띄운다. */
 class InstallReceiver : BroadcastReceiver() {
@@ -29,7 +29,7 @@ class InstallReceiver : BroadcastReceiver() {
     }
 
     private fun toastFailure(context: Context, status: Int, detail: String?) =
-        Toast.makeText(context, failureText(status, detail), Toast.LENGTH_LONG).show()
+        VilleCards.result(context, failureText(status, detail))
 
     /** 실패 원인별 안내. 자동 차단 얘기는 시스템이 '막음'이라고 할 때만 한다. */
     private fun failureText(status: Int, detail: String?): String {

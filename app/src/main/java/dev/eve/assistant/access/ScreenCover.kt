@@ -1,5 +1,6 @@
 package dev.eve.assistant.access
 
+import dev.eve.assistant.card.VilleCards
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -18,7 +19,10 @@ object ScreenCover {
     @Volatile var cover: Cover? = null
 
     /** @param pixels 그림까지 필요하면 true. 창이 사라지는 움직임이 끝나기를 기다린다. */
-    suspend fun <T> aside(svc: EveAccessibilityService, pixels: Boolean, read: suspend (Pair<Snapshot, String>?) -> T): T {
+    suspend fun <T> aside(svc: EveAccessibilityService, pixels: Boolean, read: suspend (Pair<Snapshot, String>?) -> T): T =
+        if (pixels) VilleCards.held { uncovered(svc, pixels, read) } else uncovered(svc, pixels, read)
+
+    private suspend fun <T> uncovered(svc: EveAccessibilityService, pixels: Boolean, read: suspend (Pair<Snapshot, String>?) -> T): T {
         val c = cover
         if (c == null) return read(svc.foregroundSnapshot())
         if (!pixels) svc.foregroundSnapshot()?.let { return read(it) }

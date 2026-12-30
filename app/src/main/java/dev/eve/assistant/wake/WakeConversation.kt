@@ -1,9 +1,13 @@
 package dev.eve.assistant.wake
 
+import android.app.KeyguardManager
 import android.content.Context
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import dev.eve.assistant.EveApp
+import dev.eve.assistant.access.EveAccessibilityService
+import dev.eve.assistant.card.VilleCards
 import dev.eve.assistant.voice.Enrollment
 import dev.eve.assistant.voice.ModelStore
 import dev.eve.assistant.voice.OfflineAsr
@@ -28,6 +32,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -153,18 +158,32 @@ internal class WakeConversation(private val context: Context, private val onStop
         context.getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 
+    /** 목소리로 두 번 묻고, 그동안 카드의 버튼도 받는다. 끝내 답이 없으면 1분을 채우고 취소한다. */
     private suspend fun confirmByVoice(
         req: ConfirmRequest, speaker: Speaker, input: SpeechInput, bubble: WakeBubble, gate: VoiceGate,
         mic: LiveMic, pcmCapable: Boolean,
-    ) {
-        repeat(2) {
-            bubble.show("${req.title}? (네/아니요)")
-            speaker.speakAndWait("${req.title}. ${req.detail.replace('\n', ' ')}. 실행할까?")
-            val yn = hear(input, gate, waitChunks = 62, speaker, mic, pcmCapable)?.let { parseYesNo(it.text) }
-            if (stillAsking(req) && yn != null) { app.controller.gate.answer(yn); return }
-            if (!stillAsking(req)) return
+    ) = coroutineScope {
+        // 잠긴 화면에서는 아무나 누를 수 있으니 버튼을 두지 않는다.
+        val touch = EveAccessibilityService.instance != null && !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        val answers = app.controller.gate
+        VilleCards.confirm(VilleCards.confirmCard(req.title, req.detail, touch) { if (stillAsking(req)) answers.answer(it) })
+        val asking = launch {
+            val left = SystemClock.elapsedRealtime() + VilleCards.CONFIRM_MS
+            repeat(2) {
+                speaker.speakAndWait("${req.title}. ${req.detail.replace('\n', ' ')}. 실행할까?")
+                val yn = hear(input, gate, waitChunks = 62, speaker, mic, pcmCapable)?.let { parseYesNo(it.text) }
+                if (yn != null) { answers.answer(yn); return@launch }
+            }
+            if (touch) delay(left - SystemClock.elapsedRealtime())
+            bubble.show(VilleCards.NO_ANSWER)
+            answers.answer(false)
         }
-        app.controller.gate.answer(false)
+        try {
+            answers.pending.first { it != req }
+        } finally {
+            asking.cancel()
+            VilleCards.confirm(null)
+        }
     }
 
     /**

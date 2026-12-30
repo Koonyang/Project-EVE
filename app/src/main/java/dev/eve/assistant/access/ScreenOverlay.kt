@@ -5,22 +5,21 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
-import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import kotlinx.coroutines.CompletableDeferred
+import dev.eve.assistant.card.VilleCards
+import dev.eve.assistant.card.VilleNotices
+import eve.core.card.CardKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
-/** AI 화면 조작 중 아래쪽에 뜨는 진행 표시 + 중지 버튼. 위험 버튼 확인도 여기서 받는다. 메인 스레드에서 만들 것. */
+/** AI 화면 조작 중 아래쪽에 뜨는 진행 표시 + 중지 버튼. 위험 버튼 확인은 빌레 카드로 받는다. 메인 스레드에서 만들 것. */
 class ScreenOverlay(private val service: AccessibilityService, onStop: () -> Unit) {
     private companion object {
-        const val CONFIRM_MS = 20_000L
         const val PASS_SETTLE_MS = 120L
         const val GESTURE_SETTLE_MS = 400L
     }
@@ -32,10 +31,7 @@ class ScreenOverlay(private val service: AccessibilityService, onStop: () -> Uni
         maxLines = 2
         text = "빌레 조작 중"
     }
-    private var pending: CompletableDeferred<Boolean>? = null
     private val stop = Button(service).apply { text = "■ 중지"; setOnClickListener { onStop() } }
-    private val yes = Button(service).apply { text = "예"; visibility = View.GONE; setOnClickListener { pending?.complete(true) } }
-    private val no = Button(service).apply { text = "아니오"; visibility = View.GONE; setOnClickListener { pending?.complete(false) } }
     private val view = LinearLayout(service).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
@@ -45,8 +41,6 @@ class ScreenOverlay(private val service: AccessibilityService, onStop: () -> Uni
         addView(LinearLayout(service).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            addView(yes)
-            addView(no)
             addView(stop)
         })
     }
@@ -93,28 +87,16 @@ class ScreenOverlay(private val service: AccessibilityService, onStop: () -> Uni
     }
 
     fun setProgress(step: Int, max: Int, line: String) {
-        view.post { if (pending == null) status.text = "빌레 조작 중 · $step/$max · $line" }
+        view.post { status.text = "빌레 조작 중 · $step/$max · $line" }
     }
 
-    /** "'{label}' 누를까요?" 예/아니오. 20초 무응답이면 아니오. */
-    suspend fun confirm(label: String): Boolean = withContext(Dispatchers.Main) {
-        val d = CompletableDeferred<Boolean>()
-        pending = d
-        status.text = "'$label' 누를까요?"
-        yes.visibility = View.VISIBLE
-        no.visibility = View.VISIBLE
-        try {
-            withTimeoutOrNull(CONFIRM_MS) { d.await() } ?: false
-        } finally {
-            pending = null
-            yes.visibility = View.GONE
-            no.visibility = View.GONE
-            status.text = "빌레 조작 중"
-        }
+    /** "'{label}' 누를까요?"를 카드로 묻는다. 1분 무응답이거나 중지를 누르면 아니오. */
+    suspend fun confirm(label: String): Boolean {
+        VilleNotices.signal(service, CardKind.ASK)
+        return VilleCards.ask("'$label' 누를까요?")
     }
 
     fun hide() {
-        pending?.complete(false)
         if (!shown) return
         runCatching { wm.removeView(view) }
         shown = false

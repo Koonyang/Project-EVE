@@ -79,7 +79,7 @@ class TicketWatcherTest {
         w.go(ask)
         blocked = true
         w.tickNow()
-        assertNotNull(nm.activeNotifications.single { it.notification.channelId == "ticket_info" })
+        assertNotNull(nm.activeNotifications.single { it.tag == "ticket_info" })
         assertEquals("보고 있는 표 없음", w.go(Action.TicketWatchList))
     }
 }
