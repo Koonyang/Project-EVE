@@ -20,9 +20,9 @@ class FallbackHold(
         const val QUOTA_HOLD_MS = 60 * 60_000L
         val shared = FallbackHold()
 
-        private val strong = java.util.concurrent.ConcurrentHashMap<String, FallbackHold>()
-        /** 센 모델용. 설정에서 다른 모델로 바꾸면 바로 써 보게 이름마다 따로 둔다. */
-        fun forStrong(model: String): FallbackHold = strong.getOrPut(model) { FallbackHold() }
+        private val byModel = java.util.concurrent.ConcurrentHashMap<String, FallbackHold>()
+        /** 센 모델과 뒤에서 쓰는 예비 모델용. 설정에서 다른 모델로 바꾸면 바로 써 보게 이름마다 따로 둔다. */
+        fun forModel(model: String): FallbackHold = byModel.getOrPut(model) { FallbackHold() }
     }
 
     @Volatile private var until = 0L
@@ -155,10 +155,19 @@ class FallbackChatClient(
     }
 }
 
-/** 뒤에서 하는 가벼운 일(대화 요약)용. 예비 모델이 있으면 그걸 써서 평소 모델의 한도를 아낀다. */
-fun lightClientFor(baseUrl: String, apiKey: String, model: String, fallbackModel: String): ChatClient =
-    fallbackModel.trim().takeIf { it.isNotEmpty() }?.let { OpenAiChatClient(baseUrl, apiKey, it) }
-        ?: chatClientFor(baseUrl, apiKey, model, "")
+/**
+ * 뒤에서 하는 가벼운 일(대화 요약, 알림·화면·대화에서 일정 찾기)용. 예비 모델이 있으면 그걸 먼저 써서 평소 모델의 한도를 아낀다.
+ * 예비 모델이 막히면 평소 모델이 대신한다. 예비 모델이 쉬는 것은 따로 세서 대화에 영향을 주지 않는다.
+ */
+fun lightClientFor(
+    baseUrl: String,
+    apiKey: String,
+    model: String,
+    fallbackModel: String,
+    hold: FallbackHold = FallbackHold.forModel(fallbackModel.trim()),
+): ChatClient =
+    if (fallbackModel.isBlank()) chatClientFor(baseUrl, apiKey, model, "")
+    else chatClientFor(baseUrl, apiKey, fallbackModel.trim(), model, hold)
 
 /** 설정값으로 요청 하나용 클라이언트를 만든다. 예비 모델이 비었거나 같으면 예비 없이(시간 로그만). */
 fun chatClientFor(

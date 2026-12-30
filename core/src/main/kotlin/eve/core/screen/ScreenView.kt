@@ -20,6 +20,20 @@ class ScreenItem(
 
 class ScreenView(val items: List<ScreenItem>, val text: String, val needsImage: Boolean) {
     fun item(i: Int): ScreenItem? = items.firstOrNull { it.index == i }
+
+    /** [before]에 있던 글자가 절반 이상 남아 있으면 같은 화면으로 본다. */
+    fun sameScreenAs(before: ScreenView): Boolean {
+        val old = before.items.map { it.fullLabel }.filter { it.isNotBlank() }.toSet()
+        val now = items.map { it.fullLabel }.toSet()
+        return old.isNotEmpty() && old.count { it in now } * 2 >= old.size
+    }
+
+    /** [before] 화면의 [target]을 이 화면에서 다시 찾는다. 글자가 없거나 겹쳐서 확실하지 않으면 null. */
+    fun find(target: ScreenItem, before: ScreenView): ScreenItem? {
+        fun ScreenView.matches() = items.filter { it.kind == target.kind && it.fullLabel == target.fullLabel }
+        if (target.fullLabel.isBlank() || before.matches().size != 1) return null
+        return matches().singleOrNull()
+    }
 }
 
 private const val MAX_LABEL = 60

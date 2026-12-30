@@ -36,14 +36,21 @@ interface ScreenDevice {
     suspend fun perform(action: ScreenAction, item: ScreenItem?): Boolean
 }
 
-private const val RECENT = 5
+private const val RECENT = 10
+/** AI를 한 번 불러 이어 할 수 있는 동작 수. 무료 모델은 토큰보다 횟수가 모자라서 묶는다. */
+private const val MAX_BATCH = 4
+/** 묶음 안에서 다음 동작 전에 화면이 자리 잡기를 기다리는 시간. */
+private const val BATCH_SETTLE_MS = 500L
 private const val STUCK_REPEATS = 3
 private const val DEFAULT_RETRY_SEC = 5L
 
 private val SYSTEM = """
-너는 안드로이드 폰 화면을 대신 조작하는 도우미야. 사용자의 목표를 이루도록 한 번에 도구 하나만 호출해.
+너는 안드로이드 폰 화면을 대신 조작하는 도우미야. 사용자의 목표를 이루도록 도구를 호출해.
 - 현재 화면은 [번호] 글자 (종류) @x,y 목록으로 주어지고, 이미지가 같이 오면 그것도 화면이야.
 - 목록에 있는 건 tap(번호)로, 목록에 없고 이미지에만 보이는 건 tap_xy(0~1000 좌표, label 필수)로 눌러.
+- 지금 화면에서 결과를 안 봐도 이어 할 수 있는 동작은 한 번에 최대 ${MAX_BATCH}개까지 할 순서대로 같이 호출해(입력칸 여러 개 채우기, 글자를 넣고 바로 옆 버튼 누르기). 번호는 모두 지금 화면의 번호야.
+- 누르면 다른 화면으로 넘어가는 동작은 맨 뒤에 둬. 화면이 바뀌면 남은 동작은 버려져. 다음에 뭘 할지 결과를 봐야 알면 하나만 호출해.
+- done과 fail은 다른 도구와 같이 부르지 말고, 화면에서 결과를 확인한 뒤 따로 호출해.
 - 광고나 팝업은 닫고, 로딩 중이면 wait.
 - 결제·구매처럼 되돌리기 힘든 버튼도 목표에 필요하면 눌러. 확인은 앱이 사용자에게 받아.
 - 목표를 끝내면 done, 할 수 없으면 fail. summary와 reason은 사용자에게 할 한국어 한 문장.
@@ -51,7 +58,7 @@ private val SYSTEM = """
 
 private class ImageRejected : Exception()
 
-/** AI가 화면을 보고 한 단계씩 조작하는 루프. 메인 대화와 별도로 돈다. */
+/** AI가 화면을 보고 조작하는 루프. 한 단계(AI 호출 한 번)에 동작을 [MAX_BATCH]개까지 한다. 메인 대화와 별도로 돈다. */
 class ScreenAgent(
     private val client: ChatClient,
     private val device: ScreenDevice,
@@ -101,56 +108,77 @@ class ScreenAgent(
             } catch (e: ImageRejected) {
                 return end(ScreenOutcome.IMAGE_UNSUPPORTED, SCREEN_IMAGE_UNSUPPORTED)
             }
-            val call = reply.toolCalls?.firstOrNull() ?: return end(ScreenOutcome.TEXT_REPLY, reply.content?.trim().orEmpty().ifEmpty { SCREEN_EMPTY_REPLY })
-            val parsed = ScreenTools.parse(call.function.name, call.function.arguments)
-            val action = parsed.getOrNull()
-            if (action == null) {
-                note("오류: ${parsed.exceptionOrNull()?.message}")
-                onProgress(step, recent.last())
-                continue
+            val calls = reply.toolCalls.orEmpty().take(MAX_BATCH)
+            if (calls.isEmpty()) return end(ScreenOutcome.TEXT_REPLY, reply.content?.trim().orEmpty().ifEmpty { SCREEN_EMPTY_REPLY })
+            fun report(line: String) {
+                note(line)
+                onProgress(step, line)
             }
-            when (action) {
-                is ScreenAction.Done -> return end(ScreenOutcome.DONE, action.summary)
-                is ScreenAction.Fail -> return end(ScreenOutcome.AI_FAILED, action.reason)
-                ScreenAction.NeedScreenshot -> {
-                    forceImage = true
-                    note(action.describe())
-                    onProgress(step, recent.last())
-                    continue
+            var root = cap.root
+            for ((i, call) in calls.withIndex()) {
+                val parsed = ScreenTools.parse(call.function.name, call.function.arguments)
+                val action = parsed.getOrNull()
+                if (action == null) {
+                    report("오류: ${parsed.exceptionOrNull()?.message}")
+                    break
                 }
-                else -> Unit
+                if (action == ScreenAction.NeedScreenshot) {
+                    forceImage = true
+                    report(action.describe())
+                    break
+                }
+                if (i == 0) when (action) {
+                    is ScreenAction.Done -> return end(ScreenOutcome.DONE, action.summary)
+                    is ScreenAction.Fail -> return end(ScreenOutcome.AI_FAILED, action.reason)
+                    else -> Unit
+                }
+                // 앞 동작의 결과를 봐야 끝났는지 알 수 있다. 새 화면을 보여 주고 다시 묻는다.
+                else if (action is ScreenAction.Done || action is ScreenAction.Fail) break
+                val index = when (action) {
+                    is ScreenAction.Tap -> action.index
+                    is ScreenAction.TypeText -> action.index
+                    is ScreenAction.Scroll -> action.index
+                    else -> null
+                }
+                var item = index?.let { view.item(it) }
+                if (index != null && item == null) {
+                    report("오류: ${index}번 없음")
+                    break
+                }
+                if (i > 0) {
+                    sleep(BATCH_SETTLE_MS)
+                    val next = device.capture() ?: return end(ScreenOutcome.UNREADABLE, SCREEN_UNREADABLE)
+                    val now = describeScreen(next.root, next.appLabel, next.width, next.height)
+                    val same = next.appLabel == cap.appLabel && now.sameScreenAs(view)
+                    if (item != null) item = now.find(item, view)
+                    // 좌표는 그때 본 이미지에서만 맞다.
+                    if (!same || action is ScreenAction.TapXY || (index != null && item == null)) {
+                        report("화면이 바뀌어 남은 동작은 안 함: ${action.describe()}")
+                        break
+                    }
+                    root = next.root
+                }
+                if (action is ScreenAction.TypeText && item!!.password) {
+                    report("오류: 비밀번호 칸은 입력 안 해요")
+                    break
+                }
+                if (i == 0) {
+                    keys.addLast(view.text.hashCode() to calls.joinToString { it.function.name + it.function.arguments })
+                    while (keys.size > STUCK_REPEATS) keys.removeFirst()
+                    if (keys.size == STUCK_REPEATS && keys.distinct().size == 1) return end(ScreenOutcome.STUCK, SCREEN_STUCK)
+                }
+                val riskLabel = when (action) {
+                    is ScreenAction.Tap -> item!!.fullLabel
+                    is ScreenAction.TapXY -> action.label
+                    else -> null
+                }?.takeIf(::isRisky)
+                if (riskLabel != null && !confirmRisk(riskLabel)) return end(ScreenOutcome.DECLINED, screenDeclined(riskLabel))
+                val ok = device.perform(action, item)
+                if (ok) _trace += TracedAction(action, root, item)
+                report(if (ok) action.describe() else "${action.describe()} 실패")
+                // 되돌리기 힘든 버튼을 누른 뒤에는 꼭 결과를 보고 정한다.
+                if (!ok || riskLabel != null) break
             }
-            val index = when (action) {
-                is ScreenAction.Tap -> action.index
-                is ScreenAction.TypeText -> action.index
-                is ScreenAction.Scroll -> action.index
-                else -> null
-            }
-            val item = index?.let { view.item(it) }
-            if (index != null && item == null) {
-                note("오류: ${index}번 없음")
-                onProgress(step, recent.last())
-                continue
-            }
-            if (action is ScreenAction.TypeText && item!!.password) {
-                note("오류: 비밀번호 칸은 입력 안 해요")
-                onProgress(step, recent.last())
-                continue
-            }
-            val key = view.text.hashCode() to action.describe()
-            keys.addLast(key)
-            while (keys.size > STUCK_REPEATS) keys.removeFirst()
-            if (keys.size == STUCK_REPEATS && keys.all { it == key }) return end(ScreenOutcome.STUCK, SCREEN_STUCK)
-            val riskLabel = when (action) {
-                is ScreenAction.Tap -> item!!.fullLabel
-                is ScreenAction.TapXY -> action.label
-                else -> null
-            }
-            if (riskLabel != null && isRisky(riskLabel) && !confirmRisk(riskLabel)) return end(ScreenOutcome.DECLINED, screenDeclined(riskLabel))
-            val ok = device.perform(action, item)
-            if (ok) _trace += TracedAction(action, cap.root, item)
-            note(if (ok) action.describe() else "${action.describe()} 실패")
-            onProgress(step, recent.last())
         }
         return end(ScreenOutcome.MAX_STEPS, screenMaxSteps(maxSteps, recent.lastOrNull() ?: "(없음)"))
     }
