@@ -23,6 +23,7 @@ sealed interface Action {
     sealed interface Calendar : Action
     sealed interface Web : Action
     sealed interface Travel : Action
+    sealed interface Tickets : Action
 
     /** days: 1=일 … 7=토 (java.util.Calendar 규약) */
     data class SetAlarm(val hour: Int, val minute: Int, val label: String?, val days: List<Int>?) : Phone
@@ -92,6 +93,11 @@ sealed interface Action {
     data class DepartureCancel(val to: String, val arriveBy: String? = null) : Travel
     /** 지금 있는 곳에서 가까운 곳을 찾는다. */
     data class NearbyPlace(val query: String) : Travel
+
+    /** 시외버스 빈자리 감시. date: YYYY-MM-DD, start/end: HH:mm */
+    data class TicketWatchStart(val from: String, val to: String, val date: String, val start: String, val end: String, val seats: Int = 1) : Tickets
+    data object TicketWatchList : Tickets
+    data class TicketWatchStop(val target: String) : Tickets
 
     data class Calculate(val expr: String) : Action
 }

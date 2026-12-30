@@ -42,6 +42,7 @@ internal class GuessGuard(userText: String) {
         is Action.SavePerk -> a.target
         is Action.EditLog -> a.target
         is Action.DepartureCancel -> a.to
+        is Action.TicketWatchStop -> a.target
         is Action.Forget -> a.fact
         else -> null
     }

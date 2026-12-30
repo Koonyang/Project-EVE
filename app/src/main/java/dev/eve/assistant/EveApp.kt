@@ -25,6 +25,7 @@ open class EveApp : Application() {
     val calendarJournal by lazy { dev.eve.assistant.calendar.CalendarJournalStore(this, settings) }
     val calendarActions by lazy { dev.eve.assistant.calendar.CalendarActions(this, calendar, calendarJournal, gate) }
     val departures by lazy { dev.eve.assistant.travel.DepartureAlerts(this, settings) }
+    val tickets by lazy { dev.eve.assistant.ticket.TicketWatcher(this, settings) }
     val ticketProbe by lazy { dev.eve.assistant.ticket.TicketProbe(this) }
     val noticeSuggestions by lazy { dev.eve.assistant.aware.NoticeSuggestions() }
     val controller by lazy { ChatController(this, settings, gate, routines, MainScope(), axiom = axiom) }
@@ -44,5 +45,6 @@ open class EveApp : Application() {
         dev.eve.assistant.axiom.scheduleAxiomSync(this, settings.axiomConfigured)
         if (settings.callFollowUpEnabled) dev.eve.assistant.call.scheduleCallWatch(this)
         if (settings.departureEnabled) departures.start()
+        tickets.schedule()
     }
 }

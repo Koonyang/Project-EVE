@@ -1,6 +1,5 @@
 package dev.eve.assistant.ticket
 
-import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -10,17 +9,8 @@ import android.content.BroadcastReceiver
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.os.Build
 import android.provider.MediaStore
-import android.view.View
-import android.webkit.JsResult
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.core.content.edit
 import dev.eve.assistant.EveApp
 import dev.eve.assistant.MainActivity
@@ -31,45 +21,12 @@ import java.io.File
 import java.io.IOException
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
-import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-
-/** 마지막으로 연 페이지의 응답. 화면 글만으로는 막힌 것과 끊긴 것을 가를 수 없다. */
-class PageStatus : WebViewClient() {
-    var status: Int? = null
-        private set
-    var error: String? = null
-        private set
-
-    override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) { status = null; error = null }
-    override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-        if (request.isForMainFrame) status = response.statusCode
-    }
-    override fun onReceivedError(view: WebView, request: WebResourceRequest, e: WebResourceError) {
-        if (request.isForMainFrame) error = e.description.toString()
-    }
-    /** 결제 앱 같은 다른 앱은 열지 않는다. */
-    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = request.url.scheme !in setOf("http", "https")
-}
-
-/** 예매 사이트는 스크립트로 돌아간다. 브라우저 이름은 꾸미지 않고 그대로 쓴다. */
-@SuppressLint("SetJavaScriptEnabled")
-fun WebView.readyForTickets(client: PageStatus) {
-    settings.javaScriptEnabled = true
-    settings.domStorageEnabled = true
-    webViewClient = client
-}
-
-suspend fun WebView.shot(): PageShot? = withTimeoutOrNull(5_000) {
-    suspendCancellableCoroutine { c -> evaluateJavascript(PageProbe.JS) { if (c.isActive) c.resume(PageProbe.parse(it)) } }
-}
 
 /**
  * 표 감시를 만들기 전 폰 시험(버릴 코드). 예매 페이지가 화면 밖 WebView에서도 열리는지
@@ -120,18 +77,10 @@ class TicketProbe(private val app: EveApp) {
         setLeft(_left.value - 1)
         if (_left.value > 0) schedule()
         val label = "숨은 시험 ${RUNS - _left.value}/$RUNS"
-        val client = PageStatus()
-        val web = WebView(app)
-        try {
-            web.readyForTickets(client)
-            web.webChromeClient = Quiet
-            web.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(2200, View.MeasureSpec.EXACTLY))
-            web.layout(0, 0, 1080, 2200)
+        withHiddenPage(app) { web, client ->
             web.loadUrl(url)
             delay(LOAD_MS)
             record("$label (${late}초 늦음)", web.shot(), client.status, client.error)
-        } finally {
-            web.destroy()
         }
         if (_left.value == 0) notifyDone()
     }
@@ -178,13 +127,6 @@ class TicketProbe(private val app: EveApp) {
                 .setContentTitle("표 조회 시험이 끝났어요").setContentText("설정 > 표 조회 시험에서 파일로 저장해 주세요")
                 .setContentIntent(open).setAutoCancel(true).build())
         }
-    }
-
-    /** 보이지 않는 창이 폰 화면에 대화상자를 띄우지 않게 한다. */
-    private object Quiet : WebChromeClient() {
-        override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult): Boolean { result.confirm(); return true }
-        override fun onJsConfirm(view: WebView?, url: String?, message: String?, result: JsResult): Boolean { result.cancel(); return true }
-        override fun onJsBeforeUnload(view: WebView?, url: String?, message: String?, result: JsResult): Boolean { result.confirm(); return true }
     }
 
     companion object {
