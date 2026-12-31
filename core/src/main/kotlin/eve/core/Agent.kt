@@ -19,6 +19,9 @@ const val TOO_MANY_STEPS = "작업이 너무 길어져 중단했어요."
 /** 바로 답으로 쓰는 도구 중, 오류면 AI가 이어서 처리하는 것. */
 private val EXPLAINED = setOf("show_barcode", "save_barcode", "run_routine")
 
+/** 바로 답으로 쓰는 도구 중, 다른 일도 같이 시켰으면 AI가 이어서 처리하는 것. 화면 조작·통역은 "들어가서 누르고"가 그 도구 하나의 일이라 뺀다. */
+private val CONTINUES = setOf("show_barcode", "save_barcode", "run_routine")
+
 fun interface ActionExecutor {
     suspend fun execute(action: Action): String
 }
@@ -94,6 +97,7 @@ class Agent(
         var acted = false
         val contacts = ContactGuard(userText)
         val guesses = GuessGuard(userText)
+        val more = QuickReply.wantsMore(userText)
         /** 도구 없이 했다고만 한 답. 이걸 짚어 한 번만 다시 시킨다. */
         var claim: ChatMessage? = null
         /** 폰 조작·저장 도구를 불렀지만 실패했는지. */
@@ -147,9 +151,10 @@ class Agent(
                 parsed.onSuccess { guesses.check(it, result) }
                 history += ChatMessage("tool", result, toolCallId = call.id)
                 // 바코드나 루틴을 못 찾았으면 까닭을 보고 AI가 다시 고르거나 되묻는다.
-                if (call.function.name in terminalTools && !(result.startsWith("오류") && call.function.name in EXPLAINED)) terminal = result
-                if (ClaimCheck.acted(call.function.name, result)) acted = true
-                else if (call.function.name !in ClaimCheck.LOOKUPS) failed = true
+                val tool = call.function.name
+                if (tool in terminalTools && !(result.startsWith("오류") && tool in EXPLAINED) && !(more && tool in CONTINUES)) terminal = result
+                if (ClaimCheck.acted(tool, result)) acted = true
+                else if (tool !in ClaimCheck.LOOKUPS) failed = true
             }
             // 교정하는 말이면 무엇을 틀렸는지 AI가 기억까지 해야 하니 끝내지 않는다.
             if (terminal == null && !fix && done.size == calls.size) {

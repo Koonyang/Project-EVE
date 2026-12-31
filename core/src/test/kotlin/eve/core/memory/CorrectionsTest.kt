@@ -20,8 +20,17 @@ class CorrectionsTest {
     @Test fun ignoresNormalTalk() {
         listOf(
             "아니 근데 오늘 날씨 어때", "내일 7시 알람", "엄마한테 문자해", "커피 추천해줘", "아니요", "아니",
-            "잘 자", "다시 듣기",
+            "잘 자", "다시 듣기", "오늘은 치킨 말고 피자 먹을래", "알람 맞추지 말고 일찍 일어나는 법만 알려줘",
         ).forEach { assertFalse(Corrections.isCorrection(it), it) }
+    }
+
+    @Test fun insteadOfCountsOnlyWhenItReplacesTheReply() {
+        fun fixes(prev: String, text: String) = Corrections.noteFor(listOf(ChatMessage("assistant", prev)), text) != null
+        assertTrue(fixes("내일 오전 7시 알람 맞췄어요.", "7시 말고 8시"))
+        assertTrue(fixes("엄마한테 전화할게요.", "엄마 말고 아빠"))
+        assertTrue(fixes("민지한테 전화할게요.", "민지말고 수지"))
+        assertFalse(fixes("오늘 서울은 맑아요.", "오늘은 치킨 말고 피자 먹을래"))
+        assertFalse(fixes("저녁은 치킨 어때요?", "치킨 말고 피자"))
     }
 
     @Test fun noteNeedsPreviousReply() {

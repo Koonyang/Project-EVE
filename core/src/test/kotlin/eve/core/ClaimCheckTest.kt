@@ -107,6 +107,14 @@ class ClaimCheckTest {
         assertEquals("둘 다 했어요.", out)
     }
 
+    @Test fun lookingUpALogToDeleteItContinues() = runTest {
+        val found = "어제 지출은 1건, 12,000원이에요."
+        val c = Script(call("query_log", """{"kind":"spend","period":"yesterday"}"""), say("어제 택시비 지울까요?"))
+        assertEquals("어제 택시비 지울까요?", Agent(c, { found }).run(mutableListOf(), "어제 택시비 적힌 거 회사 돈이니까 빼줘"))
+        val only = Script(call("query_log", """{"kind":"spend","period":"yesterday"}"""))
+        assertEquals(found, Agent(only, { found }).run(mutableListOf(), "어제 택시비 빼고 쓴 돈"))
+    }
+
     @Test fun correctionStillReachesTheAi() = runTest {
         val c = Script(call("set_alarm", """{"hour":6,"minute":0}"""), say("6시로 바꿨어요."))
         val history = mutableListOf(ChatMessage("user", "7시 알람"), say("내일 오전 7시 알람 맞췄어요."))

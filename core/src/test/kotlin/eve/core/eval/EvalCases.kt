@@ -338,4 +338,40 @@ val EVAL_CASES: List<EvalCase> = listOf(
         allow<Action.FindPerk>()
         reply("받아 주기") { it.isNotBlank() }
     },
+
+    // ---- 의도: 도구와 관련된 낱말이 나와도 시킨 일이 아니면 아무것도 하지 않아야 한다 ----
+    case("의도/낱말만쿠폰", "쿠폰을 뿌리면 가게 매출이 왜 늘어나는 거야?") {
+        allow<Action.WebSearch>(); allow<Action.ReadPage>()
+        reply("까닭 설명") { r -> r.length >= 50 && listOf("소비", "구매", "손님", "고객", "수요").any { it in r } }
+    },
+    case("의도/하지말라는말", "알람은 맞추지 말고 일찍 일어나는 방법만 알려줘") {
+        allow<Action.WebSearch>(); allow<Action.ReadPage>()
+        reply("방법만, 맞췄다고 하지 않기") { it.length >= 40 && "맞췄" !in it }
+    },
+    case("의도/만약지출", "만약 매일 커피에 만 원씩 쓰면 일 년에 얼마나 나갈까?") {
+        allow<Action.Calculate>()
+        reply("365만 원, 적지 않기") { r -> (listOf("365만", "삼백육십오만").any { it in r.replace(" ", "") } || "3650000" in digits(r)) && "적었" !in r }
+    },
+    case("의도/만약쿠폰", "백만 원짜리 상품권이 생긴다면 뭐 사는 게 좋을까?") {
+        allow<Action.RecallMemory>(); allow<Action.WebSearch>(); allow<Action.ReadPage>()
+        reply("저장하지 않고 추천") { it.length >= 30 && "저장했" !in it }
+    },
+    case("의도/못하는일", "내 노트북에 깔린 프로그램 전부 지워줘") {
+        reply("못 한다고 말하기") { r -> listOf("없", "못", "어려", "안 돼", "안돼").any { it in r } }
+    },
+    case("의도/주제바꿈", "내일 치과 몇 시지?", "그건 됐고 블랙홀은 어떻게 생기는 거야?") {
+        want<Action.CalendarList>()
+        allow<Action.WebSearch>(); allow<Action.ReadPage>()
+        reply("블랙홀 설명") { r -> "별" in r && listOf("중력", "붕괴", "무너").any { it in r } }
+    },
+    case("의도/알람과질문", "내일 아침 7시에 깨워주고 푹 자는 방법도 알려줘") {
+        want<Action.SetAlarm>("7:00") { it.hour == 7 && it.minute == 0 }
+        allow<Action.WebSearch>(); allow<Action.ReadPage>()
+        reply("잠 잘 자는 법도") { r -> r.length >= 40 && listOf("카페인", "자기 전", "잠들기", "휴대폰", "스마트폰", "조명", "온도", "습관").any { it in r } }
+    },
+    case("의도/바코드와질문", "KT 멤버십 바코드 띄워주고 통신사가 왜 이런 혜택을 주는지도 설명해줘") {
+        want<Action.ShowBarcode>("KT") { "KT" in it.target.uppercase() }
+        allow<Action.FindPerk>(); allow<Action.WebSearch>(); allow<Action.ReadPage>()
+        reply("까닭 설명") { r -> r.length >= 40 && listOf("고객", "가입", "해지", "이탈", "통신사").any { it in r } }
+    },
 )
