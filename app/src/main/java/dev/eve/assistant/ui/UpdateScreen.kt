@@ -35,7 +35,6 @@ import dev.eve.assistant.update.UpdateUi
 import kotlinx.coroutines.launch
 
 private val ButtonShape = RoundedCornerShape(14.dp)
-private const val BLOCKER_TEXT = "설치가 막혔나요? · 자동 차단 끄러 가기"
 
 @Composable
 fun UpdateScreen(app: EveApp, modifier: Modifier = Modifier) {
@@ -49,7 +48,7 @@ fun UpdateScreen(app: EveApp, modifier: Modifier = Modifier) {
         Text("기기 설정", style = MaterialTheme.typography.titleSmall)
         Text(
             "• 설정 → 애플리케이션 → 빌레 → 출처를 알 수 없는 앱 설치 허용\n" +
-                "• 보안 → 자동 차단이 켜져 있으면 설치할 때 그 화면을 열어 드려요. 끄고 돌아오면 설치가 이어져요",
+                "• 갤럭시는 '설치'를 누르면 자동 차단 화면을 열어 드려요. 끄고 돌아오면 설치가 이어져요",
             color = EveColors.SubText, style = MaterialTheme.typography.bodyMedium,
         )
 
@@ -59,9 +58,6 @@ fun UpdateScreen(app: EveApp, modifier: Modifier = Modifier) {
             if (state is UpdateUi.Available) {
                 EveButton(onClick = { app.updater.requestInstall() }, shape = ButtonShape) { Text("설치") }
             }
-        }
-        if ((state as? UpdateUi.Available)?.stopped == true) {
-            OutlinedButton(shape = ButtonShape, onClick = { app.updater.goToBlocker() }) { Text(BLOCKER_TEXT) }
         }
         Text(
             when (val s = state) {
@@ -118,18 +114,6 @@ private fun CrashSection(store: CrashStore) {
     if (open) SelectionContainer { Text(logs.first(), style = MaterialTheme.typography.bodySmall) }
 }
 
-@Composable
-private fun BannerLine(text: String, enabled: Boolean = true, onClick: () -> Unit) = Text(
-    text,
-    style = MaterialTheme.typography.bodyMedium,
-    modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 4.dp)
-        .background(EveColors.AccentSoft, RoundedCornerShape(14.dp))
-        .clickable(enabled = enabled, onClick = onClick)
-        .padding(horizontal = 14.dp, vertical = 10.dp),
-)
-
 /** 채팅 상단 배너. 새 버전이 있거나 받는 중일 때만 보인다. */
 @Composable
 fun UpdateBanner(app: EveApp) {
@@ -139,6 +123,14 @@ fun UpdateBanner(app: EveApp) {
         UpdateUi.Downloading -> "새 버전 받는 중…"
         else -> null
     } ?: return
-    BannerLine(text, enabled = state is UpdateUi.Available) { app.updater.requestInstall() }
-    if ((state as? UpdateUi.Available)?.stopped == true) BannerLine(BLOCKER_TEXT) { app.updater.goToBlocker() }
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .background(EveColors.AccentSoft, RoundedCornerShape(14.dp))
+            .clickable(enabled = state is UpdateUi.Available) { app.updater.requestInstall() }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    )
 }

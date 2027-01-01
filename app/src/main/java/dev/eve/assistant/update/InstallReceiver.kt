@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
-import dev.eve.assistant.EveApp
 import dev.eve.assistant.card.VilleCards
 
 /** 설치 세션 결과. 사용자 확인이 필요하면 시스템 설치 화면을 띄운다. */
@@ -18,15 +17,10 @@ class InstallReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val confirm = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                 else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_INTENT)
-                confirm?.let {
-                    context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    (context.applicationContext as EveApp).updater.watchDialog()
-                }
+                confirm?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
             PackageInstaller.STATUS_SUCCESS -> Unit
-            PackageInstaller.STATUS_FAILURE_ABORTED -> (context.applicationContext as EveApp).updater.onAborted()
-            PackageInstaller.STATUS_FAILURE_BLOCKED ->
-                if (!(context.applicationContext as EveApp).updater.onBlocked()) toastFailure(context, status, detail)
+            PackageInstaller.STATUS_FAILURE_ABORTED -> Unit
             else -> toastFailure(context, status, detail)
         }
     }

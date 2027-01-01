@@ -10,18 +10,14 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.widget.Toast
 import dev.eve.assistant.BuildConfig
-import dev.eve.assistant.access.EveAccessibilityService
 import dev.eve.assistant.data.SecureSettings
-import eve.core.routine.flatten
 import eve.core.update.BlockerGate
 import eve.core.update.GitHubUpdater
-import eve.core.update.InstallDialog
 import eve.core.update.UpdateCandidate
 import eve.core.update.UpdateCheck
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,8 +28,7 @@ sealed interface UpdateUi {
     data object Idle : UpdateUi
     data object Checking : UpdateUi
     data object UpToDate : UpdateUi
-    /** [stopped]: 설치 창이 그냥 닫혔다. 취소했는지 자동 차단이 막았는지 몰라 끄러 가는 길을 같이 보여 준다. */
-    data class Available(val c: UpdateCandidate, val stopped: Boolean = false) : UpdateUi
+    data class Available(val c: UpdateCandidate) : UpdateUi
     data object Downloading : UpdateUi
     data class Error(val message: String) : UpdateUi
 }
@@ -46,8 +41,6 @@ class AppUpdater(context: Context, private val settings: SecureSettings) {
 
     private companion object {
         const val DAY_MS = 24L * 60 * 60 * 1000
-        const val WATCH_MS = 400L
-        const val WATCH_TIMES = 20
     }
 
     /** 화면이 사라져도 확인·설치가 중간에 끊겨 상태가 멈추지 않도록 앱 수준 스코프에서 실행. */
@@ -57,58 +50,18 @@ class AppUpdater(context: Context, private val settings: SecureSettings) {
 
     private val gate = BlockerGate()
 
-    /** 삼성 자동 차단이 켜져 있으면 받기 전에 그 화면부터 연다. 끄고 돌아오면 [onReturn]이 이어간다. */
+    /** 삼성이면 늘 자동 차단 화면부터 연다([BlockerGate]). 끄고 돌아오면 [onReturn]이 이어간다. */
     fun requestInstall() {
         if (_state.value !is UpdateUi.Available) return
-        if (gate.onInstall(AutoBlocker.isOn(ctx), SystemClock.elapsedRealtime())) openBlocker()
-        else scope.launch { install() }
+        if (AutoBlocker.exists(ctx)) {
+            gate.onSent(SystemClock.elapsedRealtime())
+            openBlocker()
+        } else scope.launch { install() }
     }
 
     /** 앱 화면이 다시 앞에 옴. */
     fun onReturn() {
-        if (gate.onReturn(AutoBlocker.isOn(ctx), SystemClock.elapsedRealtime())) scope.launch { install() }
-    }
-
-    /** 시스템이 설치를 막음. 자동 차단 화면으로 보냈으면 true. */
-    fun onBlocked(): Boolean {
-        if (!AutoBlocker.exists(ctx) || !gate.onBlocked(AutoBlocker.isOn(ctx), SystemClock.elapsedRealtime())) return false
-        openBlocker()
-        return true
-    }
-
-    /** 설치 창이 닫힘. 자동 차단이 막아도 '취소됨'으로 올 수 있다. */
-    fun onAborted() {
-        if (!AutoBlocker.exists(ctx) || AutoBlocker.isOn(ctx) == false) return
-        if (AutoBlocker.isOn(ctx) == true && onBlocked()) return
-        (_state.value as? UpdateUi.Available)?.let { _state.value = it.copy(stopped = true) }
-    }
-
-    /** 사람이 직접 자동 차단 화면으로 가겠다고 함. 돌아오면 설치를 이어간다. */
-    fun goToBlocker() {
-        gate.onInstall(on = true, now = SystemClock.elapsedRealtime())
-        openBlocker()
-    }
-
-    /** 방금 연 설치 창이 자동 차단 안내인지 접근성으로 보고, 맞으면 바로 그 화면으로 보낸다. */
-    fun watchDialog() {
-        if (!AutoBlocker.exists(ctx)) return
-        scope.launch {
-            repeat(WATCH_TIMES) {
-                delay(WATCH_MS)
-                val svc = EveAccessibilityService.instance ?: return@launch
-                val blocked = withContext(Dispatchers.Default) {
-                    runCatching {
-                        svc.foregroundSnapshot()?.let { (snap, pkg) ->
-                            InstallDialog.blocked(pkg, snap.root.flatten().flatMap { listOfNotNull(it.text, it.contentDesc) })
-                        }
-                    }.getOrNull() == true
-                }
-                if (blocked) {
-                    onBlocked()
-                    return@launch
-                }
-            }
-        }
+        if (gate.onReturn(SystemClock.elapsedRealtime())) scope.launch { install() }
     }
 
     private fun openBlocker() {
@@ -136,8 +89,6 @@ class AppUpdater(context: Context, private val settings: SecureSettings) {
     private suspend fun install() {
         val c = (_state.value as? UpdateUi.Available)?.c ?: return
         if (!ctx.packageManager.canRequestPackageInstalls()) {
-            // 자동 차단이 켜져 있으면 이 설정은 누를 수 없으니 차단부터 끄게 한다.
-            if (onBlocked()) return
             Toast.makeText(ctx, "'출처를 알 수 없는 앱 설치'를 허용한 뒤 다시 눌러 주세요", Toast.LENGTH_LONG).show()
             ctx.startActivity(
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))

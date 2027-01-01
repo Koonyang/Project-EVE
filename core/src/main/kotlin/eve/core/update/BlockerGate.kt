@@ -1,34 +1,20 @@
 package eve.core.update
 
 /**
- * 삼성 '보안 위험 자동 차단'을 끄러 보냈다가 돌아오면 설치를 이어갈지 정한다.
- * 켜짐 여부(on)는 공개된 값이 아니라서 못 읽으면 null. 그때는 일단 설치해 보고, 막히면 한 번만 보낸다.
+ * 삼성 '보안 위험 자동 차단'을 끄러 보냈다가 돌아오면 설치를 이어간다.
+ * 꺼도 30분 뒤 저절로 켜지고, 켜져 있으면 아무 알림 없이 설치만 막힌다. 그래서 켜졌는지 따지지 않고 늘 먼저 보낸다.
  */
 class BlockerGate {
     private var sentAt: Long? = null
-    private var retried = false
 
-    /** 설치를 누름. true면 설치하지 말고 자동 차단 화면부터 연다. */
-    fun onInstall(on: Boolean?, now: Long): Boolean {
-        retried = false
-        sentAt = now.takeIf { on == true }
-        return on == true
-    }
-
-    /** 시스템이 설치를 막음. true면 자동 차단 화면을 연다. 끄고 온 뒤에도 막혔으면 다른 원인이라 되풀이하지 않는다. */
-    fun onBlocked(on: Boolean?, now: Long): Boolean {
-        if (on == false || retried) return false
-        sentAt = now
-        return true
-    }
+    /** 자동 차단 화면으로 보냄. */
+    fun onSent(now: Long) { sentAt = now }
 
     /** 앱으로 돌아옴. true면 설치를 이어간다. 한참 뒤에 돌아왔으면 갑자기 설치 창을 띄우지 않는다. */
-    fun onReturn(on: Boolean?, now: Long): Boolean {
+    fun onReturn(now: Long): Boolean {
         val at = sentAt ?: return false
         sentAt = null
-        if (on == true || now - at > LIMIT_MS) return false
-        retried = true
-        return true
+        return now - at <= LIMIT_MS
     }
 
     private companion object {
