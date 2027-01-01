@@ -47,6 +47,7 @@ import eve.core.perk.Perk
 import eve.core.perk.PerkDesk
 import eve.core.perk.PerkKind
 import java.time.LocalDate
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,13 +62,15 @@ fun BarcodeScreen(app: EveApp, id: String?, onPick: (String) -> Unit, onClose: (
     val all = book?.let { BarcodeDesk.list(it, LocalDate.now()) }.orEmpty()
     val one = if (id != null) book?.perks?.firstOrNull { it.id == id } else all.singleOrNull()?.takeUnless { it.changing }
     val code = one?.code
+    // 다 쓴 쿠폰을 지우면 그 쿠폰의 화면이 먼저 사라진다. 거기서 기다리면 닫기까지 취소되니 여기서 기다린다.
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(Color.White).safeDrawingPadding().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (code != null) one.name else "바코드", Modifier.weight(1f), color = Ink, style = MaterialTheme.typography.titleLarge)
             IconButton(onClick = onClose) { Icon(EveIcons.Close, "닫기", tint = Ink) }
         }
         when {
-            code != null -> Shown(app, one, code, onClose)
+            code != null -> Shown(app, one, code, scope, onClose)
             all.isEmpty() -> Text(
                 "저장한 바코드가 없어요.\n바코드가 보이는 화면에서 \"이 바코드 저장해 줘\"라고 하거나, 스크린샷을 빌레로 공유해 주세요.",
                 Modifier.padding(top = 24.dp), color = Faint,
@@ -86,8 +89,7 @@ fun BarcodeScreen(app: EveApp, id: String?, onPick: (String) -> Unit, onClose: (
 }
 
 @Composable
-private fun Shown(app: EveApp, p: Perk, code: Barcode, onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
+private fun Shown(app: EveApp, p: Perk, code: Barcode, scope: CoroutineScope, onClose: () -> Unit) {
     var sure by remember(p.id) { mutableStateOf(false) }
     var error by remember(p.id) { mutableStateOf<String?>(null) }
     val today = LocalDate.now()
