@@ -86,6 +86,7 @@ class FakePhone : ActionExecutor {
             is Action.TicketWatchStart -> "감시 시작함: ${action.from}→${action.to} ${action.date} ${action.start}~${action.end}. 지금은 자리 없음. 5분마다 확인하고 자리가 나면 알람을 울려"
             is Action.TicketWatchList -> "동서울→속초 12월 26일 18:00~20:00"
             is Action.TicketWatchStop -> "껐음: 동서울→속초 12월 26일 18:00~20:00"
+            is Action.CompareReport -> "${action.a}, ${action.b} 비교를 시작했어요. 찾아보고 알려줄게요."
             is Action.NearbyPlace -> "튼튼약국 210m, 걸어서 3분"
             is Action.Calculate -> Calc.eval(Calc.normalizeKoreanNumbers(action.expr))?.let(Calc::format) ?: "계산할 수 없는 식"
         }

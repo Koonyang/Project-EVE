@@ -4,6 +4,8 @@ import eve.core.Action
 import eve.core.web.SearchKind
 
 private val HTTP_URL = Regex("^https?://\\S+$", RegexOption.IGNORE_CASE)
+private const val MAX_TARGET = 60
+private const val MAX_FOCUS = 3
 
 internal val webTools = listOf<Tool<*>>(
     tool<Action.WebSearch>(
@@ -21,4 +23,19 @@ internal val webTools = listOf<Tool<*>>(
         text("url", "http(s):// 주소"),
         lock = LockRule.ANYONE,
     ) { Action.ReadPage(str("url").also { require(HTTP_URL.matches(it)) { "url 형식 오류(http/https)" } }) },
+    tool<Action.CompareReport>(
+        "compare_report", "두 가지를 인터넷에서 조사해 가격·별점·장단점을 표와 글로 정리한 레포트를 만든다. 사용자가 물건·서비스 둘을 비교해 달라고 할 때",
+        text("a", "첫째 대상. 검색할 수 있는 온전한 이름"),
+        text("b", "둘째 대상"),
+        optText("focus", "특히 볼 것. 쉼표로 여럿, 3개까지"),
+        flag("not_product", "요금제·여행지처럼 파는 물건이 아니라 가격표와 별점이 없으면 true"),
+        lock = LockRule.ANYONE, usage = nameOnly,
+    ) {
+        fun target(k: String) = str(k).also { require(it.length <= MAX_TARGET) { "${k}가 너무 김(${MAX_TARGET}자까지)" } }
+        val a = target("a")
+        val b = target("b")
+        require(!a.equals(b, ignoreCase = true)) { "서로 다른 두 대상이 필요" }
+        val focus = optStr("focus")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.take(MAX_FOCUS).orEmpty()
+        Action.CompareReport(a, b, focus, !bool("not_product"))
+    },
 )

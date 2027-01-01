@@ -271,4 +271,45 @@ class ChatControllerTest {
         assertTrue("5월" !in server.takeRequest().body.readUtf8())
         assertTrue(eve.core.NEED_UNLOCK in server.takeRequest().body.readUtf8())
     }
+
+    @Test fun lateResultIsSpokenOnlyWhenNotInterrupting() {
+        app.gate.setUiVisible(true)
+        try {
+            assertTrue(c.announce("버즈가 나아요."))
+            assertEquals("답:버즈가 나아요.", heard.last())
+            assertEquals("버즈가 나아요.", c.messages.value.last().text)
+            val before = c.messages.value.size
+
+            c.handsFreeActive = true
+            assertEquals(false, c.announce("x"), "이름 호출 대화 중")
+            c.handsFreeActive = false
+
+            val lock = shadowOf(app.getSystemService(android.app.KeyguardManager::class.java))
+            lock.setKeyguardLocked(true)
+            assertEquals(false, c.announce("x"), "잠김")
+            lock.setKeyguardLocked(false)
+
+            server.enqueue(answer(text("네")))
+            c.send("안녕")
+            assertEquals(false, c.announce("x"), "답하는 중")
+            waitUntil("답") { !c.busy.value }
+
+            app.gate.setUiVisible(false)
+            assertEquals(false, c.announce("x"), "화면 없음")
+            assertEquals(before + 2, c.messages.value.size)
+        } finally {
+            app.gate.setUiVisible(false)
+            c.handsFreeActive = false
+        }
+    }
+
+    /** 들려준 결과는 이어서 물을 수 있게 기록에도 남는다. */
+    @Test fun lateResultIsKnownToTheNextQuestion() {
+        app.gate.setUiVisible(true)
+        c.announce("버즈가 나아요.")
+        app.gate.setUiVisible(false)
+        server.enqueue(answer(text("통화요")))
+        say("왜?")
+        assertTrue("버즈가 나아요." in server.takeRequest().body.readUtf8())
+    }
 }

@@ -17,10 +17,10 @@ const val WRAP_UP_HINT = "도구를 더 쓸 수 없어. 지금까지 도구 결�
 const val TOO_MANY_STEPS = "작업이 너무 길어져 중단했어요."
 
 /** 바로 답으로 쓰는 도구 중, 오류면 AI가 이어서 처리하는 것. */
-private val EXPLAINED = setOf("show_barcode", "save_barcode", "run_routine")
+private val EXPLAINED = setOf("show_barcode", "save_barcode", "run_routine", "compare_report")
 
 /** 바로 답으로 쓰는 도구 중, 다른 일도 같이 시켰으면 AI가 이어서 처리하는 것. 화면 조작·통역은 "들어가서 누르고"가 그 도구 하나의 일이라 뺀다. */
-private val CONTINUES = setOf("show_barcode", "save_barcode", "run_routine")
+private val CONTINUES = setOf("show_barcode", "save_barcode", "run_routine", "compare_report")
 
 fun interface ActionExecutor {
     suspend fun execute(action: Action): String
@@ -35,7 +35,7 @@ class Agent(
     private val name: String = DEFAULT_NAME,
     private val routines: String = "",
     /** 실행하면 모델을 다시 부르지 않고 결과를 바로 답으로 쓰는 도구(무료 모델 한도 절약). */
-    private val terminalTools: Set<String> = setOf("run_routine", "operate_screen", "interpret", "show_barcode", "save_barcode"),
+    private val terminalTools: Set<String> = setOf("run_routine", "operate_screen", "interpret", "show_barcode", "save_barcode", "compare_report"),
     /** AI 화면 조작 사용 여부. 끄면 operate_screen 도구를 목록에서 뺀다. */
     private val screenAgent: Boolean = false,
     /** 이번 요청에 고른 기억 블록(selectMemories(...).toPrompt()). 시스템 프롬프트 끝에 넣는다. */

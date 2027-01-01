@@ -31,6 +31,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
@@ -85,7 +86,10 @@ class CompareReports(private val app: EveApp, private val settings: SecureSettin
             CompareOutcome.Failed("예상 못 한 문제가 생겼어요")
         }
         when (out) {
-            is CompareOutcome.Done -> done(out.report)
+            is CompareOutcome.Done -> {
+                done(out.report)
+                app.scope.launch { app.controller.announce(out.report.conclusion) } // 작업이 화면을 기다리지 않게
+            }
             is CompareOutcome.Failed -> failed(out.why)
         }
     }

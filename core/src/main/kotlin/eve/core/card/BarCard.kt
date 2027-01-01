@@ -31,6 +31,7 @@ object BarCards {
         is Action.DepartureAlert -> RESERVED.find(result)?.destructured?.let { (at, place) -> BarCard("출발 알림", place, listOf(BarRow("도착할 시각", at))) }
         is Action.TicketWatchStart -> WATCHING.find(result)?.destructured?.let { (line, rest) -> BarCard("표 감시 시작", rows = listOf(BarRow(line), BarRow(rest))) }
         Action.TicketWatchList -> result.takeIf { "→" in it }?.let { BarCard("표 감시", rows = it.lines().map(::BarRow)) }
+        is Action.CompareReport -> if ("비교를 시작했어요" in result) BarCard("비교 레포트", "조사 시작", listOf(BarRow(action.a), BarRow(action.b))) else null
         is Action.QueryLog -> life()?.let { LifeText.card(it, action.query, today) }
         else -> null
     }

@@ -28,6 +28,17 @@ class AgentTest {
         assertTrue(systemPrompt(ZonedDateTime.now(), Locale.KOREA).contains("통역해 달라고 하면 interpret"))
     }
 
+    @Test fun compareReportAnswersRightAwayUnlessItCannotStart() = runTest {
+        val call = toolCall("c1", "compare_report", """{"a":"버즈","b":"에어팟"}""")
+        val started = FakeClient(call)
+        assertEquals("비교를 시작했어요.", Agent(started, { "비교를 시작했어요." }).run(mutableListOf(), "버즈랑 에어팟 비교해줘"))
+        assertEquals(1, started.calls)
+        val failed = FakeClient(call, ChatMessage("assistant", "검색 키를 넣어 주세요"))
+        assertEquals("검색 키를 넣어 주세요", Agent(failed, { "오류: 검색 키가 없음" }).run(mutableListOf(), "버즈랑 에어팟 비교해줘"))
+        val more = FakeClient(call, ChatMessage("assistant", "비교도 시작하고 알람도 맞췄어요"))
+        assertEquals("비교도 시작하고 알람도 맞췄어요", Agent(more, { "비교를 시작했어요." }).run(mutableListOf(), "버즈랑 에어팟 비교하고 7시 알람도 맞춰줘"))
+    }
+
     @Test fun plainAnswer() = runTest {
         val history = mutableListOf<ChatMessage>()
         val out = Agent(FakeClient(ChatMessage("assistant", "안녕")), { "x" }).run(history, "hi")
