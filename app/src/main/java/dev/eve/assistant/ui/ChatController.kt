@@ -143,6 +143,7 @@ class ChatController(
     /** 결과를 그려 보일 화면이 있으면 카드로도 보여 준다. 카드를 못 만들어도 일은 그대로 끝난다. */
     private val staged = eve.core.ActionExecutor { action ->
         executor.execute(action).also { out ->
+            if (action is eve.core.Action.SearchInApp && "검색 결과를 엶" in out && settings.talkMemoryEnabled && canSeeMemories()) vocabulary?.learn(action.query, lastHeard)
             if (stage == null) return@also
             val life = (appContext as? dev.eve.assistant.EveApp)?.lifeLog
             val card = runCatching { eve.core.card.BarCards.of(action, out, { life?.book?.value }, java.time.LocalDate.now()) }.getOrNull()
@@ -152,6 +153,9 @@ class ChatController(
 
     /** 마지막으로 AI에 넘긴 사용자 말. 화면 조작 성공 경로를 루틴으로 제안할 때 부르는 말로 쓴다. */
     @Volatile private var lastUserText = ""
+    /** 그 말이 음성이었으면 들은 그대로. 타자면 null. */
+    @Volatile private var lastHeard: eve.core.voice.Heard? = null
+    private val vocabulary get() = (appContext as? dev.eve.assistant.EveApp)?.vocabulary
 
     /** 사용 기록(설정에서 켰고 엑시옴을 쓸 때만)을 남기는 실행기. 대화와 루틴 직접 실행 모두 이걸 쓴다. */
     private val loggedExecutor = eve.core.axiom.LoggingExecutor(
@@ -173,12 +177,15 @@ class ChatController(
         eve.core.chatClientFor(settings.baseUrl, settings.apiKey, settings.model, settings.fallbackModel, effort = effort)
 
     /** 말을 듣기 시작할 때 부른다. 듣는 동안 AI 서버에 연결해 둔다. */
-    fun warmUp() { if (settings.isConfigured) eve.core.warmUpConnection(settings.baseUrl) }
+    fun warmUp() {
+        vocabulary?.refresh()
+        if (settings.isConfigured) eve.core.warmUpConnection(settings.baseUrl)
+    }
 
     /** 음성으로 받은 말. 다른 후보까지 AI에 알려 잘못 들린 말을 바로잡게 한다. */
-    fun send(heard: eve.core.voice.Heard) = send(heard.text, heard.note())
+    fun send(heard: eve.core.voice.Heard) = send(heard.text, heard)
 
-    fun send(text: String, heardNote: String = "") {
+    fun send(text: String, heard: eve.core.voice.Heard? = null) {
         val t = text.trim()
         if (t.isEmpty() || _busy.value) return
         _messages.update { it + UiMessage(true, t) }
@@ -207,6 +214,7 @@ class ChatController(
         _busy.value = true
         stopped = false
         lastUserText = t
+        lastHeard = heard
         val sentAt = System.currentTimeMillis()
         val turn = ++draftTurn
         job = scope.launch {
@@ -227,7 +235,7 @@ class ChatController(
                         ).toPrompt(),
                         talks.promptBlock(),
                     ).filter { it.isNotEmpty() }.joinToString("\n\n") else "",
-                    heardNote = heardNote,
+                    heardNote = heard?.let { vocabulary?.note(it, private = canSeeMemories()) ?: it.note() }.orEmpty(),
                     strongClient = eve.core.strongClientFor(settings.baseUrl, settings.apiKey,
                         settings.model, settings.strongModel, settings.thinkingEffort),
                     strongName = settings.strongModel,

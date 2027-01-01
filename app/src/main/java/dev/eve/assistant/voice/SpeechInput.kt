@@ -79,7 +79,7 @@ class SpeechInput(private val context: Context) {
                 onError(error)
             }
         }, { ready = true; onReady?.invoke() }))
-        r.startListening(baseIntent(language))
+        r.startListening(baseIntent(language, onDevice = target == null))
     }
 
     /**
@@ -173,7 +173,7 @@ class SpeechInput(private val context: Context) {
             }
         }
         r.startListening(
-            baseIntent()
+            baseIntent(onDevice = onDevice)
                 .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, read)
                 .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
                 .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
@@ -181,10 +181,17 @@ class SpeechInput(private val context: Context) {
         )
     }
 
-    private fun baseIntent(language: String = KOREAN) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+    /** 아는 이름을 미리 알려 준다(안드로이드 13+). 이 힌트를 안 쓰는 인식기도 있다. */
+    private fun baseIntent(language: String = KOREAN, onDevice: Boolean = false) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
         .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+        .apply {
+            val app = context.applicationContext as? EveApp
+            if (Build.VERSION.SDK_INT >= 33 && language == KOREAN && app != null) {
+                putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(app.vocabulary.hints(onDevice)))
+            }
+        }
 
     /** [r]이 아직 쓰는 인식기일 때 첫 결과나 오류 하나만 받는다. 멈춘 뒤나 결과 뒤에 늦게 온 건 버린다. */
     private fun listener(
