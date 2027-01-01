@@ -62,17 +62,18 @@ internal class CardWindow(private val context: Context) {
         if (appeared) since = SystemClock.uptimeMillis()
         key = card.key
         host.removeAllViews()
-        host.addView(build(card, name))
+        val view = build(card, name)
+        host.addView(view)
+        // 투명하게 시작하지 않는다. 움직임이 안 그려지면 소리만 나고 카드는 안 보인다.
         if (appeared) {
-            host.alpha = 0f
-            host.translationY = -24 * dp
-            host.animate().alpha(1f).translationY(0f).setDuration(220).start()
+            view.translationY = -24 * dp
+            view.animate().translationY(0f).setDuration(220).start()
         }
         return true
     }
 
     fun hide() {
-        root?.let { v -> v.animate().cancel(); runCatching { wm.removeView(v) } }
+        root?.let { v -> runCatching { wm.removeView(v) } }
         root = null
         key = null
     }

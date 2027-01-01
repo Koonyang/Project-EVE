@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import dev.eve.assistant.access.EveAccessibilityService
 import dev.eve.assistant.card.VilleCards
@@ -94,6 +95,13 @@ class VilleCardsTest {
         assertTrue("2:30에 출발해" in cardTexts(svc))
         lock(true)
         assertTrue(cardTexts(svc).isEmpty())
+    }
+
+    /** 움직임이 한 번도 안 그려져도 글은 보여야 한다. 진동만 오고 카드가 안 보이면 안 된다. */
+    @Test fun cardIsVisibleFromTheFirstFrame() {
+        post(1, "2:30에 출발해")
+        val title = cardViews(svc).single { it.text.toString() == "2:30에 출발해" }
+        assertTrue(generateSequence<View>(title) { it.parent as? View }.all { it.alpha == 1f })
     }
 
     /** 잠금 해제 신호는 시스템이 아니라 시스템 UI 앱이 보내서, 밖에 닫힌 수신기는 진짜 폰에서 못 받는다. */

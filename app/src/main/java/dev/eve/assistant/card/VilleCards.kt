@@ -158,7 +158,7 @@ object VilleCards {
         val item = if (confirm == null && holds == 0 && live == null && unlocked()) fresh(s) else null
         val card = confirm ?: if (holds > 0) null else live ?: item?.card
         if (card == null) window?.hide()
-        else if (card !== shown && window?.show(card, name(s)) == false) { shown = null; return }
+        else if (card !== shown && window?.show(card, name(s)) == false) { shown = null; main.postDelayed(check, CHECK_MS); return } // 창을 못 띄웠으면 곧 다시
         shown = card
         if (item == null) return
         item.card.holdMs?.let { ms ->
