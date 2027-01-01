@@ -12,7 +12,6 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.widget.Toast
-import androidx.core.content.ContextCompat
 import dev.eve.assistant.EveApp
 import dev.eve.assistant.access.EveAccessibilityService
 import eve.core.card.CardDeck
@@ -61,9 +60,10 @@ object VilleCards {
         svc?.let(::detach)
         svc = service
         window = CardWindow(service)
-        ContextCompat.registerReceiver(service, screen, IntentFilter().apply {
+        // 잠금 해제는 시스템 UI 앱이 보내므로 NOT_EXPORTED로 막으면 못 받는다. 셋 다 시스템만 보낼 수 있는 신호다.
+        service.registerReceiver(screen, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
-        }, ContextCompat.RECEIVER_NOT_EXPORTED)
+        })
     }
 
     fun detach(service: EveAccessibilityService) {

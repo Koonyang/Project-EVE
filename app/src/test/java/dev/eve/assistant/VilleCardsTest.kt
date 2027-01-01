@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import dev.eve.assistant.access.EveAccessibilityService
@@ -93,6 +94,12 @@ class VilleCardsTest {
         assertTrue("2:30에 출발해" in cardTexts(svc))
         lock(true)
         assertTrue(cardTexts(svc).isEmpty())
+    }
+
+    /** 잠금 해제 신호는 시스템이 아니라 시스템 UI 앱이 보내서, 밖에 닫힌 수신기는 진짜 폰에서 못 받는다. */
+    @Test fun unlockSignalFromSystemUiIsAccepted() {
+        val w = shadowOf(app).registeredReceivers.single { it.intentFilter.hasAction(Intent.ACTION_USER_PRESENT) }
+        assertEquals(0, w.flags and Context.RECEIVER_NOT_EXPORTED)
     }
 
     @Test fun cardLeavesWithItsNotice() {
