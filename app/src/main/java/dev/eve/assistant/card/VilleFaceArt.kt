@@ -1,16 +1,20 @@
 package dev.eve.assistant.card
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RadialGradient
+import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Shader
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withRotation
 import androidx.core.graphics.withTranslation
+import dev.eve.assistant.R
+import kotlin.math.roundToInt
 
 /** 앱 아이콘과 같은 빌레 얼굴. 앱 화면, 카드, 알림이 모두 이 그림을 쓴다. */
 object VilleFaceArt {
@@ -18,18 +22,33 @@ object VilleFaceArt {
     const val ACCENT = 0xFFA1D1FC.toInt()
     /** 그림 한 변. 구체 반지름은 70. */
     private const val SIDE = 176f
+    private const val GLOW = 7
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val porcelain = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = RadialGradient(-20f, -31f, 109f,
-            intArrayOf(Color.WHITE, 0xFFF1F0EC.toInt(), 0xFFCFCCC4.toInt(), 0xFF9C998F.toInt()), floatArrayOf(0f, 0.45f, 0.8f, 1f), Shader.TileMode.CLAMP)
+    /** 눈동자: 위가 밝고 아래로 갈수록 상징색이 짙어진다. */
+    private val iris = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(0f, -15f, 0f, 11f, 0xFFBFE2FF.toInt(), 0xFF6DB8F8.toInt(), Shader.TileMode.CLAMP)
     }
-    private val visor = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = LinearGradient(0f, -30f, 0f, 28f,
-            intArrayOf(Color.BLACK, 0xFF0E1016.toInt(), 0xFF22252E.toInt()), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+    private val layer = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+    /** 재질을 미리 계산해 둔 그림(tools/face/render.py). 눈은 움직여서 여기서 그린다. */
+    private var earsArt: Bitmap? = null
+    private var ballArt: Bitmap? = null
+    /** 몸과 같지만 알갱이가 없다. 늘려 그리는 데 쓴다. */
+    private var bodyArt: Bitmap? = null
+    private var visorArt: Bitmap? = null
+
+    /** 앱이 켜질 때 한 번 부른다. 부르기 전에는 눈만 그려진다. */
+    @Synchronized
+    fun load(context: Context) {
+        if (visorArt != null) return
+        // 작게 줄여 그릴 때 자글거리지 않게.
+        fun art(id: Int) = BitmapFactory.decodeResource(context.resources, id)?.apply { setHasMipMap(true) }
+        earsArt = art(R.drawable.ville_ears)
+        ballArt = art(R.drawable.ville_ball)
+        bodyArt = art(R.drawable.ville_body)
+        visorArt = art(R.drawable.ville_visor)
     }
-    private val earOuter = Path().apply { moveTo(-11f, 6f); quadTo(-13f, -22f, 0f, -30f); quadTo(13f, -22f, 11f, 6f); close() }
-    private val earInner = Path().apply { moveTo(-4f, -6f); quadTo(-4f, -20f, 0f, -24f); quadTo(4f, -20f, 4f, -6f); close() }
 
     /** [size]px 정사각형에 그린다. [eyes]는 눈을 뜬 정도(1이 보통), [look]은 눈길(좌우). 여러 스레드에서 불려도 된다. */
     fun draw(c: Canvas, size: Float, eyes: Float = 1f, look: Float = 0f) {
@@ -44,31 +63,56 @@ object VilleFaceArt {
 
     /** 몸이 따로 늘어나는 곳([dev.eve.assistant.widget.VilleBar])은 귀 → 몸 → 눈 순서로 나눠 그린다. */
     @Synchronized
-    fun ears(c: Canvas, size: Float, left: Boolean = true, right: Boolean = true) = c.centered(size) {
-        for (side in listOfNotNull((-56f).takeIf { left }, 36f.takeIf { right })) withRotation(side) { withTranslation(0f, -60f) {
-            drawPath(earOuter, paint(0xFFE2E0DA.toInt()))
-            drawPath(earInner, paint(0xFF0E1016.toInt()))
-        } }
+    fun ears(c: Canvas, size: Float, left: Boolean = true, right: Boolean = true) {
+        if (left) c.art(earsArt, size, 0f, 0.5f)
+        if (right) c.art(earsArt, size, 0.5f, 1f)
     }
 
     @Synchronized
-    fun ball(c: Canvas, size: Float, alpha: Float = 1f) = c.centered(size) {
-        porcelain.alpha = (alpha * 255).toInt().coerceIn(0, 255)
-        drawCircle(0f, 0f, 70f, porcelain)
+    fun ball(c: Canvas, size: Float, alpha: Float = 1f) = c.art(ballArt, size, alpha = alpha)
+
+    /**
+     * 몸을 [box]만큼 늘여 그린다. 네 귀퉁이는 구체를 넷으로 자른 것이고 그 사이만 늘어나서, 얼마나 늘어나도 얼굴과 색이 이어진다.
+     * [r]은 귀퉁이의 반지름.
+     */
+    @Synchronized
+    fun body(c: Canvas, box: RectF, r: Float) {
+        val b = bodyArt ?: return
+        layer.alpha = 255
+        val (cx, cy, br) = Triple(b.width / 2, (b.height * CENTER_Y).roundToInt(), (b.width * RADIUS).roundToInt())
+        // 이음매가 벌어지지 않게 픽셀에 맞춘다.
+        fun cuts(from: Float, to: Float) = ((from + to) / 2).let { mid ->
+            listOf(from, minOf(from + r, mid), maxOf(to - r, mid), to).map { it.roundToInt() }
+        }
+        val (xs, ys) = cuts(box.left, box.right) to cuts(box.top, box.bottom)
+        val sx = listOf(cx - br to cx, cx to cx + 1, cx to cx + br)
+        val sy = listOf(cy - br to cy, cy to cy + 1, cy to cy + br)
+        for (i in 0..2) for (j in 0..2) if (xs[i] < xs[i + 1] && ys[j] < ys[j + 1]) {
+            c.drawBitmap(b, Rect(sx[i].first, sy[j].first, sx[i].second, sy[j].second), Rect(xs[i], ys[j], xs[i + 1], ys[j + 1]), layer)
+        }
     }
 
     @Synchronized
-    fun visor(c: Canvas, size: Float, eyes: Float = 1f, look: Float = 0f) = c.centered(size) {
-        withTranslation(7f, -6f) { withRotation(-9f) {
-            drawRoundRect(-53f, -30f, 53f, 28f, 26f, 26f, paint(0xFFB8B4AB.toInt()))
-            drawRoundRect(-51f, -28f, 51f, 26f, 24f, 24f, visor)
-            for (x in listOf(-13f, 21f)) {
-                val h = 26f * eyes
-                bar(x + look, 22f, h + 8f, 0x38A1D1FC)
-                bar(x + look, 14f, h, ACCENT)
-                bar(x + look, 8f, (h - 6f).coerceAtLeast(1.5f), 0xFFE6F5FF.toInt())
-            }
-        } }
+    fun visor(c: Canvas, size: Float, eyes: Float = 1f, look: Float = 0f) {
+        c.art(visorArt, size)
+        c.centered(size) {
+            withTranslation(7f, -6f) { withRotation(-9f) {
+                for (x in listOf(-13f, 21f)) {
+                    val h = 26f * eyes
+                    // 유리에 번지는 빛. 겹칠수록 가운데가 진해진다.
+                    for (i in GLOW downTo 1) bar(x + look, 14f + i * 2f, h + i * 2f, 0x12A1D1FC)
+                    bar(x + look, 14f, h, iris)
+                    bar(x + look, 8f, (h - 6f).coerceAtLeast(1.5f), paint(0xFFEAF6FF.toInt()))
+                }
+            } }
+        }
+    }
+
+    /** 그림의 가로 [from]~[to] 부분만 제자리에 그린다. */
+    private fun Canvas.art(b: Bitmap?, size: Float, from: Float = 0f, to: Float = 1f, alpha: Float = 1f) {
+        if (b == null) return
+        layer.alpha = (alpha * 255).toInt().coerceIn(0, 255)
+        drawBitmap(b, Rect((b.width * from).toInt(), 0, (b.width * to).toInt(), b.height), RectF(size * from, 0f, size * to, size), layer)
     }
 
     /** 원점은 구체 가운데. 귀까지 들어가게 조금 내려 그린다. */
@@ -80,9 +124,11 @@ object VilleFaceArt {
         restoreToCount(saved)
     }
 
-    private fun Canvas.bar(x: Float, w: Float, h: Float, color: Int) {
+    private fun Canvas.bar(x: Float, w: Float, h: Float, color: Int) = bar(x, w, h, paint(color))
+
+    private fun Canvas.bar(x: Float, w: Float, h: Float, paint: Paint) {
         val r = minOf(w, h) / 2
-        drawRoundRect(x - w / 2, -2f - h / 2, x + w / 2, -2f + h / 2, r, r, paint(color))
+        drawRoundRect(x - w / 2, -2f - h / 2, x + w / 2, -2f + h / 2, r, r, paint)
     }
 
     private fun paint(color: Int) = fill.apply { this.color = color }

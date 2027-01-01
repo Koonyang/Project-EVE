@@ -50,23 +50,18 @@ class AppUpdater(context: Context, private val settings: SecureSettings) {
 
     private val gate = BlockerGate()
 
-    /** 삼성 자동 차단이 켜져 있으면 받기 전에 그 화면부터 연다. 끄고 돌아오면 [onReturn]이 이어간다. */
+    /** 삼성이면 늘 자동 차단 화면부터 연다([BlockerGate]). 끄고 돌아오면 [onReturn]이 이어간다. */
     fun requestInstall() {
         if (_state.value !is UpdateUi.Available) return
-        if (gate.onInstall(AutoBlocker.isOn(ctx), SystemClock.elapsedRealtime())) openBlocker()
-        else scope.launch { install() }
+        if (AutoBlocker.exists(ctx)) {
+            gate.onSent(SystemClock.elapsedRealtime())
+            openBlocker()
+        } else scope.launch { install() }
     }
 
     /** 앱 화면이 다시 앞에 옴. */
     fun onReturn() {
-        if (gate.onReturn(AutoBlocker.isOn(ctx), SystemClock.elapsedRealtime())) scope.launch { install() }
-    }
-
-    /** 시스템이 설치를 막음. 자동 차단 화면으로 보냈으면 true. */
-    fun onBlocked(): Boolean {
-        if (!AutoBlocker.exists(ctx) || !gate.onBlocked(AutoBlocker.isOn(ctx), SystemClock.elapsedRealtime())) return false
-        openBlocker()
-        return true
+        if (gate.onReturn(SystemClock.elapsedRealtime())) scope.launch { install() }
     }
 
     private fun openBlocker() {

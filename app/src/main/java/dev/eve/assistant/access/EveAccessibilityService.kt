@@ -268,8 +268,6 @@ class EveAccessibilityService : AccessibilityService() {
         return snapshotOf(root) to root.packageName.toString()
     }
 
-    /** 실제 화면 크기(접근성 좌표와 같은 기준). */
-    @Suppress("DEPRECATION")
     /** 앞에 있는 다른 앱에서 이 점을 덮는 것들의 실제 화면 네모. 위젯이 줄여 그려진 크기를 잴 때 쓴다. */
     fun boundsAt(x: Int, y: Int): List<Rect> {
         val out = mutableListOf<Rect>()
@@ -285,6 +283,8 @@ class EveAccessibilityService : AccessibilityService() {
         return out
     }
 
+    /** 실제 화면 크기(접근성 좌표와 같은 기준). */
+    @Suppress("DEPRECATION")
     fun screenSize(): Pair<Int, Int> {
         val m = DisplayMetrics()
         getSystemService(WindowManager::class.java).defaultDisplay.getRealMetrics(m)

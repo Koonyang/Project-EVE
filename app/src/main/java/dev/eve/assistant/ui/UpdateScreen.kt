@@ -48,7 +48,7 @@ fun UpdateScreen(app: EveApp, modifier: Modifier = Modifier) {
         Text("기기 설정", style = MaterialTheme.typography.titleSmall)
         Text(
             "• 설정 → 애플리케이션 → 빌레 → 출처를 알 수 없는 앱 설치 허용\n" +
-                "• 보안 → 자동 차단이 켜져 있으면 설치할 때 그 화면을 열어 드려요. 끄고 돌아오면 설치가 이어져요",
+                "• 갤럭시는 '설치'를 누르면 자동 차단 화면을 열어 드려요. 끄고 돌아오면 설치가 이어져요",
             color = EveColors.SubText, style = MaterialTheme.typography.bodyMedium,
         )
 

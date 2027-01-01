@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
-import dev.eve.assistant.EveApp
 import dev.eve.assistant.card.VilleCards
 
 /** 설치 세션 결과. 사용자 확인이 필요하면 시스템 설치 화면을 띄운다. */
@@ -22,8 +21,6 @@ class InstallReceiver : BroadcastReceiver() {
             }
             PackageInstaller.STATUS_SUCCESS -> Unit
             PackageInstaller.STATUS_FAILURE_ABORTED -> Unit
-            PackageInstaller.STATUS_FAILURE_BLOCKED ->
-                if (!(context.applicationContext as EveApp).updater.onBlocked()) toastFailure(context, status, detail)
             else -> toastFailure(context, status, detail)
         }
     }
