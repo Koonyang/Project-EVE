@@ -1,5 +1,6 @@
 package eve.core
 
+import eve.core.compare.CompareGuard
 import java.time.ZonedDateTime
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -97,6 +98,7 @@ class Agent(
         var acted = false
         val contacts = ContactGuard(userText)
         val guesses = GuessGuard(userText)
+        val compares = CompareGuard(history)
         val more = QuickReply.wantsMore(userText)
         /** 도구 없이 했다고만 한 답. 이걸 짚어 한 번만 다시 시킨다. */
         var claim: ChatMessage? = null
@@ -139,7 +141,7 @@ class Agent(
                 val result = parsed.fold(
                     onSuccess = { action ->
                         try {
-                            contacts.block(action) ?: guesses.block(action) ?: contacts.check(action, executor.execute(action)).also { done += action to it }
+                            contacts.block(action) ?: guesses.block(action) ?: compares.block(action) ?: contacts.check(action, executor.execute(action)).also { done += action to it }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
