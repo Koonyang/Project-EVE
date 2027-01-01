@@ -1,6 +1,6 @@
 # 빌레 — 두 대상 비교 레포트
 
-상태: 검토 대기(2027-01-01). 구성 ①~③은 승인됨.
+상태: 승인됨(2027-01-01). ① 계획: `docs/superpowers/plans/2027-01-01-ville-compare-report.md`
 
 ## 왜
 "A랑 B 비교해 줘"는 지금도 말로는 답하지만, 값이 어디서 왔는지 모르고 표로 볼 수 없고 남지도 않는다. 물건을 고를 때 가격·별점·장단점을 출처와 함께 한눈에 보게 한다.
@@ -42,7 +42,7 @@
 ### 도구
 | 도구 | 인자 | 잠금 |
 |---|---|---|
-| `compare_report` | `a`, `b`(비우면 담아 둔 것), `focus`(선택: "통화 품질") | ANYONE. 담아 둔 것을 쓰면 UNLOCK |
+| `compare_report` | `a`, `b`(비우면 담아 둔 것), `focus`(선택: "통화 품질"), `not_product`(물건이 아니면 true) | ANYONE. 담아 둔 것을 쓰면 UNLOCK |
 | `compare_add` | `name`(선택) | UNLOCK |
 | `compare_open` | `query`(선택, 없으면 최근 것) | UNLOCK |
 
