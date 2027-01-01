@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -81,6 +82,8 @@ import eve.core.widget.Box as Area
 
 /** 4x2로 늘어날 때 가장 큰 높이. 넘치는 내용은 안에서 넘겨 본다. */
 private const val PANEL_DP = 240
+/** 화면 둘레의 하얀 테두리. 글이 그 위로 넘치지 않게 한다. */
+private const val RIM_DP = 6
 /** 카드나 긴 답을 보여 주고 저절로 줄어들기까지의 한도. */
 private const val READ_MS = 30_000L
 
@@ -90,12 +93,13 @@ private const val READ_MS = 30_000L
  * @param visible 위젯 얼굴이 사라지기를 기다리는 동안 false. 그리지 않고 늘어나지도 않는다.
  * @param before 열기 전의 마지막 말. 여기서 다시 보여 주지 않는다.
  * @param staged 답과 함께 온 카드나 바코드.
+ * @param onDrawn 바가 위젯 자리에 처음 그려졌다. 돌아오면 늘어나기 시작한다.
  * @param onBarcode 바코드가 보이는 동안 true(화면을 밝게).
  */
 @Composable
 fun VilleBar(
     app: EveApp, voice: VoiceHelper, cell: Area?, scale: Float, visible: Boolean, before: UiMessage?, staged: BarPanel?, closing: Boolean,
-    onClose: () -> Unit, onClosed: () -> Unit, onOpenApp: () -> Unit,
+    onDrawn: suspend () -> Unit, onClose: () -> Unit, onClosed: () -> Unit, onOpenApp: () -> Unit,
     onBarcode: (Boolean) -> Unit, onBigBarcode: (String) -> Unit,
 ) {
     var screen by remember { mutableStateOf(IntSize.Zero) }
@@ -103,14 +107,16 @@ fun VilleBar(
         // 화면을 돌리면 위젯 자리가 바뀌니 닫는다.
         if (screen != IntSize.Zero && screen != it) onClosed() else screen = it
     }.clickable(null, null, onClickLabel = "닫기", onClick = onClose)) {
-        if (screen != IntSize.Zero) Stretched(app, voice, cell, scale, visible, screen, before, staged, closing, onClose, onClosed, onOpenApp, onBarcode, onBigBarcode)
+        if (screen != IntSize.Zero) ScreenType {
+            Stretched(app, voice, cell, scale, visible, screen, before, staged, closing, onDrawn, onClose, onClosed, onOpenApp, onBarcode, onBigBarcode)
+        }
     }
 }
 
 @Composable
 private fun Stretched(
     app: EveApp, voice: VoiceHelper, cell: Area?, scale: Float, visible: Boolean, screen: IntSize, before: UiMessage?, staged: BarPanel?, closing: Boolean,
-    onClose: () -> Unit, onClosed: () -> Unit, onOpenApp: () -> Unit,
+    onDrawn: suspend () -> Unit, onClose: () -> Unit, onClosed: () -> Unit, onOpenApp: () -> Unit,
     onBarcode: (Boolean) -> Unit, onBigBarcode: (String) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -130,15 +136,21 @@ private fun Stretched(
     }
 
     val stretch = remember { Animatable(0f) }
+    /** 늘어나기 전에 제자리에서 부푸는 정도. 위젯 얼굴을 덮고 있는 동안 멈춰 보이지 않게 한다. */
+    val swell = remember { Animatable(0f) }
     /** 4x1에서 더 늘어난 높이(px). */
     val drop = remember { Animatable(0f) }
     LaunchedEffect(closing, visible) {
         if (closing) {
+            launch { swell.animateTo(0f, tween(120)) }
             val panelBack = launch { drop.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 420f)) }
             stretch.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 420f))
             panelBack.join()
             onClosed()
         } else if (visible) {
+            launch { swell.animateTo(1f, tween(140)) }
+            repeat(2) { withFrameNanos {} } // 첫 그림이 화면에 나갈 때까지
+            onDrawn()
             stretch.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 230f))
         }
     }
@@ -204,11 +216,13 @@ private fun Stretched(
     }
     LaunchedEffect(panel) { scroll.scrollTo(0) }
 
-    Mochi(bar, stretch, drop, down, mood)
+    Mochi(bar, stretch, swell, drop, down, mood)
 
     val box = bar.box
     fun px(v: Float) = with(density) { v.toDp() }
-    val shown = Modifier.graphicsLayer { alpha = ((stretch.value - 0.6f) / 0.4f).coerceIn(0f, 1f) }
+    // 얼굴이 오른쪽이면 글이 꼬리 쪽에서 시작하니, 화면이 거기까지 늘어난 뒤에 띄운다.
+    val from = if (bar.faceOnRight) 0.9f else 0.6f
+    val shown = Modifier.graphicsLayer { alpha = ((stretch.value - from) / (1 - from)).coerceIn(0f, 1f) }
     Row(
         Modifier.absoluteOffset { IntOffset(box.left.roundToInt(), box.top.roundToInt()) }
             .size(px(box.width), px(box.height))
@@ -217,18 +231,18 @@ private fun Stretched(
             }
             .then(shown)
             .absolutePadding(
-                left = if (bar.faceOnRight) 20.dp else px(box.height) + 8.dp,
-                right = if (bar.faceOnRight) px(box.height) + 8.dp else 14.dp,
+                left = if (bar.faceOnRight) 20.dp else px(box.height) + 4.dp,
+                right = if (bar.faceOnRight) px(box.height) + 4.dp else 16.dp,
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text, color = EveColors.OnUserBubble, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            text, color = EveColors.Text, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
             onTextLayout = { if (it.hasVisualOverflow && text == answer) tooLong = answer },
             modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
         )
         if (answer != null && mood == Mood.IDLE) IconButton(onOpenApp) {
-            Icon(EveIcons.Expand, "앱에서 보기", Modifier.size(20.dp), tint = EveColors.OnUserBubble)
+            Icon(EveIcons.Expand, "앱에서 보기", Modifier.size(20.dp), tint = EveColors.Text)
         }
     }
 
@@ -237,9 +251,9 @@ private fun Stretched(
             .width(px(box.width))
             .heightIn(max = px(minOf(PANEL_DP * dp, bar.room(safe, down, dp))))
             .onSizeChanged { panelHeight = it.height }
-            // 몸이 늘어난 만큼만 보인다.
+            // 화면이 늘어난 만큼만 보인다.
             .drawWithContent {
-                val shownTo = drop.value.coerceIn(0f, size.height)
+                val shownTo = (drop.value - RIM_DP * dp).coerceIn(0f, size.height)
                 clipRect(top = if (down) 0f else size.height - shownTo, bottom = if (down) shownTo else size.height) { this@drawWithContent.drawContent() }
             }
             // 카드의 빈 곳을 눌러도 닫히지 않게.
@@ -256,9 +270,9 @@ private fun ballIn(cell: Area, dp: Float, scale: Float): Ball {
     return Ball(cell.left + cell.width / 2 * scale, cell.top + (top + side * VilleFaceArt.CENTER_Y) * scale, side * VilleFaceArt.RADIUS * scale)
 }
 
-/** 떡처럼 늘어나는 빌레의 몸. 얼굴은 머리 쪽 끝에 붙어 있다. */
+/** 떡처럼 늘어나는 빌레의 몸과 검은 화면. 눈은 머리 쪽 끝에 남고, 글과 카드는 이 화면 위에 놓인다. */
 @Composable
-private fun Mochi(bar: StretchBar, stretch: Animatable<Float, AnimationVector1D>, drop: Animatable<Float, AnimationVector1D>, down: Boolean, mood: Mood) {
+private fun Mochi(bar: StretchBar, stretch: Animatable<Float, AnimationVector1D>, swell: Animatable<Float, AnimationVector1D>, drop: Animatable<Float, AnimationVector1D>, down: Boolean, mood: Mood) {
     val eyes by animateFloatAsState(if (mood == Mood.LISTENING) 1.25f else 1f, tween(220), label = "eyes")
     val look = remember { Animatable(0f) }
     LaunchedEffect(mood) {
@@ -279,39 +293,45 @@ private fun Mochi(bar: StretchBar, stretch: Animatable<Float, AnimationVector1D>
     val belly = remember { Path() }
     val whole = remember { Path() }
     Canvas(Modifier.fillMaxSize()) {
-        val s = bar.shapeAt(stretch.value, stretch.velocity)
-        val size = s.head.r / VilleFaceArt.RADIUS
+        val s = bar.shapeAt(stretch.value, stretch.velocity, swell.value)
         path.trace(s)
         val more = drop.value.coerceAtLeast(0f)
         val waist = StretchBar.waist(more, drop.velocity, density)
         belly.rewind()
         if (more > 0.5f) belly.addBelly(s, if (down) more else -more, waist)
         val top = s.head.y - s.head.r - if (down) 0f else more
+        val left = minOf(s.head.x - s.head.r, s.tail.x - s.tail.r)
+        val right = maxOf(s.head.x + s.head.r, s.tail.x + s.tail.r)
         fit.setScale(1f, 2 * s.head.r + more)
         fit.postTranslate(0f, top)
         shade.setLocalMatrix(fit)
         body.shader = shade
         drawIntoCanvas {
             val n = it.nativeCanvas
-            val x = s.head.x - size / 2
-            val y = s.head.y - size * VilleFaceArt.CENTER_Y
             // 귀는 몸의 양 끝에 하나씩 붙어 있어, 몸이 늘어나면 꼬리 쪽 귀가 끌려간다.
             for (end in listOf(s.head, s.tail)) {
-                val left = (end === s.head) != bar.faceOnRight
+                val leftEar = (end === s.head) != bar.faceOnRight
                 val side = end.r / VilleFaceArt.RADIUS
                 // 위로 늘어나면 귀도 위로 올라간다.
-                n.withTranslation(end.x - side / 2, end.y - side * VilleFaceArt.CENTER_Y - if (down) 0f else more) { VilleFaceArt.ears(this, side, left, !left) }
+                n.withTranslation(end.x - side / 2, end.y - side * VilleFaceArt.CENTER_Y - if (down) 0f else more) { VilleFaceArt.ears(this, side, leftEar, !leftEar) }
             }
             whole.rewind()
-            whole.addCircle(s.head.x, s.head.y, s.head.r, Path.Direction.CW)
-            whole.op(path, Path.Op.UNION)
-            if (more > 0.5f) whole.op(belly, Path.Op.UNION)
+            // 모두 같은 방향으로 돌려 겹친다. Path.op은 늘어나기 시작하는 모양에서 가끔 몸을 통째로 빠뜨린다.
+            val cw = s.tail.x >= s.head.x
+            whole.addCircle(s.head.x, s.head.y, s.head.r, if (cw) Path.Direction.CW else Path.Direction.CCW)
+            whole.addPath(path)
+            if (more > 0.5f) {
+                // 배는 좌우가 같아서 뒤집으면 도는 방향만 바뀐다.
+                if (cw == down) belly.transform(Matrix().apply { setScale(-1f, 1f, (left + right) / 2, 0f) })
+                whole.addPath(belly)
+            }
             n.drawPath(whole, body) // 매끈한 테두리. 안쪽은 아래에서 얼굴과 같은 재질로 덮는다.
             n.withClip(whole) {
-                VilleFaceArt.body(this, RectF(minOf(s.head.x - s.head.r, s.tail.x - s.tail.r), top, maxOf(s.head.x + s.head.r, s.tail.x + s.tail.r), top + 2 * s.head.r + more), s.head.r)
-            }
-            n.withTranslation(x, y) {
-                VilleFaceArt.visor(this, size, eyes, look.value)
+                VilleFaceArt.body(this, RectF(left, top, right, top + 2 * s.head.r + more), s.head.r)
+                VilleFaceArt.screen(
+                    this, bar.screenAt(s, stretch.value, more, down, waist), s.head.x, s.head.y, s.head.r, stretch.value,
+                    swap = maxOf(swell.value, stretch.value / 0.03f).coerceIn(0f, 1f), eyes, look.value,
+                )
             }
         }
     }

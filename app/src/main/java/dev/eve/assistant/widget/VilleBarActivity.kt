@@ -79,14 +79,17 @@ class VilleBarActivity : ComponentActivity() {
             overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
             overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
         }
-        VilleWidget.showFace(this, widgetId, false)
-        // 자리를 정확히 모르면 위젯 얼굴이 사라진 뒤에 그린다. 알면 바로 겹쳐 그려도 티가 안 난다.
-        if (exact) shown = true else lifecycleScope.launch { delay(SWAP_MS); shown = true }
+        // 자리를 정확히 알면 겹쳐 그린 뒤에 위젯 얼굴을 끈다([coverFace]). 모르면 위젯 얼굴이 사라진 뒤에 그린다.
+        if (exact) shown = true else {
+            VilleWidget.showFace(this, widgetId, false)
+            lifecycleScope.launch { delay(SWAP_MS); shown = true }
+        }
         setContent {
             EveTheme {
                 BackHandler { close() }
                 VilleBar(
                     app, voice, cell, scale ?: 1f, shown, before, panel, closing,
+                    onDrawn = ::coverFace,
                     onClose = ::close,
                     onClosed = ::handBack,
                     onOpenApp = { startActivity(Intent(this, MainActivity::class.java)); finish() },
@@ -95,6 +98,13 @@ class VilleBarActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    /** 바가 위젯 얼굴을 덮었으니 이제 끈다. 먼저 끄면 창이 그려지기 전까지 얼굴이 사라졌다 튀어나온다. */
+    private suspend fun coverFace() {
+        if (!exact) return
+        VilleWidget.showFace(this, widgetId, false)
+        delay(SWAP_MS)
     }
 
     /** 계산대에서 찍히게 가장 밝게 하고, 번호가 화면 캡처에 남지 않게 한다. */

@@ -22,12 +22,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.eve.assistant.EveApp
 import dev.eve.assistant.card.VilleCards
 import dev.eve.assistant.perk.BarcodeImage
+import dev.eve.assistant.ui.EveColors
 import eve.core.ConfirmRequest
 import eve.core.calendar.CalChange
 import eve.core.calendar.PendingCalOp
@@ -53,8 +53,9 @@ sealed interface BarPanel {
     data class Long(override val text: String) : BarPanel
 }
 
-private val Ink = Color(0xFF000000)
-private val Faint = Color(0xFF5C5C5C)
+/** 검은 화면 위의 글자색. */
+private val Ink = EveColors.Text
+private val Faint = Color(0xFFA6A6A6)
 
 @Composable
 internal fun PanelContent(app: EveApp, panel: BarPanel, onBigBarcode: (String) -> Unit, onSeen: (List<CalChange>) -> Unit) {
@@ -90,11 +91,11 @@ internal fun PanelContent(app: EveApp, panel: BarPanel, onBigBarcode: (String) -
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             BarcodeImage(panel.code, Modifier.fillMaxWidth().height(if (panel.code.flat) 92.dp else 168.dp))
-            Text(panel.code.label ?: "누르면 크게 보여요", Modifier.padding(top = 8.dp), color = Ink, style = MaterialTheme.typography.bodyMedium)
+            Text(panel.code.label ?: "누르면 크게 보여요", Modifier.padding(top = 8.dp), color = Color.Black, style = MaterialTheme.typography.bodyMedium.copy(shadow = null))
         }
         is BarPanel.Info -> Column(Modifier.padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(panel.card.label, color = Faint, style = MaterialTheme.typography.bodyMedium)
-            panel.card.big?.let { Text(it, color = Ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) }
+            panel.card.big?.let { Text(it, color = Ink, style = MaterialTheme.typography.titleLarge) }
             panel.card.rows.forEach { InfoRow(it) }
         }
         is BarPanel.Long -> Text(panel.text, Modifier.padding(horizontal = 6.dp), color = Ink, style = MaterialTheme.typography.bodyMedium)
@@ -119,7 +120,7 @@ private fun Asking(title: String, detail: String, buttons: @Composable () -> Uni
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) { buttons() }
 }
 
-/** 흰 몸 위의 버튼. 주 버튼은 검은 면. */
+/** 검은 화면 위의 버튼. 주 버튼은 밝은 면. */
 @Composable
 private fun InkButton(label: String, main: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
@@ -128,5 +129,5 @@ private fun InkButton(label: String, main: Boolean, onClick: () -> Unit) {
             .then(if (main) Modifier.background(Ink) else Modifier.border(1.dp, Faint, shape))
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 22.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = if (main) Color.White else Ink, style = MaterialTheme.typography.labelLarge) }
+    ) { Text(label, color = if (main) Color.Black else Ink, style = MaterialTheme.typography.labelLarge) }
 }

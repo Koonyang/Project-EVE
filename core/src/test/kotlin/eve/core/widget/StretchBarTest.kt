@@ -40,6 +40,57 @@ class StretchBarTest {
         assertTrue(fast.neck < fast.tail.r && fast.tail.r < fast.head.r && fast.neck > 0f)
     }
 
+    /** 누른 뒤로 몸은 커지기만 한다. */
+    @Test fun neverShrinksWhileOpening() {
+        for (r in listOf(18f, 28f, 36f)) {
+            val b = bar(1, r = r)
+            assertTrue(b.shapeAt(0f, 0f, 1f).head.r >= r * 1.05f)
+            var width = 2 * r
+            for (i in 0..30) {
+                val s = b.shapeAt(i / 30f, 8f, 1f)
+                val now = maxOf(s.head.x + s.head.r, s.tail.x + s.tail.r) - minOf(s.head.x - s.head.r, s.tail.x - s.tail.r)
+                assertTrue(now >= width, "$r $i")
+                width = now
+            }
+        }
+    }
+
+    @Test fun screenStartsAsTheVisorAndFillsTheBar() {
+        for (col in listOf(0, 3)) {
+            val b = bar(col)
+            val face = b.shapeAt(0f, 0f)
+            val u = 28f / 70
+            val v = b.screenAt(face, 0f, 0f, true, 0f)
+            assertEquals(-9f, v.tilt)
+            assertEquals(102 * u, v.box.width, 0.01f)
+            assertEquals(54 * u, v.box.height, 0.01f)
+            assertEquals(face.head.x + 7 * u, v.box.centerX, 0.01f)
+            val full = b.screenAt(b.shapeAt(1f, 0f), 1f, 100f, true, 0f)
+            assertEquals(0f, full.tilt, 0.01f)
+            assertEquals(b.box.left + 11 * b.box.height / 140, full.box.left, 0.01f)
+            assertEquals(b.box.width - full.box.width, b.box.height + 100 - full.box.height, 0.01f)
+        }
+    }
+
+    /** 빠르게 늘어나 허리가 잘록해도 화면이 몸 밖으로 나가지 않고, 격자가 뒤집히지 않는다. */
+    @Test fun screenStaysInsideTheBody() {
+        val m = FloatArray(FaceScreen.POINTS)
+        fun at(row: Int, col: Int) = ((row * (FaceScreen.COLS + 1) + col) * 2).let { m[it] to m[it + 1] }
+        for (col in listOf(0, 3)) for (p in listOf(0f, 0.1f, 0.3f, 0.6f, 1f)) for (more in listOf(0f, 120f)) {
+            val b = bar(col)
+            val s = b.shapeAt(p, 9f)
+            b.screenAt(s, p, more, true, 8f.takeIf { more > 0 } ?: 0f).mesh(m)
+            val mid = (s.head.x + s.tail.x) / 2
+            for (c in 4..FaceScreen.COLS - 4) {
+                val (x, y) = at(4, c)
+                if (p == 1f && kotlin.math.abs(x - mid) < 5) assertTrue(y > s.head.y - s.neck, "$p $c")
+                assertTrue(y > s.head.y - s.head.r, "$p $c")
+                assertTrue(at(10, c + 1).first > at(10, c).first, "$p $c")
+                assertTrue(at(14, c).second > at(12, c).second, "$p $c")
+            }
+        }
+    }
+
     @Test fun smallFaceStillGetsReadableBar() = assertEquals(56f, bar(0, r = 18f).box.height)
 
     @Test fun narrowScreenDoesNotBreak() {
