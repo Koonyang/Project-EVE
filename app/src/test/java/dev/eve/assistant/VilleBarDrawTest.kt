@@ -48,6 +48,22 @@ class VilleBarDrawTest {
                 grown = (0 until 720).count { Color.alpha(image[it, 290]) == 255 }
             }
             assertTrue("다 늘어남: $grown", grown > 500)
+
+            // 닫으면 멈칫하지 않고 계속 작아져, 다 사라진 뒤에 창이 닫힌다.
+            s.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            val sizes = mutableListOf<Int>()
+            var closed = false
+            while (!closed && sizes.size < 60) {
+                compose.mainClock.advanceTimeByFrame()
+                ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+                image.eraseColor(Color.TRANSPARENT)
+                s.onActivity { it.window.decorView.draw(Canvas(image)); closed = it.isFinishing }
+                sizes += (0 until 400 step 2).sumOf { y -> (0 until 720 step 2).count { x -> Color.alpha(image[x, y]) > 0 } }
+            }
+            assertTrue("닫힘: $sizes", closed)
+            assertTrue("남은 크기: $sizes", sizes.last() < 30)
+            val shrinking = sizes.dropWhile { it > sizes.first() * 0.9 }.dropLastWhile { it == 0 }
+            assertTrue("멈칫: $sizes", shrinking.zipWithNext().all { (a, b) -> b < a })
         }
     }
 

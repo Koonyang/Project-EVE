@@ -9,6 +9,7 @@ import android.graphics.Shader
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloatAsState
@@ -43,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -76,6 +78,7 @@ import eve.core.widget.StretchBar
 import eve.core.widget.StretchShape
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import eve.core.widget.Box as Area
 
@@ -83,6 +86,9 @@ import eve.core.widget.Box as Area
 private const val PANEL_DP = 240
 /** 위성에서 튀어나오는 시간. */
 private const val POP_MS = 150
+/** 닫을 때 위성 속으로 빨려 들어가는 시간과, 그 시작(바가 이만큼 모였을 때). */
+private const val SINK_MS = 130
+private const val GATHERED = 0.15f
 /** 화면 둘레의 하얀 테두리. 글이 그 위로 넘치지 않게 한다. */
 private const val RIM_DP = 6
 /** 카드나 긴 답을 보여 주고 저절로 줄어들기까지의 한도. */
@@ -140,10 +146,11 @@ private fun Stretched(
     val drop = remember { Animatable(0f) }
     LaunchedEffect(closing) {
         if (closing) {
-            launch { swell.animateTo(0f, tween(120)) }
-            val panelBack = launch { drop.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 420f)) }
-            stretch.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 420f))
-            panelBack.join()
+            launch { drop.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 420f)) }
+            launch { stretch.animateTo(0f, spring(dampingRatio = 1f, stiffness = 420f)) }
+            // 스프링이 다 멎기를 기다리면 작은 공이 멈춰 보인다. 거의 모였을 때 이어서 위성 속으로 빨려 들어간다.
+            snapshotFlow { stretch.value < GATHERED && drop.value < 8 * dp }.first { it }
+            swell.animateTo(-1f, tween(SINK_MS, easing = FastOutLinearInEasing))
             onClosed()
         } else {
             launch { swell.animateTo(1f, tween(POP_MS, easing = LinearOutSlowInEasing)) }
@@ -284,6 +291,7 @@ private fun Mochi(bar: StretchBar, stretch: Animatable<Float, AnimationVector1D>
     val whole = remember { Path() }
     Canvas(Modifier.fillMaxSize()) {
         val s = bar.shapeAt(stretch.value, stretch.velocity, swell.value)
+        if (s.head.r < 1f) return@Canvas
         path.trace(s)
         val more = drop.value.coerceAtLeast(0f)
         val waist = StretchBar.waist(more, drop.velocity, density)

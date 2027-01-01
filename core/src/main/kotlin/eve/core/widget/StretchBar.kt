@@ -27,7 +27,7 @@ class StretchBar private constructor(private val from: Ball, private val head: B
 
     /**
      * [velocity]는 p가 1초에 변하는 양. 빠를수록 허리가 가늘어진다.
-     * [swell]은 작은 공이 바의 굵기까지 커진 정도(0~1).
+     * [swell]은 작은 공이 바의 굵기까지 커진 정도(0~1). 닫을 때는 -1까지 가며 아주 사라진다.
      */
     fun shapeAt(p: Float, velocity: Float, swell: Float = 0f): StretchShape {
         val t = when {
@@ -35,7 +35,7 @@ class StretchBar private constructor(private val from: Ball, private val head: B
             p > 1 -> 1 + (p - 1) * OVERSHOOT // 화면 밖으로 튀어 나가지 않게 덜 출렁인다
             else -> p
         }
-        val h = mix(from, head, t.coerceAtMost(1f)).copy(r = mix(from.r, head.r, maxOf(swell, t).coerceIn(0f, 1f)))
+        val h = mix(from, head, t.coerceAtMost(1f)).copy(r = mix(from.r, head.r, maxOf(swell, t).coerceIn(0f, 1f)) * (1 + swell.coerceIn(-1f, 0f)))
         // 아직 공 모양일 때 가늘어지면 작아지는 것처럼 보인다.
         val pinch = (abs(velocity) * PINCH_PER_SPEED).coerceAtMost(MAX_PINCH) * (t / PINCH_FROM).coerceAtMost(1f)
         val end = mix(from, tail, t)
