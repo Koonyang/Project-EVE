@@ -7,6 +7,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -42,7 +43,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -72,7 +72,6 @@ import dev.eve.assistant.ui.UiMessage
 import dev.eve.assistant.voice.MicState
 import dev.eve.assistant.voice.VoiceHelper
 import eve.core.calendar.CalChange
-import eve.core.widget.Ball
 import eve.core.widget.StretchBar
 import eve.core.widget.StretchShape
 import kotlin.math.roundToInt
@@ -82,6 +81,8 @@ import eve.core.widget.Box as Area
 
 /** 4x2로 늘어날 때 가장 큰 높이. 넘치는 내용은 안에서 넘겨 본다. */
 private const val PANEL_DP = 240
+/** 위성에서 튀어나오는 시간. */
+private const val POP_MS = 150
 /** 화면 둘레의 하얀 테두리. 글이 그 위로 넘치지 않게 한다. */
 private const val RIM_DP = 6
 /** 카드나 긴 답을 보여 주고 저절로 줄어들기까지의 한도. */
@@ -89,34 +90,31 @@ private const val READ_MS = 30_000L
 
 /**
  * @param cell 누른 위젯의 화면 위치. 모르면 화면 아래 가운데.
- * @param scale 홈 화면이 위젯을 줄여 그린 비율. [cell]의 크기는 줄이기 전 값이다.
- * @param visible 위젯 얼굴이 사라지기를 기다리는 동안 false. 그리지 않고 늘어나지도 않는다.
  * @param before 열기 전의 마지막 말. 여기서 다시 보여 주지 않는다.
  * @param staged 답과 함께 온 카드나 바코드.
- * @param onDrawn 바가 위젯 자리에 처음 그려졌다. 돌아오면 늘어나기 시작한다.
  * @param onBarcode 바코드가 보이는 동안 true(화면을 밝게).
  */
 @Composable
 fun VilleBar(
-    app: EveApp, voice: VoiceHelper, cell: Area?, scale: Float, visible: Boolean, before: UiMessage?, staged: BarPanel?, closing: Boolean,
-    onDrawn: suspend () -> Unit, onClose: () -> Unit, onClosed: () -> Unit, onOpenApp: () -> Unit,
+    app: EveApp, voice: VoiceHelper, cell: Area?, before: UiMessage?, staged: BarPanel?, closing: Boolean,
+    onClose: () -> Unit, onClosed: () -> Unit, onOpenApp: () -> Unit,
     onBarcode: (Boolean) -> Unit, onBigBarcode: (String) -> Unit,
 ) {
     var screen by remember { mutableStateOf(IntSize.Zero) }
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (visible) 1f else 0f }.onSizeChanged {
+    Box(Modifier.fillMaxSize().onSizeChanged {
         // 화면을 돌리면 위젯 자리가 바뀌니 닫는다.
         if (screen != IntSize.Zero && screen != it) onClosed() else screen = it
     }.clickable(null, null, onClickLabel = "닫기", onClick = onClose)) {
         if (screen != IntSize.Zero) ScreenType {
-            Stretched(app, voice, cell, scale, visible, screen, before, staged, closing, onDrawn, onClose, onClosed, onOpenApp, onBarcode, onBigBarcode)
+            Stretched(app, voice, cell, screen, before, staged, closing, onClose, onClosed, onOpenApp, onBarcode, onBigBarcode)
         }
     }
 }
 
 @Composable
 private fun Stretched(
-    app: EveApp, voice: VoiceHelper, cell: Area?, scale: Float, visible: Boolean, screen: IntSize, before: UiMessage?, staged: BarPanel?, closing: Boolean,
-    onDrawn: suspend () -> Unit, onClose: () -> Unit, onClosed: () -> Unit, onOpenApp: () -> Unit,
+    app: EveApp, voice: VoiceHelper, cell: Area?, screen: IntSize, before: UiMessage?, staged: BarPanel?, closing: Boolean,
+    onClose: () -> Unit, onClosed: () -> Unit, onOpenApp: () -> Unit,
     onBarcode: (Boolean) -> Unit, onBigBarcode: (String) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -132,25 +130,24 @@ private fun Stretched(
         val at = IntArray(2).also(view::getLocationOnScreen)
         val spot = cell?.let { Area(it.left - at[0], it.top - at[1], it.right - at[0], it.bottom - at[1]) }
             ?: Area(safe.centerX - 40 * dp, safe.bottom - 140 * dp, safe.centerX + 40 * dp, safe.bottom - 60 * dp)
-        StretchBar.of(spot, ballIn(spot, dp, if (cell == null) 1f else scale), safe, dp)
+        StretchBar.of(spot, safe, dp)
     }
 
     val stretch = remember { Animatable(0f) }
-    /** 늘어나기 전에 제자리에서 부푸는 정도. 위젯 얼굴을 덮고 있는 동안 멈춰 보이지 않게 한다. */
+    /** 위성에서 튀어나온 정도. 작은 공이 바의 굵기까지 커진다. */
     val swell = remember { Animatable(0f) }
     /** 4x1에서 더 늘어난 높이(px). */
     val drop = remember { Animatable(0f) }
-    LaunchedEffect(closing, visible) {
+    LaunchedEffect(closing) {
         if (closing) {
             launch { swell.animateTo(0f, tween(120)) }
             val panelBack = launch { drop.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 420f)) }
             stretch.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 420f))
             panelBack.join()
             onClosed()
-        } else if (visible) {
-            launch { swell.animateTo(1f, tween(140)) }
-            repeat(2) { withFrameNanos {} } // 첫 그림이 화면에 나갈 때까지
-            onDrawn()
+        } else {
+            launch { swell.animateTo(1f, tween(POP_MS, easing = LinearOutSlowInEasing)) }
+            delay(POP_MS / 3L) // 튀어나오는 것이 먼저 보이고, 다 커지기 전에 늘어난다
             stretch.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 230f))
         }
     }
@@ -261,13 +258,6 @@ private fun Stretched(
             .padding(start = 14.dp, end = 14.dp, top = if (down) 2.dp else 16.dp, bottom = if (down) 16.dp else 2.dp)
             .verticalScroll(scroll),
     ) { PanelContent(app, panel, onBigBarcode) { seen = seen + it } }
-}
-
-/** 위젯 그림 속 둥근 몸의 자리. 위젯은 여백을 뺀 정사각형을 가운데에 그리고, 홈 화면이 왼쪽 위를 기준으로 [scale]배 한 것처럼 보인다. */
-private fun ballIn(cell: Area, dp: Float, scale: Float): Ball {
-    val side = minOf(cell.width, cell.height) - 2 * VilleWidget.PADDING_DP * dp
-    val top = (cell.height - side) / 2
-    return Ball(cell.left + cell.width / 2 * scale, cell.top + (top + side * VilleFaceArt.CENTER_Y) * scale, side * VilleFaceArt.RADIUS * scale)
 }
 
 /** 떡처럼 늘어나는 빌레의 몸과 검은 화면. 눈은 머리 쪽 끝에 남고, 글과 카드는 이 화면 위에 놓인다. */

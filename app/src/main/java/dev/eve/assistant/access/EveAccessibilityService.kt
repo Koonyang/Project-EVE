@@ -268,21 +268,6 @@ class EveAccessibilityService : AccessibilityService() {
         return snapshotOf(root) to root.packageName.toString()
     }
 
-    /** 앞에 있는 다른 앱에서 이 점을 덮는 것들의 실제 화면 네모. 위젯이 줄여 그려진 크기를 잴 때 쓴다. */
-    fun boundsAt(x: Int, y: Int): List<Rect> {
-        val out = mutableListOf<Rect>()
-        val left = ArrayDeque(windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }.mapNotNull { it.root }.filter { it.packageName != packageName })
-        var looked = 0
-        while (left.isNotEmpty() && looked++ < 400) {
-            val node = left.removeFirst()
-            val r = Rect().also(node::getBoundsInScreen)
-            if (!r.contains(x, y)) continue
-            out += r
-            for (i in 0 until node.childCount) node.getChild(i)?.let(left::add)
-        }
-        return out
-    }
-
     /** 실제 화면 크기(접근성 좌표와 같은 기준). */
     @Suppress("DEPRECATION")
     fun screenSize(): Pair<Int, Int> {

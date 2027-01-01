@@ -33,19 +33,9 @@ class VilleBarDrawTest {
         FakeKeyStore.install()
         app.settings.ttsEnabled = false
         shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
-        app.getSharedPreferences("ville_widget", 0).edit().putFloat("scale", 1f).commit()
         compose.mainClock.autoAdvance = false
         ActivityScenario.launch<VilleBarActivity>(VilleBarActivity.intent(app, 0).apply { sourceBounds = Rect(left, 200, left + 160, 360) }).use { s ->
             val image = createBitmap(720, 400)
-            // 창이 열리는 동안은 비어 있다. 홈이 창을 줄였다 키워도 작은 빌레가 보이지 않는다.
-            repeat(10) {
-                compose.mainClock.advanceTimeByFrame()
-                ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
-                image.eraseColor(Color.TRANSPARENT)
-                s.onActivity { a -> a.window.decorView.draw(Canvas(image)) }
-                assertTrue("열리는 중: $it", Color.alpha(image[left + 80, 336]) == 0)
-            }
-            s.onActivity { it.onEnterAnimationComplete() }
             var grown = 0
             for (frame in 0..40) {
                 compose.mainClock.advanceTimeByFrame()
@@ -53,8 +43,8 @@ class VilleBarDrawTest {
                 if (frame < 2) continue
                 image.eraseColor(Color.TRANSPARENT)
                 s.onActivity { it.window.decorView.draw(Canvas(image)) }
-                // 위젯 얼굴의 아래쪽 하얀 몸.
-                assertTrue("$left: $frame", Color.alpha(image[left + 80, 336]) == 255)
+                // 누르자마자 위성 자리에서 나와 내내 그 자리를 덮는다.
+                assertTrue("$left: $frame", Color.alpha(image[left + 80, 280]) == 255)
                 grown = (0 until 720).count { Color.alpha(image[it, 290]) == 255 }
             }
             assertTrue("다 늘어남: $grown", grown > 500)

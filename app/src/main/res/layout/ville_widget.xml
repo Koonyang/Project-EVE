@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 여백 6dp는 VilleBarActivity가 얼굴 자리를 잴 때도 쓴다(VilleWidget.PADDING_DP). -->
 <ImageView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/ville_face"
+    android:id="@+id/satellite"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:contentDescription="@string/widget_ville"
     android:padding="6dp"
-    android:scaleType="fitCenter" />
+    android:scaleType="fitCenter"
+    android:src="@drawable/ville_satellite" />

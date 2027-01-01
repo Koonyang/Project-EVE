@@ -7,13 +7,14 @@ import kotlin.test.assertTrue
 
 class StretchBarTest {
     private val safe = Box(0f, 30f, 360f, 780f)
-    private fun bar(col: Int, top: Float = 400f, r: Float = 28f) =
-        Box(20f + col * 80, top, 100f + col * 80, top + 80).let { StretchBar.of(it, Ball(it.centerX, top + 45, r), safe, 1f) }
+    private fun bar(col: Int, top: Float = 400f) =
+        Box(20f + col * 80, top, 100f + col * 80, top + 80).let { StretchBar.of(it, safe, 1f) }
 
-    @Test fun startsExactlyOnTheWidget() {
+    @Test fun popsOutOfTheMiddleOfTheWidget() {
         val s = bar(2).shapeAt(0f, 0f)
-        assertEquals(Ball(220f, 445f, 28f), s.head)
+        assertEquals(Ball(220f, 440f, 7f), s.head)
         assertEquals(s.head, s.tail)
+        assertEquals(Ball(220f, 440f, 28f), bar(2).shapeAt(0f, 0f, 1f).head)
     }
 
     @Test fun growsTowardTheRoomierSide() {
@@ -42,16 +43,13 @@ class StretchBarTest {
 
     /** 누른 뒤로 몸은 커지기만 한다. */
     @Test fun neverShrinksWhileOpening() {
-        for (r in listOf(18f, 28f, 36f)) {
-            val b = bar(1, r = r)
-            assertTrue(b.shapeAt(0f, 0f, 1f).head.r >= r * 1.05f)
-            var width = 2 * r
-            for (i in 0..30) {
-                val s = b.shapeAt(i / 30f, 8f, 1f)
-                val now = maxOf(s.head.x + s.head.r, s.tail.x + s.tail.r) - minOf(s.head.x - s.head.r, s.tail.x - s.tail.r)
-                assertTrue(now >= width, "$r $i")
-                width = now
-            }
+        val b = bar(1)
+        var width = 0f
+        for (i in 0..30) {
+            val s = b.shapeAt(i / 30f, 8f, (i / 10f).coerceAtMost(1f))
+            val now = maxOf(s.head.x + s.head.r, s.tail.x + s.tail.r) - minOf(s.head.x - s.head.r, s.tail.x - s.tail.r)
+            assertTrue(now >= width, "$i")
+            width = now
         }
     }
 
@@ -59,7 +57,7 @@ class StretchBarTest {
         for (col in listOf(0, 3)) {
             val b = bar(col)
             val face = b.shapeAt(0f, 0f)
-            val u = 28f / 70
+            val u = face.head.r / 70
             val v = b.screenAt(face, 0f, 0f, true, 0f)
             assertEquals(-9f, v.tilt)
             assertEquals(102 * u, v.box.width, 0.01f)
@@ -91,10 +89,8 @@ class StretchBarTest {
         }
     }
 
-    @Test fun smallFaceStillGetsReadableBar() = assertEquals(56f, bar(0, r = 18f).box.height)
-
     @Test fun narrowScreenDoesNotBreak() {
-        val b = StretchBar.of(Box(0f, 0f, 60f, 60f), Ball(30f, 33f, 20f), Box(0f, 0f, 200f, 300f), 1f)
+        val b = StretchBar.of(Box(0f, 0f, 60f, 60f), Box(0f, 0f, 200f, 300f), 1f)
         assertEquals(172f, b.box.width)
     }
 

@@ -18,7 +18,7 @@ data class Ball(val x: Float, val y: Float, val r: Float)
  */
 data class StretchShape(val head: Ball, val tail: Ball, val neck: Float)
 
-/** 1x1 위젯의 빌레가 4x1 바로 늘어나는 모양. 진행([shapeAt]의 p)은 0이 위젯, 1이 바. */
+/** 1x1 위젯의 위성에서 튀어나온 빌레가 4x1 바로 늘어나는 모양. 진행([shapeAt]의 p)은 0이 위성 자리의 작은 공, 1이 바. */
 class StretchBar private constructor(private val from: Ball, private val head: Ball, private val tail: Ball) {
     /** 다 늘어났을 때의 자리. */
     val box = Box(minOf(head.x, tail.x) - head.r, head.y - head.r, maxOf(head.x, tail.x) + head.r, head.y + head.r)
@@ -27,7 +27,7 @@ class StretchBar private constructor(private val from: Ball, private val head: B
 
     /**
      * [velocity]는 p가 1초에 변하는 양. 빠를수록 허리가 가늘어진다.
-     * [swell]은 늘어나기 전에 제자리에서 바의 굵기까지 부푼 정도(0~1).
+     * [swell]은 작은 공이 바의 굵기까지 커진 정도(0~1).
      */
     fun shapeAt(p: Float, velocity: Float, swell: Float = 0f): StretchShape {
         val t = when {
@@ -79,21 +79,22 @@ class StretchBar private constructor(private val from: Ball, private val head: B
         /** 화면이 똑바로 서는 때. */
         private const val UPRIGHT_AT = 0.5f
         private const val PINCH_FROM = 0.3f
-        /** 누르면 적어도 이만큼은 커진다. 위젯 얼굴과 몇 px 어긋나도 작아졌다 커지는 것처럼 보이지 않는다. */
-        private const val MIN_SWELL = 1.06f
+        /** 튀어나오기 시작하는 공의 크기(바의 굵기에 대한 비율). */
+        private const val SEED = 0.25f
         private const val MAX_WAIST = 12f
         private const val OVERSHOOT = 0.3f
         private const val PINCH_PER_SPEED = 0.07f
         private const val MAX_PINCH = 0.55f
         private const val MARGIN = 14f
-        private const val MIN_HEIGHT = 56f
+        private const val HEIGHT = 56f
         private const val MIN_WIDTH = 280f
         private const val MAX_WIDTH = 420f
 
-        /** [cell]은 위젯 한 칸, [ball]은 그 안의 몸, [safe]는 상태줄 등을 뺀 화면. [dp]는 1dp의 px. */
-        fun of(cell: Box, ball: Ball, safe: Box, dp: Float): StretchBar {
+        /** [cell]은 위젯 한 칸, [safe]는 상태줄 등을 뺀 화면. [dp]는 1dp의 px. */
+        fun of(cell: Box, safe: Box, dp: Float): StretchBar {
             val margin = MARGIN * dp
-            val r = maxOf(ball.r * MIN_SWELL, MIN_HEIGHT * dp / 2)
+            val r = HEIGHT * dp / 2
+            val ball = Ball(cell.centerX, (cell.top + cell.bottom) / 2, r * SEED)
             val width = (cell.width * 4).coerceIn(MIN_WIDTH * dp, MAX_WIDTH * dp).coerceAtMost(safe.width - 2 * margin)
             val onRight = ball.x > safe.centerX + 1
             val wanted = if (onRight) ball.x + r - width else ball.x - r

@@ -59,20 +59,12 @@ class VilleWidgetTest {
 
     @Test fun tappingTheWidgetOpensTheBarAtItsPlace() {
         val id = shadowOf(manager).createWidget(VilleWidget::class.java, R.layout.ville_widget)
-        val face = shadowOf(manager).getViewFor(id).findViewById<View>(R.id.ville_face) as ImageView
+        val satellite = shadowOf(manager).getViewFor(id).findViewById<View>(R.id.satellite) as ImageView
         assertTrue(VilleWidget.placed(app))
-        face.performClick()
-        tick()
+        satellite.performClick()
         val started = shadowOf(app).nextStartedActivity
         assertEquals(ComponentName(app, VilleBarActivity::class.java), started.component)
         assertEquals(id, started.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0))
-    }
-
-    /** 홈 화면이 채워 준 위젯 자리가 바까지 전해진다. */
-    @Test fun tapPassesTheWidgetPlaceOn() {
-        val at = Rect(200, 800, 360, 960)
-        VilleWidget().onReceive(app, android.content.Intent("dev.eve.assistant.widget.OPEN").apply { sourceBounds = at })
-        assertEquals(at, shadowOf(app).nextStartedActivity.sourceBounds)
     }
 
     /** 위젯을 누른 것만으로 듣기가 시작된다. */
@@ -176,26 +168,22 @@ class VilleWidgetTest {
         }
     }
 
-    /** 자리를 정확히 알면 위젯 얼굴을 먼저 켠 뒤에, 모르면 바가 사라진 뒤에 켠다. 겹쳐 보이지 않게. */
+    /** 빌레가 나와 있는 동안만 위성을 숨기고, 들어가기 시작하면 바로 되돌린다. */
     @Config(shadows = [PartialWidgets::class])
-    @Test fun faceIsHandedBackWithoutShowingTwo() {
-        for (known in listOf(true, false)) {
-            app.getSharedPreferences("ville_widget", 0).edit().apply { if (known) putFloat("scale", 0.83f) else clear() }.commit()
-            val id = shadowOf(manager).createWidget(VilleWidget::class.java, R.layout.ville_widget)
-            fun alpha() = (shadowOf(manager).getViewFor(id).findViewById<View>(R.id.ville_face) as ImageView).imageAlpha
-            open(id).use { s ->
-                tick()
-                assertEquals("창이 열리는 동안", 255, alpha())
-                s.onActivity { it.onEnterAnimationComplete() }
-                tick()
-                compose.waitForIdle()
-                assertEquals("늘어난 동안", 0, alpha())
-                compose.onNode(androidx.compose.ui.test.hasClickAction() and hasLabel("닫기")).performClick()
-                var early = false
-                waitUntil("닫힘") { compose.waitForIdle(); if (alpha() == 255 && !s.finishing()) early = true; tick(); s.finishing() }
-                assertEquals("자리를 아는지=$known", known, early)
-            }
-            assertEquals("닫은 뒤", 255, alpha())
+    @Test fun satelliteHidesOnlyWhileTheBarIsOut() {
+        val id = shadowOf(manager).createWidget(VilleWidget::class.java, R.layout.ville_widget)
+        fun alpha() = (shadowOf(manager).getViewFor(id).findViewById<View>(R.id.satellite) as ImageView).imageAlpha
+        open(id).use {
+            compose.waitForIdle()
+            assertEquals("나와 있는 동안", 0, alpha())
+            compose.onNode(androidx.compose.ui.test.hasClickAction() and hasLabel("닫기")).performClick()
+            assertEquals("들어갈 때", 255, alpha())
+        }
+        // 앱을 열며 바로 닫혀도 되돌린다.
+        open(id).use { s ->
+            assertEquals(0, alpha())
+            s.onActivity { it.finish() }
+            assertEquals(255, alpha())
         }
     }
 

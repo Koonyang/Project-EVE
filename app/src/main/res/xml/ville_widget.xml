@@ -5,7 +5,7 @@
     android:initialLayout="@layout/ville_widget"
     android:minWidth="40dp"
     android:minHeight="40dp"
-    android:previewImage="@mipmap/ic_launcher"
+    android:previewImage="@drawable/ville_satellite"
     android:resizeMode="none"
     android:targetCellWidth="1"
     android:targetCellHeight="1"
