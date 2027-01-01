@@ -5,21 +5,27 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,15 +36,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.eve.assistant.EveApp
+import eve.core.compare.Ahead
+import eve.core.compare.CompareMeter
 import eve.core.compare.CompareReport
 import eve.core.compare.CompareText
+import eve.core.compare.Fact
+import eve.core.compare.MeterCell
 import eve.core.compare.Source
 import java.time.Instant
 import java.time.ZoneId
@@ -67,8 +87,9 @@ fun CompareScreen(app: EveApp, modifier: Modifier = Modifier) {
         reports.isEmpty() -> Text("아직 비교한 것이 없어요. \"에어팟이랑 버즈 비교해 줘\"라고 해 보세요.", modifier)
         else -> LazyColumn(modifier) {
             items(reports, key = { it.id }) { r ->
-                Column(Modifier.fillMaxWidth().clickable { opened = r.id }.padding(vertical = 10.dp)) {
-                    Text(CompareText.title(r), style = MaterialTheme.typography.titleSmall)
+                Column(Modifier.fillMaxWidth().clickable { opened = r.id }.padding(vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(faceOff(r), style = MaterialTheme.typography.titleMedium)
+                    Text(r.conclusion, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(whenText(r.createdAt), style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
                 }
                 HorizontalDivider(color = EveColors.Line)
@@ -77,37 +98,68 @@ fun CompareScreen(app: EveApp, modifier: Modifier = Modifier) {
     }
 }
 
-/** 레포트 하나: 결론 → 표 → 가게별 가격 → 문단 → 출처. */
+/** 두 대상의 색. 왼쪽은 흰색, 오른쪽은 하늘색으로 레포트 끝까지 간다. */
+private val SideA = EveColors.Text
+private val SideB = EveColors.Accent
+
+private fun faceOff(r: CompareReport) = buildAnnotatedString {
+    withStyle(SpanStyle(color = SideA)) { append(r.a.name) }
+    withStyle(SpanStyle(color = EveColors.SubText, fontWeight = FontWeight.Normal)) { append(" vs ") }
+    withStyle(SpanStyle(color = SideB)) { append(r.b.name) }
+}
+
+/** 글 뒤에 출처 번호를 작고 흐리게. */
+private fun cited(text: String, sources: List<Int>) = buildAnnotatedString {
+    append(text)
+    withStyle(SpanStyle(color = EveColors.SubText, fontSize = 11.sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp)) { append(CompareText.marks(sources)) }
+}
+
+/** 레포트 하나: 두 이름 → 맞대결 막대 → 결론 → 기준·장단점 → 가게별 가격 → 문단 → 출처. */
 @Composable
 fun CompareReportView(app: EveApp, r: CompareReport, onDeleted: () -> Unit, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var deleting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Column {
-            Text(CompareText.title(r), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-            Text("${whenText(r.createdAt)}에 확인", style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
+    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(36.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(28.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Text(r.a.name, Modifier.weight(1f).semantics { heading() }, color = SideA, style = MaterialTheme.typography.titleLarge)
+                Text(r.b.name, Modifier.weight(1f).semantics { heading() }, color = SideB, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.End)
+            }
+            CompareText.meters(r).forEach { Meter(it) }
         }
-        if (r.partial) Text("일부만 확인했어요.", color = EveColors.SubText)
-        Text(r.conclusion, style = MaterialTheme.typography.bodyLarge)
-        CompareTable(r)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(r.conclusion, style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 31.sp, lineBreak = LineBreak.Paragraph))
+            Text("${whenText(r.createdAt)}에 확인", style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
+            if (r.partial) Text("일부만 확인했어요.", style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
+        }
+        r.focus.forEach { f -> Facts(f, listOfNotNull(r.a.criteria[f]), listOfNotNull(r.b.criteria[f])) }
+        Facts("장점", r.a.pros, r.b.pros)
+        Facts("단점", r.a.cons, r.b.cons)
         if (r.product && (r.a.prices + r.b.prices).isNotEmpty()) Part("사이트별 가격") {
-            for (side in listOf(r.a, r.b)) {
-                if (side.prices.isEmpty()) continue
-                Text("${side.name}의 가격", style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
-                CompareText.sitePrices(r, side).forEach { Text(it.marked) }
+            for ((side, color) in listOf(r.a to SideA, r.b to SideB)) CompareText.sitePrices(r, side).forEach { p ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).background(color, CircleShape).semantics { contentDescription = side.name })
+                    Text(p.site, Modifier.weight(1f).padding(horizontal = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(cited(p.price, listOf(p.source)), fontWeight = FontWeight.SemiBold)
+                }
             }
             Text(CompareText.PRICE_NOTE, style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
         }
-        r.sections.forEach { s -> Part(s.title) { Text(s.text + CompareText.marks(s.sources)) } }
+        r.sections.forEach { s ->
+            Part(s.title) { Text(cited(s.text, s.sources), style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 27.sp, lineBreak = LineBreak.Paragraph)) }
+        }
         Part("출처") {
             r.sources.forEach { s ->
-                Text("[${s.n}] ${s.title}" + s.published?.let { " · $it" }.orEmpty(),
-                    Modifier.fillMaxWidth().clickable { openSource(ctx, s) }.padding(vertical = 10.dp), color = EveColors.Accent)
+                Column(Modifier.fillMaxWidth().clickable(onClickLabel = "열기") { openSource(ctx, s) }.padding(vertical = 8.dp)) {
+                    Text("${s.n} ${s.title}", maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(listOfNotNull(CompareText.site(s).ifEmpty { null }, s.published).joinToString(", "),
+                        style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
+                }
             }
         }
-        TextButton(onClick = { error = null; deleting = true }) { Text("삭제") }
+        EveOutlineButton(onClick = { error = null; deleting = true }, Modifier.fillMaxWidth()) { Text("삭제") }
     }
     if (deleting) AlertDialog(
         onDismissRequest = { deleting = false },
@@ -126,24 +178,53 @@ fun CompareReportView(app: EveApp, r: CompareReport, onDeleted: () -> Unit, modi
 }
 
 @Composable
-private fun Part(title: String, content: @Composable () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+private fun Part(title: String, content: @Composable () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
     content()
 }
 
-/** 줄 이름을 위에 적고 두 값을 나란히. 좁은 화면에서도 칸이 넓다. */
+/** 가운데에서 양쪽으로 뻗는 막대. 나은 쪽만 진하다. */
 @Composable
-private fun CompareTable(r: CompareReport) = Surface(color = EveColors.Card, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (name in listOf(r.a.name, r.b.name)) Text(name, Modifier.weight(1f), fontWeight = FontWeight.Bold)
+private fun Meter(m: CompareMeter) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        MeterValue(m.a, SideA, m.ahead != Ahead.B, TextAlign.Start, Modifier.weight(1f))
+        Column(Modifier.padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(m.label, style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
+            m.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = EveColors.SubText) }
         }
-        CompareText.rows(r).forEach { row ->
-            HorizontalDivider(color = EveColors.Line)
-            Text(row.label, style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (cell in listOf(row.a, row.b)) Text(cell.marked, Modifier.weight(1f))
-            }
+        MeterValue(m.b, SideB, m.ahead != Ahead.A, TextAlign.End, Modifier.weight(1f))
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Bar(m.a?.fill, SideA, m.ahead != Ahead.B, Alignment.CenterEnd, Modifier.weight(1f))
+        Bar(m.b?.fill, SideB, m.ahead != Ahead.A, Alignment.CenterStart, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun MeterValue(c: MeterCell?, color: Color, strong: Boolean, align: TextAlign, modifier: Modifier) = Column(modifier) {
+    if (c == null) {
+        Text(CompareText.UNKNOWN, Modifier.fillMaxWidth(), color = EveColors.SubText, textAlign = align)
+        return@Column
+    }
+    Text(cited(c.text, c.sources), Modifier.fillMaxWidth(), color = if (strong) color else EveColors.SubText, textAlign = align,
+        fontSize = 20.sp, lineHeight = 26.sp, fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Normal, letterSpacing = (-0.4).sp)
+    c.sub?.let { Text(it, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = EveColors.SubText, textAlign = align) }
+}
+
+@Composable
+private fun Bar(fill: Float?, color: Color, strong: Boolean, from: Alignment, modifier: Modifier) =
+    Box(modifier.height(8.dp).background(EveColors.Muted, RoundedCornerShape(2.dp)), contentAlignment = from) {
+        if (fill != null) Box(Modifier.fillMaxWidth(fill.coerceIn(0.02f, 1f)).fillMaxHeight().background(color.copy(alpha = if (strong) 1f else 0.3f), RoundedCornerShape(2.dp)))
+    }
+
+/** 말로 된 비교. 색 줄이 어느 쪽인지 알려 준다. */
+@Composable
+private fun Facts(title: String, a: List<Fact>, b: List<Fact>) = Part(title) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        for ((facts, color) in listOf(a to SideA, b to SideB)) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.fillMaxWidth().height(2.dp).background(if (facts.isEmpty()) EveColors.Line else color))
+            if (facts.isEmpty()) Text(CompareText.UNKNOWN, color = EveColors.SubText)
+            facts.forEach { Text(cited(it.text, listOf(it.source)), style = LocalTextStyle.current.copy(lineBreak = LineBreak.Paragraph)) }
         }
     }
 }

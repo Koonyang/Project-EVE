@@ -51,8 +51,32 @@ class CompareTextTest {
 
     @Test fun sitePricesAreSorted() {
         val r = sampleReport()
-        assertEquals(listOf(CompareCell("b.kr 29,000원", listOf(2)), CompareCell("a.kr 30,000원", listOf(1)), CompareCell("b.kr 35,000원", listOf(2))),
-            CompareText.sitePrices(r, r.a))
+        assertEquals(listOf(ShopPrice("b.kr", "29,000원", 2), ShopPrice("a.kr", "30,000원", 1), ShopPrice("b.kr", "35,000원", 2)), CompareText.sitePrices(r, r.a))
+    }
+
+    /** 막대: 큰 값이 1. 싼 쪽이 앞선 쪽이다. */
+    @Test fun metersFaceOff() {
+        val r = sampleReport(b = Side("에어팟", listOf(SitePrice(60_000, 3)), Rating(4.5, 2000, 3)))
+        val (price, stars, value) = CompareText.meters(r)
+        assertEquals(CompareMeter("가격", MeterCell("30,000원", null, 0.5f, listOf(1)), MeterCell("60,000원", null, 1f, listOf(3)), Ahead.A), price)
+        assertEquals(MeterCell("4.6", "리뷰 2,000개", 0.92f, listOf(1)), stars.a)
+        assertEquals(Ahead.A, stars.ahead)
+        assertEquals("100점" to Ahead.A, value.a!!.text to value.ahead)
+    }
+
+    /** 리뷰가 적은 별점이나 비슷한 점수로는 어느 쪽이 낫다고 하지 않는다. */
+    @Test fun noWinnerWhenUnsure() {
+        val (_, stars, value) = CompareText.meters(sampleReport())
+        assertNull(stars.ahead)
+        assertNull(value.ahead)
+        assertEquals("비슷함", value.note)
+    }
+
+    @Test fun missingSideHasNoWinner() {
+        val m = CompareText.meters(sampleReport(b = Side("에어팟")))
+        assertEquals(listOf("가격", "별점"), m.map { it.label })
+        assertTrue(m.all { it.b == null && it.ahead == null })
+        assertEquals(emptyList(), CompareText.meters(sampleReport(product = false)))
     }
 
     @Test fun tableForWriting() {

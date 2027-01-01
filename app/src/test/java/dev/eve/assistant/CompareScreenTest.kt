@@ -59,9 +59,10 @@ class CompareScreenTest {
     @Test fun reportShowsEverythingWithSources() {
         app.compare.store.add(full)
         open("full") {
-            for (t in listOf("버즈 vs 에어팟", "버즈 쪽이 나아요.", "일부만 확인했어요.", "29,900원 [1]", "통화가 또렷함 [2]",
-                "웹에서 찾은 가격이라 지금 값과 다를 수 있어요.", "a.kr 29,900원 [1]", "사용자 평가", "통화가 좋다는 말이 많아요. [2]",
-                "[1] 버즈 가게 · 2026-12-20", "[2] 버즈 후기")) compose.onNodeWithText(t).performScrollTo().assertExists()
+            for (t in listOf("버즈 쪽이 나아요.", "일부만 확인했어요.", "통화가 또렷함 [2]",
+                "웹에서 찾은 가격이라 지금 값과 다를 수 있어요.", "사용자 평가", "통화가 좋다는 말이 많아요. [2]",
+                "1 버즈 가게", "a.kr, 2026-12-20", "2 버즈 후기")) compose.onNodeWithText(t).performScrollTo().assertExists()
+            compose.onAllNodesWithText("29,900원 [1]").assertCountEquals(2) // 맞대결과 가게별 가격
             // 에어팟의 가격·별점·장점·단점과 버즈의 별점·단점
             compose.onAllNodesWithText("확인 못 함").assertCountEquals(6)
         }
@@ -70,7 +71,7 @@ class CompareScreenTest {
     @Test fun sourceOpensInTheBrowser() {
         app.compare.store.add(full)
         open("full") {
-            compose.onNodeWithText("[2] 버즈 후기").performScrollTo().performClick()
+            compose.onNodeWithText("2 버즈 후기").performScrollTo().performClick()
             compose.waitForIdle()
             val i = shadowOf(app).nextStartedActivity
             assertEquals(Intent.ACTION_VIEW to "https://b.kr/2", i.action to i.dataString)
@@ -80,7 +81,7 @@ class CompareScreenTest {
     @Test fun strangeLinksAreNotOpened() {
         app.compare.store.add(full.copy(sources = listOf(Source(1, "이상한 곳", "intent://x#Intent;end"))))
         open("full") {
-            compose.onNodeWithText("[1] 이상한 곳").performScrollTo().performClick()
+            compose.onNodeWithText("1 이상한 곳").performScrollTo().performClick()
             compose.waitForIdle()
             assertNull(shadowOf(app).nextStartedActivity)
         }
