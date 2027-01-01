@@ -110,4 +110,20 @@ class CompareScreenTest {
         assertEquals(setOf(CompareReportActivity::class.java.name), opened.map { it.component!!.className }.toSet())
         assertEquals(setOf("one", "two"), opened.map { it.getStringExtra("report") }.toSet())
     }
+
+    @Test fun brokenFileIsExplainedAndCanBeDropped() {
+        val bad = File(app.filesDir, "compare.bad")
+        bad.writeText("깨짐")
+        try {
+            val store = dev.eve.assistant.data.CompareStore(app, app.settings)
+            shadowOf(app.packageManager).addActivityIfNotPresent(android.content.ComponentName(app, ComponentActivity::class.java))
+            ActivityScenario.launch(ComponentActivity::class.java).use { s ->
+                s.onActivity { a -> a.setContent { EveTheme { dev.eve.assistant.ui.LostReports(store) } } }
+                compose.onNodeWithText("새로 시작").performClick()
+                waitUntil("치움") { compose.waitForIdle(); !store.lost.value }
+                compose.waitForIdle()
+                compose.onNodeWithText("새로 시작").assertDoesNotExist()
+            }
+        } finally { bad.delete() }
+    }
 }

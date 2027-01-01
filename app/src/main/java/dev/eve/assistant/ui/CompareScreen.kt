@@ -53,6 +53,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.eve.assistant.EveApp
+import dev.eve.assistant.data.CompareStore
 import eve.core.compare.Ahead
 import eve.core.compare.CompareMeter
 import eve.core.compare.CompareReport
@@ -78,10 +79,11 @@ fun CompareScreen(app: EveApp, modifier: Modifier = Modifier) {
     val reports = book.reports
     val report = reports.find { it.id == opened }
     BackHandler(enabled = report != null) { opened = null }
-    when {
-        report != null -> CompareReportView(app, report, onDeleted = { opened = null }, modifier)
-        reports.isEmpty() -> Text("아직 비교한 것이 없어요. \"에어팟이랑 버즈 비교해 줘\"라고 해 보세요.", modifier)
-        else -> LazyColumn(modifier) {
+    if (report != null) return CompareReportView(app, report, onDeleted = { opened = null }, modifier)
+    Column(modifier) {
+        LostReports(app.compare.store)
+        if (reports.isEmpty()) Text("아직 비교한 것이 없어요. \"에어팟이랑 버즈 비교해 줘\"라고 해 보세요.")
+        else LazyColumn {
             items(reports, key = { it.id }) { r ->
                 Column(Modifier.fillMaxWidth().clickable { opened = r.id }.padding(vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(faceOff(r), style = MaterialTheme.typography.titleMedium)
@@ -92,6 +94,16 @@ fun CompareScreen(app: EveApp, modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+/** 깨진 파일을 치워 뒀을 때만 보인다. */
+@Composable
+internal fun LostReports(store: CompareStore) {
+    val lost by store.lost.collectAsState()
+    val scope = rememberCoroutineScope()
+    if (!lost) return
+    Text("지난 레포트 파일이 깨져서 백업을 멈췄어요. 엑시옴의 백업에서 되돌리거나 새로 시작해 주세요.", color = MaterialTheme.colorScheme.error)
+    TextButton(onClick = { scope.launch { withContext(Dispatchers.IO) { store.startOver() } } }) { Text("새로 시작") }
 }
 
 /** 두 대상의 색. 왼쪽은 흰색, 오른쪽은 하늘색으로 레포트 끝까지 간다. */

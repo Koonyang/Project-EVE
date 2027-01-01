@@ -3,6 +3,7 @@ package eve.core.backup
 import eve.core.EveJson
 import eve.core.ListenRules
 import eve.core.call.RelayContact
+import eve.core.compare.ReportBook
 import eve.core.life.LifeBook
 import eve.core.memory.MemoryBook
 import eve.core.perk.PerkBook
@@ -86,6 +87,8 @@ data class BackupData(
     val lifeLog: LifeBook? = null,
     /** null이면 담지 않은 것(형식 3까지의 백업이거나 파일을 열 수 없었음). */
     val perks: PerkBook? = null,
+    /** null이면 담지 않은 것(형식 4까지의 백업이거나 파일이 깨졌음). */
+    val reports: ReportBook? = null,
 ) {
     fun encode(): String = EveJson.encodeToString(serializer(), this)
     /** 되돌리면 사라지는, 이 백업 뒤에 폰에 적은 기록 수. */
@@ -98,12 +101,17 @@ data class BackupData(
         val kept = perks?.perks?.mapTo(HashSet()) { it.id } ?: return 0
         return phone?.perks.orEmpty().count { it.id !in kept }
     }
+    /** 되돌리면 사라지는 비교 레포트 수. */
+    fun lostReports(phone: ReportBook): Int {
+        val kept = reports?.reports?.mapTo(HashSet()) { it.id } ?: return 0
+        return phone.reports.count { it.id !in kept }
+    }
     fun summary(): String = "기억 ${memory.items.size}개, 루틴 ${routines.size}개, 설정" + (lifeLog?.let { ", 생활 기록 ${it.entries.size}건" } ?: "") +
-        (perks?.let { ", 혜택 ${it.perks.size}개" } ?: "")
+        (perks?.let { ", 혜택 ${it.perks.size}개" } ?: "") + (reports?.let { ", 비교 레포트 ${it.reports.size}개" } ?: "")
 
     companion object {
-        /** 2: 생활 기록. 3: 결제 문자 기록. 4: 혜택 지갑. 옛 앱이 기록을 조용히 빠뜨리고 되돌리지 않게 올렸다. */
-        const val SCHEMA = 4
+        /** 2: 생활 기록. 3: 결제 문자 기록. 4: 혜택 지갑. 5: 비교 레포트. 옛 앱이 기록을 조용히 빠뜨리고 되돌리지 않게 올렸다. */
+        const val SCHEMA = 5
 
         fun decode(json: String): BackupData {
             val schema = runCatching { EveJson.decodeFromString(Head.serializer(), json).schema }.getOrNull() ?: throw BackupUnreadable()

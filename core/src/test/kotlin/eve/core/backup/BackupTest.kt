@@ -94,12 +94,12 @@ class BackupDataTest {
     @Test fun brokenAndNewerDataAreToldApart() {
         assertFailsWith<BackupUnreadable> { BackupData.decode("{}") }
         assertFailsWith<BackupUnreadable> { BackupData.decode("""{"schema":1}""") }
-        assertFailsWith<BackupTooNew> { BackupData.decode("""{"schema":5,"새것":1}""") }
+        assertFailsWith<BackupTooNew> { BackupData.decode("""{"schema":6,"새것":1}""") }
     }
 
     /** 생활 기록이 생기기 전 백업도 열리고, 되돌려도 폰의 기록을 지우지 않게 null로 읽힌다. */
     @Test fun firstFormatStillOpens() {
-        val old = sampleData().encode().replace("\"schema\":4", "\"schema\":1")
+        val old = sampleData().encode().replace("\"schema\":5", "\"schema\":1")
         val d = BackupData.decode(old)
         assertNull(d.lifeLog)
         val phone = LifeBook(listOf(LifeEntry("a", "2026-12-27", 1, LifeKind.SPEND, "점심", 9000.0, "원", SpendCategory.FOOD)))
@@ -110,6 +110,12 @@ class BackupDataTest {
         assertEquals(0, d.lostPerks(perks))
         assertEquals(1, d.copy(perks = eve.core.perk.PerkBook()).lostPerks(perks))
         assertEquals(perks, BackupData.decode(d.copy(perks = perks).encode()).perks)
+        assertNull(d.reports)
+        val reports = eve.core.compare.ReportBook(listOf(eve.core.compare.CompareReport("r", 1, true, emptyList(), eve.core.compare.Side("버즈"), eve.core.compare.Side("에어팟"), emptyList(), "", false)))
+        assertEquals(0, d.lostReports(reports))
+        assertEquals(1, d.copy(reports = eve.core.compare.ReportBook()).lostReports(reports))
+        assertEquals(reports, BackupData.decode(d.copy(reports = reports).encode()).reports)
+        assertTrue("비교 레포트 1개" in d.copy(reports = reports).summary())
         assertEquals(phone, BackupData.decode(d.copy(lifeLog = phone).encode()).lifeLog)
     }
 

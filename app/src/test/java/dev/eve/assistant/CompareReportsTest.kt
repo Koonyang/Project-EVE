@@ -98,7 +98,11 @@ class CompareReportsTest {
         assertEquals(listOf("r1"), good().store.book.value.reports.map { it.id })
         val bad = java.io.File(file.parentFile, "compare.bad")
         assertEquals("깨짐", bad.readText())
-        bad.delete()
+        assertTrue(good().store.lost.value, "새로 만든 뒤에도 치워 둔 파일이 있다고 안다")
+        val again = good().store
+        again.replace(eve.core.compare.ReportBook(listOf(compareReport("back"))))
+        assertEquals(false, again.lost.value)
+        assertEquals(false, bad.exists())
     }
 
     @Test fun failureTellsWhy() {

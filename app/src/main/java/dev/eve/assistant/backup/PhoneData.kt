@@ -44,6 +44,7 @@ class PhoneData(private val app: EveApp) : BackupSource {
             enabled = AutoFeature.entries.filterTo(sortedSetOf(), ::isOn),
             lifeLog = app.lifeLog.book.value,
             perks = app.perks.book.value,
+            reports = app.compare.store.backup(),
         )
     }
 
@@ -53,6 +54,7 @@ class PhoneData(private val app: EveApp) : BackupSource {
         app.routines.replaceAll(data.routines)
         data.lifeLog?.let(app.lifeLog::replace)
         data.perks?.let(app.perks::replace)
+        data.reports?.let(app.compare.store::replace)
         data.settings.let { b ->
             s.baseUrl = b.baseUrl; s.model = b.model; s.fallbackModel = b.fallbackModel; s.strongModel = b.strongModel
             s.thinkingEffort = ThinkingEffort.of(b.thinkingEffort); s.ttsEnabled = b.ttsEnabled; s.voiceMale = b.voiceMale
