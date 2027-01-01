@@ -38,6 +38,7 @@ class BarcodeHandler(
     suspend fun run(action: Action.Barcodes): String = when (action) {
         is Action.ShowBarcode -> show(action.target)
         is Action.SaveBarcode -> save(action)
+        is Action.CompareBarcode -> compare(action.target)
     }
 
     private suspend fun show(target: String): String {
@@ -63,18 +64,30 @@ class BarcodeHandler(
         return "번호가 바뀌는 바코드라 ${QuickReply.Result.opened(app.label)}. 바코드 화면까지 가는 길을 '${p.name} 바코드' 루틴으로 한 번 녹화해 두면 다음부터 거기까지 열어 줄게요."
     }
 
-    private suspend fun save(a: Action.SaveBarcode): String {
-        val svc = EveAccessibilityService.instance ?: return "오류: 접근성이 꺼져 있어 화면을 못 봄. 설정에서 켜거나, 스크린샷을 찍어 빌레로 공유하면 된다고 알려 줘"
-        val seen = ScreenCover.aside(svc, pixels = true) { front ->
+    private suspend fun compare(target: String): String {
+        val seen = look()
+        seen.why?.let { return it }
+        val book = store().book.value ?: return "오류: 혜택 지갑 파일을 열 수 없음"
+        return BarcodeDesk.compare(book, target, seen.codes, seen.countsDown, LocalDate.now())
+    }
+
+    /** 지금 앞에 있는 앱 화면의 바코드를 읽는다. */
+    private suspend fun look(): Seen {
+        val svc = EveAccessibilityService.instance ?: return Seen(why = "오류: 접근성이 꺼져 있어 화면을 못 봄. 설정에서 켜거나, 스크린샷을 찍어 빌레로 공유하면 된다고 알려 줘")
+        return ScreenCover.aside(svc, pixels = true) { front ->
             val (snap, pkg) = front ?: return@aside Seen(why = "오류: 앞에 떠 있는 앱 화면을 찾지 못함. $SHARE")
             if (ScreenGuard.skip(snap.root, pkg, settings.awareExcludedApps, onDemand = true)) return@aside Seen(why = "오류: 보호된 화면이라 읽지 않음. $SHARE")
             val texts = snap.root.flatten().flatMap { listOfNotNull(it.text, it.contentDesc) }
             // 막 뜬 화면이거나 바코드가 늦게 그려질 수 있어 한 번 더 본다. 스크린샷은 1초에 한 번만 찍힌다.
-            val code = read(svc) ?: run { delay(AGAIN_MS); read(svc) }
-            Seen(code, pkg, BarcodeDesk.countsDown(texts))
+            val codes = read(svc).ifEmpty { delay(AGAIN_MS); read(svc) }
+            Seen(codes, pkg, BarcodeDesk.countsDown(texts))
         }
+    }
+
+    private suspend fun save(a: Action.SaveBarcode): String {
+        val seen = look()
         seen.why?.let { return it }
-        val code = seen.code ?: return "오류: 화면에서 바코드를 못 찾음. 바코드가 전부 보이게 한 뒤 다시 말하게 해. 캡처가 막힌 앱이면 혜택 지갑에서 번호를 직접 적으면 된다고 알려 줘"
+        val code = seen.codes.firstOrNull() ?: return "오류: 화면에서 바코드를 못 찾음. 바코드가 전부 보이게 한 뒤 다시 말하게 해. 캡처가 막힌 앱이면 혜택 지갑에서 번호를 직접 적으면 된다고 알려 줘"
         val pm = context.packageManager
         val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(seen.pkg, 0)).toString() }.getOrNull()
         val perk = withContext(Dispatchers.IO) { store().addCode(a.name, a.kind, code, seen.countsDown, label) }
@@ -82,11 +95,11 @@ class BarcodeHandler(
         return open(perk)?.let { "${perk.name} 바코드를 저장했어요. 띄우지는 못했어요." } ?: "${perk.name} 바코드를 저장했어요. 띄운 화면의 번호가 맞는지 봐 주세요."
     }
 
-    private class Seen(val code: Barcode? = null, val pkg: String = "", val countsDown: Boolean = false, val why: String? = null)
+    private class Seen(val codes: List<Barcode> = emptyList(), val pkg: String = "", val countsDown: Boolean = false, val why: String? = null)
 
-    private suspend fun read(svc: EveAccessibilityService): Barcode? {
-        val shot = svc.screenshot() ?: return null
-        return withContext(Dispatchers.Default) { shot.readBarcode().also { shot.recycle() } }
+    private suspend fun read(svc: EveAccessibilityService): List<Barcode> {
+        val shot = svc.screenshot() ?: return emptyList()
+        return withContext(Dispatchers.Default) { shot.readBarcodes().also { shot.recycle() } }
     }
 
     private companion object {
@@ -100,8 +113,10 @@ object BarcodeText {
 }
 
 /** 폰 안에서만 읽는다. */
-fun Bitmap.readBarcode(): Barcode? {
+fun Bitmap.readBarcode(): Barcode? = readBarcodes().firstOrNull()
+
+private fun Bitmap.readBarcodes(): List<Barcode> {
     val px = IntArray(width * height)
     getPixels(px, 0, width, 0, 0, width, height)
-    return Barcodes.read(px, width, height)
+    return Barcodes.readAll(px, width, height)
 }

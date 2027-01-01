@@ -69,6 +69,7 @@ class FakePhone : ActionExecutor {
                 is eve.core.perk.BarcodeShow.InApp -> "앱을 열었어요."
             }
             is Action.SaveBarcode -> "${action.name} 바코드 저장했어요."
+            is Action.CompareBarcode -> eve.core.perk.BarcodeDesk.compare(perks, action.target, listOf(eve.core.perk.Barcode("CODE_128", "9999000011112222")), false, EVAL_NOW.toLocalDate())
             is Action.CalendarList -> listOf(
                 Triple("2026-12-25", "$DINNER", "12월 25일(금) 19:00~21:00 저녁 약속"),
                 Triple("2026-12-26", DENTIST, "12월 26일(토) 10:00~11:00 치과"),
