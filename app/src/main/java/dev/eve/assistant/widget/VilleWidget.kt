@@ -1,10 +1,12 @@
 package dev.eve.assistant.widget
 
+import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.graphics.Canvas
 import android.os.Build
 import android.widget.RemoteViews
@@ -24,7 +26,30 @@ import kotlin.concurrent.thread
 class VilleWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = draw(context, manager, ids)
 
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != OPEN) return super.onReceive(context, intent)
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        context.startActivity(
+            VilleBarActivity.intent(context, id).apply { sourceBounds = intent.sourceBounds },
+            ActivityOptions.makeCustomAnimation(context, 0, 0).toBundle(),
+        )
+    }
+
     companion object {
+        private const val OPEN = "dev.eve.assistant.widget.OPEN"
+
+        /**
+         * 누르면 바를 연다. 홈 화면이 창을 직접 열게 하면 창을 키우는 효과가 붙어 그만큼 늦게 그려지므로([VilleBarActivity]),
+         * 방송으로 받아 효과 없이 직접 연다.
+         */
+        private fun tap(context: Context, id: Int): PendingIntent = PendingIntent.getBroadcast(
+            context, id,
+            Intent(context, VilleWidget::class.java).setAction(OPEN)
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
+            FLAGS,
+        )
+
         /** res/layout/ville_widget.xml의 여백과 같아야 한다. */
         const val PADDING_DP = 6
         private const val FACE_PX = 320
@@ -41,7 +66,7 @@ class VilleWidget : AppWidgetProvider() {
             for (id in ids) manager.updateAppWidget(id, RemoteViews(context.packageName, R.layout.ville_widget).apply {
                 setImageViewBitmap(R.id.ville_face, face)
                 setInt(R.id.ville_face, "setImageAlpha", 255)
-                setOnClickPendingIntent(R.id.ville_face, PendingIntent.getActivity(context, id, VilleBarActivity.intent(context, id), FLAGS))
+                setOnClickPendingIntent(R.id.ville_face, tap(context, id))
             })
         }
 

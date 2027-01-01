@@ -62,9 +62,17 @@ class VilleWidgetTest {
         val face = shadowOf(manager).getViewFor(id).findViewById<View>(R.id.ville_face) as ImageView
         assertTrue(VilleWidget.placed(app))
         face.performClick()
+        tick()
         val started = shadowOf(app).nextStartedActivity
         assertEquals(ComponentName(app, VilleBarActivity::class.java), started.component)
         assertEquals(id, started.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0))
+    }
+
+    /** 홈 화면이 채워 준 위젯 자리가 바까지 전해진다. */
+    @Test fun tapPassesTheWidgetPlaceOn() {
+        val at = Rect(200, 800, 360, 960)
+        VilleWidget().onReceive(app, android.content.Intent("dev.eve.assistant.widget.OPEN").apply { sourceBounds = at })
+        assertEquals(at, shadowOf(app).nextStartedActivity.sourceBounds)
     }
 
     /** 위젯을 누른 것만으로 듣기가 시작된다. */
