@@ -52,4 +52,40 @@ class AutoBlockerTest {
         assertTrue(AutoBlocker.open(ctx))
         assertEquals(Settings.ACTION_SECURITY_SETTINGS, shadowOf(ctx).nextStartedActivity.action)
     }
+
+    private fun updater() = dev.eve.assistant.update.AppUpdater(ctx, dev.eve.assistant.data.SecureSettings(ctx)).also { u ->
+        addScreen(ComponentName(rampart, "$rampart.ui.MainSettingActivity"), "$rampart.action.MAIN_SETTING_ACTIVITY")
+        val state = u.javaClass.getDeclaredField("_state").apply { isAccessible = true }.get(u)
+        @Suppress("UNCHECKED_CAST")
+        (state as kotlinx.coroutines.flow.MutableStateFlow<dev.eve.assistant.update.UpdateUi>).value =
+            dev.eve.assistant.update.UpdateUi.Available(eve.core.update.UpdateCandidate(1, "http://localhost/a.apk"))
+    }
+
+    private fun stopped(u: dev.eve.assistant.update.AppUpdater) = (u.state.value as dev.eve.assistant.update.UpdateUi.Available).stopped
+
+    @Test
+    fun `켜졌는지 모른 채 설치 허용이 꺼져 있으면 자동 차단부터 연다`() {
+        shadowOf(ctx.packageManager).setCanRequestPackageInstalls(false)
+        updater().requestInstall()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals("$rampart.action.MAIN_SETTING_ACTIVITY", shadowOf(ctx).nextStartedActivity.action)
+    }
+
+    @Test
+    fun `설치 창이 그냥 닫히면 끄러 가는 길을 보여 준다`() {
+        val u = updater()
+        u.onAborted()
+        assertTrue(stopped(u))
+        assertNull(shadowOf(ctx).nextStartedActivity)
+        u.goToBlocker()
+        assertEquals("$rampart.action.MAIN_SETTING_ACTIVITY", shadowOf(ctx).nextStartedActivity.action)
+    }
+
+    @Test
+    fun `꺼진 걸 알면 취소는 취소로 본다`() {
+        Settings.Secure.putString(ctx.contentResolver, "rampart_main_switch_enabled", "0")
+        val u = updater()
+        u.onAborted()
+        assertEquals(false, stopped(u))
+    }
 }
