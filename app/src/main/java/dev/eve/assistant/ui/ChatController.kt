@@ -24,6 +24,7 @@ import eve.core.routine.matchRoutine
 import eve.core.routine.routineSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class UiMessage(
     val fromUser: Boolean, val text: String, val isError: Boolean = false, val note: String? = null,
@@ -98,6 +100,17 @@ class ChatController(
             if (settings.isConfigured) eve.core.lightClientFor(settings.baseUrl, settings.apiKey, settings.model, settings.fallbackModel) else null
         },
     )
+    /** 결과를 그 자리에서 그려 보여 주는 화면(홈 위젯에서 늘어난 바). 메인 스레드에서 불린다. */
+    interface Stage {
+        /** 새로 시킨 말이 있어 앞의 것을 치운다. */
+        fun clear()
+        fun card(card: eve.core.card.BarCard)
+        /** 바코드를 여기에 띄웠으면 true. 아니면 바코드 화면을 연다. */
+        fun barcode(perk: eve.core.perk.Perk): Boolean
+    }
+
+    @Volatile var stage: Stage? = null
+
     private val executor = AndroidActionExecutor(
         appContext, settings, gate, memory, talks,
         securityProvider = {
@@ -124,14 +137,25 @@ class ChatController(
             },
             onFailure = { e -> axiom?.recordFailure(e, routines.routines.value) },
         ),
+        barcodeInPlace = { p -> withContext(Dispatchers.Main) { stage?.barcode(p) ?: false } },
     )
+
+    /** 결과를 그려 보일 화면이 있으면 카드로도 보여 준다. 카드를 못 만들어도 일은 그대로 끝난다. */
+    private val staged = eve.core.ActionExecutor { action ->
+        executor.execute(action).also { out ->
+            if (stage == null) return@also
+            val life = (appContext as? dev.eve.assistant.EveApp)?.lifeLog
+            val card = runCatching { eve.core.card.BarCards.of(action, out, { life?.book?.value }, java.time.LocalDate.now()) }.getOrNull()
+            if (card != null) withContext(Dispatchers.Main) { stage?.card(card) }
+        }
+    }
 
     /** 마지막으로 AI에 넘긴 사용자 말. 화면 조작 성공 경로를 루틴으로 제안할 때 부르는 말로 쓴다. */
     @Volatile private var lastUserText = ""
 
     /** 사용 기록(설정에서 켰고 엑시옴을 쓸 때만)을 남기는 실행기. 대화와 루틴 직접 실행 모두 이걸 쓴다. */
     private val loggedExecutor = eve.core.axiom.LoggingExecutor(
-        executor,
+        staged,
         enabled = { axiom != null && settings.usageLogEnabled && settings.axiomConfigured },
         sink = { e -> axiom?.appendUsage(e) },
     )
@@ -158,6 +182,7 @@ class ChatController(
         val t = text.trim()
         if (t.isEmpty() || _busy.value) return
         _messages.update { it + UiMessage(true, t) }
+        stage?.clear()
         security = security.copy(styleOk = matchesStyle(t, settings.styleEndings))
         talks.heard(trusted = canSeeMemories())
         // 고치는 말이면 직전 답이 틀렸다는 뜻이다.

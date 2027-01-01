@@ -36,6 +36,23 @@ class RoutineToolTest {
         assertEquals("인강 화면 열었어요", history.last().content)
     }
 
+    @Test fun restOfTheRequestIsAnsweredAfterATerminalTool() = runTest {
+        for ((name, args) in listOf("show_barcode" to """{"target":"KT"}""", "run_routine" to """{"name":"인강"}""")) {
+            val client = FakeClient(toolCall("c1", name, args), ChatMessage("assistant", "띄웠어요. 혜택은 이래요."))
+            val out = Agent(client, { "열었어요" }).run(mutableListOf(), "그거 띄워 주고 왜 이런 혜택을 주는지도 설명해 줘")
+            assertEquals("띄웠어요. 혜택은 이래요.", out)
+            assertEquals(2, client.calls)
+        }
+    }
+
+    @Test fun oneThingStillEndsWithoutAnotherCall() = runTest {
+        for (said in listOf("KT 바코드 띄워 줘", "KT 바코드 찍고 싶어", "내가 갖고 있는 KT 멤버십 보여 줘")) {
+            val client = FakeClient(toolCall("c1", "show_barcode", """{"target":"KT"}"""))
+            assertEquals("KT 바코드 띄웠어요", Agent(client, { "KT 바코드 띄웠어요" }).run(mutableListOf(), said))
+            assertEquals(1, client.calls)
+        }
+    }
+
     private val routine = Action.RunRoutine("인강")
 
     @Test fun lockPolicyRunRoutineLikeOpen() {

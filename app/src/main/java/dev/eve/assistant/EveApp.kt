@@ -46,5 +46,6 @@ open class EveApp : Application() {
         if (settings.callFollowUpEnabled) dev.eve.assistant.call.scheduleCallWatch(this)
         if (settings.departureEnabled) departures.start()
         tickets.schedule()
+        dev.eve.assistant.widget.VilleWidget.refresh(this) // 늘어난 채 앱이 죽었으면 숨긴 얼굴을 되돌린다
     }
 }

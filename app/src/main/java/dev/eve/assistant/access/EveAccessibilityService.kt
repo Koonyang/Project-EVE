@@ -10,28 +10,29 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Base64
 import android.util.DisplayMetrics
 import android.view.Display
 import android.view.WindowManager
-import androidx.annotation.RequiresApi
-import java.io.ByteArrayOutputStream
-import kotlin.coroutines.resume
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
-import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
+import androidx.annotation.RequiresApi
 import dev.eve.assistant.MainActivity
+import dev.eve.assistant.card.VilleCards
 import eve.core.routine.MatchLevel
 import eve.core.routine.RoutineStep
 import eve.core.routine.UiNode
 import eve.core.routine.clickTarget
 import eve.core.routine.stepAt
 import eve.core.routine.swipeStep
+import java.io.ByteArrayOutputStream
+import kotlin.coroutines.resume
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 
 /** 루틴 녹화·재생, AI 화면 조작용. 녹화는 이벤트가 아니라 투명 막(TouchRecorder)으로 받는다. */
 class EveAccessibilityService : AccessibilityService() {
@@ -65,12 +66,14 @@ class EveAccessibilityService : AccessibilityService() {
         instance = this
         watcher = dev.eve.assistant.aware.ScreenWatcher(this)
         adSkipper = dev.eve.assistant.aware.AdSkipper(this)
+        VilleCards.attach(this)
     }
 
     override fun onDestroy() {
         finishRecording(save = false)
         watcher?.stop(); watcher = null
         adSkipper?.stop(); adSkipper = null
+        VilleCards.detach(this)
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -127,6 +130,7 @@ class EveAccessibilityService : AccessibilityService() {
         steps.clear()
         this.onFinish = onFinish
         recordPkg = packageName
+        VilleCards.hold()
         touch = TouchRecorder(this, ::recordTap, ::recordSwipe).also { it.show() }
         overlay = RecordOverlay(this, onDone = { finishRecording(save = true) }, onCancel = { finishRecording(save = false) })
             .also { it.show() }
@@ -136,6 +140,7 @@ class EveAccessibilityService : AccessibilityService() {
     private fun finishRecording(save: Boolean) {
         if (recordPkg == null) return
         recordPkg = null
+        VilleCards.release()
         touch?.hide()
         touch = null
         overlay?.hide()
@@ -203,7 +208,9 @@ class EveAccessibilityService : AccessibilityService() {
      * 열린 문자 대화에서 BlockSequence 순서대로 누른다. AI를 쓰지 않고, 화면 글자를 남기지 않는다.
      * 단계마다 최대 3초 기다리며, 하나라도 못 찾으면 false.
      */
-    suspend fun runBlock(pkg: String): Boolean {
+    suspend fun runBlock(pkg: String): Boolean = VilleCards.held { blockSteps(pkg) }
+
+    private suspend fun blockSteps(pkg: String): Boolean {
         val seq = eve.core.aware.BlockSequence
         // 묶음 알림이 대화 목록을 열었으면 누르지 않는다.
         if (!waitFor(pkg) { seq.isConversation(it.root) }) return false

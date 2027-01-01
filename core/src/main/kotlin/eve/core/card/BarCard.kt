@@ -1,0 +1,58 @@
+package eve.core.card
+
+import eve.core.Action
+import eve.core.life.LifeBook
+import eve.core.life.LifeText
+import java.time.LocalDate
+
+/** 카드의 한 줄. [share]는 막대 길이(0~1), 없으면 막대를 안 그린다. */
+data class BarRow(val text: String, val side: String? = null, val share: Float? = null)
+
+/** 늘어난 홈 위젯 안에 보여 줄 내용. [big]은 한눈에 볼 값. */
+data class BarCard(val label: String, val big: String? = null, val rows: List<BarRow> = emptyList()) {
+    /** 읽는 데 걸리는 시간을 재는 글. */
+    val text: String get() = (listOfNotNull(label, big) + rows.flatMap { listOfNotNull(it.text, it.side) }).joinToString(" ")
+}
+
+/**
+ * 도구를 쓴 뒤 그 결과를 카드로 만든다. 말로만 하면 되는 것이나 모르는 모양이면 null(답은 글로 보인다).
+ * 실행 결과 글의 모양이 바뀌면 [BarCardsTest]가 잡는다.
+ */
+object BarCards {
+    private val EVENT = Regex("^\\[[^]]*] (\\S+) (종일|\\d\\d:\\d\\d-\\d\\d:\\d\\d) (.+)$")
+    private val ROUTE = Regex("^(.+?)까지 대중교통 (\\d+)분, (환승 없음|환승 \\d+번)(?:\\((.+?)\\))?(?:\\. (.+?))?(?: · 오늘 조회 \\d+번 남음)?$")
+    private val LEAVE = Regex("^(.+)까지 가려면 (.+)에 출발")
+    private val RESERVED = Regex("^(.+?)까지 (.+), 나갈 때 알려줄게$")
+    private val WATCHING = Regex("^감시 시작함: (.+?)\\. (.+)$", RegexOption.DOT_MATCHES_ALL)
+
+    fun of(action: Action, result: String, life: () -> LifeBook?, today: LocalDate): BarCard? = when (action) {
+        is Action.CalendarList -> calendar(result)
+        is Action.TravelTime -> route(result)
+        is Action.DepartureAlert -> RESERVED.find(result)?.destructured?.let { (at, place) -> BarCard("출발 알림", place, listOf(BarRow("도착할 시각", at))) }
+        is Action.TicketWatchStart -> WATCHING.find(result)?.destructured?.let { (line, rest) -> BarCard("표 감시 시작", rows = listOf(BarRow(line), BarRow(rest))) }
+        Action.TicketWatchList -> result.takeIf { "→" in it }?.let { BarCard("표 감시", rows = it.lines().map(::BarRow)) }
+        is Action.QueryLog -> life()?.let { LifeText.card(it, action.query, today) }
+        else -> null
+    }
+
+    private fun calendar(result: String): BarCard? {
+        val rows = result.lines().map { l ->
+            EVENT.find(l)?.destructured?.let { (day, time, what) -> BarRow(what, "$day ${time.substringBefore('-')}") }
+                ?: if (l.startsWith("외 ")) BarRow(l) else return null
+        }
+        return BarCard("일정", rows = rows)
+    }
+
+    private fun route(result: String): BarCard? {
+        val (place, minutes, transfer, lines, by) = ROUTE.find(result)?.destructured ?: return null
+        val leave = LEAVE.find(by)
+        return BarCard(
+            "${place}까지", if (leave != null) "${leave.groupValues[2]} 출발" else "${minutes}분",
+            listOfNotNull(
+                BarRow("대중교통 ${minutes}분", transfer),
+                lines.ifEmpty { null }?.let(::BarRow),
+                if (leave != null) BarRow("도착할 시각", leave.groupValues[1]) else by.ifEmpty { null }?.let(::BarRow),
+            ),
+        )
+    }
+}

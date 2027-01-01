@@ -27,11 +27,18 @@ class VoiceHelper(context: Context, private val controller: ChatController, priv
     private val _mic = MutableStateFlow(MicState.OFF)
     val mic: StateFlow<MicState> = _mic.asStateFlow()
 
+    private val _speaking = MutableStateFlow(false)
+    /** 완성된 답을 읽는 중인지. 다 읽거나 멈추면 false. */
+    val speaking: StateFlow<Boolean> = _speaking.asStateFlow()
+
     /** 핸즈프리에서 말을 못 알아들었거나 아무 말이 없을 때. */
     var onIdle: (() -> Unit)? = null
 
     private val reader = ReplyReader(speaker, force = handsFree)
-    private val replyHook: (String) -> Unit = { text -> reader.finish(text) { if (handsFree) startListening() } }
+    private val replyHook: (String) -> Unit = { text ->
+        _speaking.value = true
+        reader.finish(text) { _speaking.value = false; if (handsFree) startListening() }
+    }
     private val draftHook: (String?) -> Unit = reader::draft
 
     fun attach() {
@@ -42,6 +49,7 @@ class VoiceHelper(context: Context, private val controller: ChatController, priv
     fun detach() {
         stopMic()
         speaker.stop()
+        _speaking.value = false
         if (controller.onDraft === draftHook) controller.onDraft = null
         if (controller.onReply === replyHook) controller.onReply = null
     }
@@ -74,6 +82,7 @@ class VoiceHelper(context: Context, private val controller: ChatController, priv
     fun startListening() {
         if (_mic.value != MicState.OFF || controller.busy.value) return
         speaker.stop()
+        _speaking.value = false
         beginMic(controller::send) { if (handsFree) onIdle?.invoke() else controller.notice(it) }
     }
 

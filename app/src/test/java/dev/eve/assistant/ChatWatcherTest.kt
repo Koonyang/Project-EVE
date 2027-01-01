@@ -3,14 +3,13 @@
 package dev.eve.assistant
 
 import android.graphics.Rect
-import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.accessibility.AccessibilityWindowInfo
-import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import dev.eve.assistant.access.EveAccessibilityService
 import dev.eve.assistant.aware.ScreenWatcher
+import dev.eve.assistant.card.VilleCards
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -25,9 +24,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowLooper
-import org.robolectric.shadows.ShadowWindowManagerImpl
 
 /** 카톡 대화창 → AI에 보낸 글 → 말풍선. */
 @RunWith(RobolectricTestRunner::class)
@@ -41,13 +38,14 @@ class ChatWatcherTest {
     @Before fun setUp() {
         FakeKeyStore.install()
         server.start()
+        VilleCards.attach(svc)
         app.settings.baseUrl = server.url("/v1").toString()
         app.settings.apiKey = "k"
         app.settings.model = "m"
         app.settings.chatAwareEnabled = true
     }
 
-    @After fun tearDown() { watcher.stop(); runCatching { server.shutdown() } }
+    @After fun tearDown() { VilleCards.detach(svc); watcher.stop(); runCatching { server.shutdown() } }
 
     private fun node(text: String?, l: Int, t: Int, r: Int, b: Int, vararg kids: AccessibilityNodeInfo) =
         AccessibilityNodeInfo.obtain().apply {
@@ -77,9 +75,7 @@ class ChatWatcherTest {
         server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"role":"assistant","content":"$json"}}]}"""))
     }
 
-    private fun bubbles(): List<String> =
-        Shadow.extract<ShadowWindowManagerImpl>(svc.getSystemService(WindowManager::class.java)).views
-            .filterIsInstance<TextView>().map { it.text.toString() }
+    private fun bubbles(): List<String> = cardTexts(svc)
 
     private fun settle() = repeat(40) { Thread.sleep(10); ShadowLooper.idleMainLooper() }
 

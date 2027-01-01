@@ -6,14 +6,13 @@ import android.app.NotificationManager
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.graphics.Rect
-import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
-import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import dev.eve.assistant.access.EveAccessibilityService
 import dev.eve.assistant.aware.PerkNotices
 import dev.eve.assistant.aware.ScreenWatcher
+import dev.eve.assistant.card.VilleCards
 import dev.eve.assistant.backup.PhoneData
 import dev.eve.assistant.data.PerkStore
 import eve.core.Action
@@ -38,9 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowLooper
-import org.robolectric.shadows.ShadowWindowManagerImpl
 
 /** 저장한 혜택이 주문 화면 말풍선과 알림으로 이어지는지. */
 @RunWith(RobolectricTestRunner::class)
@@ -56,6 +53,7 @@ class PerkFlowTest {
     @Before fun setUp() {
         FakeKeyStore.install()
         server.start()
+        VilleCards.attach(svc)
         app.perks.replace(PerkBook())
         app.settings.perkAwareEnabled = true
         app.settings.run { baseUrl = server.url("/v1").toString(); apiKey = "k"; model = "m"; screenAwareEnabled = true }
@@ -65,7 +63,7 @@ class PerkFlowTest {
         })
     }
 
-    @After fun tearDown() { watcher.stop(); server.shutdown() }
+    @After fun tearDown() { VilleCards.detach(svc); watcher.stop(); server.shutdown() }
 
     private fun save(name: String, place: String, until: LocalDate? = null) =
         app.perks.run(Action.SavePerk(PerkKind.COUPON, name, "3천 원 할인", listOf(place), until?.toString()))
@@ -81,8 +79,7 @@ class PerkFlowTest {
         ShadowLooper.idleMainLooper(2, TimeUnit.SECONDS)
     }
 
-    private fun bubbles() = Shadow.extract<ShadowWindowManagerImpl>(svc.getSystemService(WindowManager::class.java)).views
-        .filterIsInstance<TextView>().map { it.text.toString() }
+    private fun bubbles() = cardTexts(svc).drop(1)
 
     private fun settle() = repeat(40) { Thread.sleep(10); ShadowLooper.idleMainLooper() }
 

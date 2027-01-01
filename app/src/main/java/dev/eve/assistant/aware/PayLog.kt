@@ -3,17 +3,17 @@ package dev.eve.assistant.aware
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
 import dev.eve.assistant.EveApp
-import dev.eve.assistant.MainActivity
-import dev.eve.assistant.R
+import dev.eve.assistant.card.CardButton
+import dev.eve.assistant.card.VilleCards
+import dev.eve.assistant.card.VilleChannel
+import dev.eve.assistant.card.VilleNotices
+import eve.core.card.CardKind
 import eve.core.life.LifeEntry
 import eve.core.life.LifeText
 import eve.core.life.PayDesk
@@ -79,7 +79,6 @@ class PayLog(private val app: EveApp) {
 }
 
 object PayNotifier {
-    private const val CH = "pay_log"
     private const val ID = 0x5B
     const val EXTRA_ID = "id"
     const val EXTRA_DO = "do"
@@ -89,38 +88,31 @@ object PayNotifier {
     const val DELETE = "delete"
 
     fun logged(ctx: Context, e: LifeEntry) =
-        show(ctx, e.id, "${e.name} ${LifeText.value(e)}", LifeText.pay(e), "결제를 적었어요", listOf("분류 바꾸기" to CATEGORY, "지우기" to DELETE))
+        show(ctx, e.id, "${e.name} ${LifeText.value(e)}", LifeText.pay(e), "결제를 적었어요", listOf("분류 바꾸기" to CATEGORY, "지우기" to DELETE), CardKind.RESULT)
 
     fun ask(ctx: EveApp, a: PendingPay) {
         val q = PayDesk.question(ctx.lifeLog.book.value ?: return, a)
-        show(ctx, a.id, q.title, q.text, "확인할 결제가 있어요", listOfNotNull(q.yes?.let { it to YES }, q.no to NO))
+        show(ctx, a.id, q.title, q.text, "확인할 결제가 있어요", listOfNotNull(q.yes?.let { it to YES }, q.no to NO), CardKind.ASK)
     }
 
-    fun failed(ctx: Context) = show(ctx, "failed", "결제를 적지 못했어요", "생활 기록을 저장할 수 없었어요. 설정 > 생활 기록을 확인해 주세요.", "결제를 적지 못했어요", emptyList())
+    fun failed(ctx: Context) = show(ctx, "failed", "결제를 적지 못했어요", "생활 기록을 저장할 수 없었어요. 설정 > 생활 기록을 확인해 주세요.", "결제를 적지 못했어요", emptyList(), CardKind.ASK)
 
-    fun cancel(ctx: Context, id: String) = ctx.getSystemService(NotificationManager::class.java).cancel(id, ID)
+    fun cancel(ctx: Context, id: String) = VilleNotices.cancel(ctx, id, ID)
 
-    private fun show(ctx: Context, id: String, title: String, text: String, locked: String, actions: List<Pair<String, String>>) {
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH, "결제 문자 기록", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
-        })
+    private fun show(ctx: Context, id: String, title: String, text: String, locked: String, actions: List<Pair<String, String>>, kind: CardKind) {
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        val n = Notification.Builder(ctx, CH)
-            .setSmallIcon(R.drawable.ic_stat_working)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(Notification.BigTextStyle().bigText(text))
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setPublicVersion(Notification.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat_working).setContentTitle(locked).build())
-            .setContentIntent(PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), flags))
-            .setAutoCancel(true)
+        val n = VilleNotices.builder(ctx, VilleChannel.PAY, title, text, locked).setContentIntent(VilleNotices.openApp(ctx))
+        val buttons = mutableListOf<CardButton>()
         for ((label, what) in actions) {
             // 화면을 여는 버튼이라 잠겨 있으면 폰이 잠금부터 풀게 한다. data를 달리해야 서로 다른 버튼이 된다.
             val open = Intent(ctx, PayActionActivity::class.java).setData(Uri.fromParts("evepay", id, what)).putExtra(EXTRA_ID, id).putExtra(EXTRA_DO, what)
-            n.addAction(Notification.Action.Builder(null, label, PendingIntent.getActivity(ctx, 0, open, flags)).build())
+            val pi = PendingIntent.getActivity(ctx, 0, open, flags)
+            n.addAction(Notification.Action.Builder(null, label, pi).build())
+            // 카드에서는 주 버튼이 오른쪽이라 거꾸로 놓는다.
+            buttons.add(0, VilleNotices.press(label, id, ID, pi))
         }
-        nm.notify(id, ID, n.build())
+        if (buttons.isEmpty()) buttons += VilleNotices.close(id, ID)
+        VilleNotices.post(ctx, VilleChannel.PAY, id, ID, n, title, text, buttons, kind)
     }
 }
 
@@ -166,7 +158,7 @@ class PayActionActivity : Activity() {
     private fun run(app: EveApp, block: () -> String) {
         app.scope.launch {
             val msg = withContext(Dispatchers.IO) { runCatching(block).getOrElse { "저장하지 못했어요." } }
-            Toast.makeText(app, msg, Toast.LENGTH_SHORT).show()
+            VilleCards.result(app, msg)
         }
         finish()
     }

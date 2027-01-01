@@ -1,0 +1,10 @@
+<resources>
+    <!-- 홈 화면이 그대로 비치고, 열고 닫을 때 창 움직임이 없다(늘어나는 모습은 직접 그린다). -->
+    <style name="VilleBar" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowContentOverlay">@null</item>
+    </style>
+</resources>

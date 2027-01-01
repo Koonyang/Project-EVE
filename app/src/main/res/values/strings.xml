@@ -3,4 +3,6 @@
     <string name="access_desc">빌레 루틴을 녹화·재생하거나 AI 화면 조작을 시켰을 때, 바코드를 저장해 달라고 했을 때, 설정에서 켠 화면 인식·대화에서 약속 찾기·유튜브 광고 건너뛰기에만 화면을 읽고 누릅니다. 화면 내용은 저장하지 않습니다.</string>
     <string name="share_barcode">바코드 저장</string>
     <string name="tile_barcode">바코드</string>
+    <string name="widget_ville">빌레에게 말하기</string>
+    <string name="widget_ville_desc">누르면 쭉 늘어나며 바로 들어요.</string>
 </resources>

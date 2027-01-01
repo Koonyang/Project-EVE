@@ -1,19 +1,14 @@
 package dev.eve.assistant.aware
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.eve.assistant.EveApp
-import dev.eve.assistant.MainActivity
-import dev.eve.assistant.R
+import dev.eve.assistant.card.VilleChannel
+import dev.eve.assistant.card.VilleNotices
 import eve.core.life.Payment
 import eve.core.perk.Perk
 import eve.core.perk.PerkAlerts
@@ -30,7 +25,7 @@ import kotlinx.coroutines.withContext
 
 /** 혜택 알림: 곧 끝나는 것과 방금 결제에서 놓친 것. */
 object PerkNotices {
-    private const val CH = "perks"
+    private const val TAG = "perks"
     private const val WORK = "perk_expiry"
     const val ENDING = 0x5C
     const val MISSED = 0x5D
@@ -70,20 +65,10 @@ object PerkNotices {
     private fun lines(perks: List<Perk>, today: LocalDate) = perks.joinToString("\n") { PerkDesk.line(it, today) }
 
     private fun show(ctx: Context, id: Int, title: String, text: String) {
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH, "혜택 지갑", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
-        })
-        nm.notify(CH, id, Notification.Builder(ctx, CH)
-            .setSmallIcon(R.drawable.ic_stat_working)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(Notification.BigTextStyle().bigText(text))
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setPublicVersion(Notification.Builder(ctx, CH).setSmallIcon(R.drawable.ic_stat_working).setContentTitle("혜택 알림이 있어요").build())
-            .setContentIntent(PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
-            .setAutoCancel(true)
-            .build())
+        val open = VilleNotices.openApp(ctx)
+        VilleNotices.post(ctx, VilleChannel.PERK, TAG, id,
+            VilleNotices.builder(ctx, VilleChannel.PERK, title, text, "혜택 알림이 있어요").setContentIntent(open),
+            title, text, listOf(VilleNotices.close(TAG, id), VilleNotices.press("빌레 열기", TAG, id, open)))
     }
 }
 

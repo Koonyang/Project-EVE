@@ -1,22 +1,19 @@
 package dev.eve.assistant.aware
 
 import android.app.Activity
-import android.app.ActivityOptions
 import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.telecom.TelecomManager
-import android.widget.Toast
 import dev.eve.assistant.EveApp
-import dev.eve.assistant.R
 import dev.eve.assistant.access.EveAccessibilityService
 import dev.eve.assistant.call.CallActions
+import dev.eve.assistant.card.VilleCards
+import dev.eve.assistant.card.VilleChannel
+import dev.eve.assistant.card.VilleNotices
 import eve.core.call.CallFollowUps
 import eve.core.call.FollowUp
 import kotlinx.coroutines.CoroutineScope
@@ -60,14 +57,9 @@ class NoticeSuggestions {
 
 /** 제안 알림. 잠금화면에는 내용 없이 보인다. */
 object NoticeNotifier {
-    private const val CH = "notice_aware"
     const val EXTRA_ID = "id"
 
     fun show(context: Context, id: Int, s: NoticeSuggestion) {
-        val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH, "알림 속 제안", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
-        })
         val (title, text, action) = when (s) {
             is NoticeSuggestion.Block -> Triple("광고 문자 같아요", "이 번호를 차단할까요?", "차단")
             is NoticeSuggestion.Calendar -> Triple("문자 속 일정", CallFollowUps.question(s.event), "캘린더 저장")
@@ -77,25 +69,17 @@ object NoticeNotifier {
             Intent(context, NoticeActionActivity::class.java).putExtra(EXTRA_ID, id), flags)
         val dismiss = PendingIntent.getBroadcast(context, id,
             Intent(context, NoticeDismissReceiver::class.java).putExtra(EXTRA_ID, id), flags)
-        val public = Notification.Builder(context, CH).setSmallIcon(R.drawable.ic_stat_working)
-            .setContentTitle("빌레 제안이 있어요").build()
-        val n = Notification.Builder(context, CH)
-            .setSmallIcon(R.drawable.ic_stat_working)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setPublicVersion(public)
+        val n = VilleNotices.builder(context, VilleChannel.NOTICE, title, text, "빌레 제안이 있어요")
             .setContentIntent(act)
             .setDeleteIntent(dismiss)
-            .setAutoCancel(true)
             .setTimeoutAfter(NoticeSuggestions.TTL_MS)
             .addAction(Notification.Action.Builder(null, action, act).build())
             .addAction(Notification.Action.Builder(null, "괜찮아요", dismiss).build())
-            .build()
-        nm.notify(id, n)
+        VilleNotices.post(context, VilleChannel.NOTICE, null, id, n, text, title,
+            listOf(VilleNotices.press("괜찮아요", null, id, dismiss), VilleNotices.press(action, null, id, act)))
     }
 
-    fun cancel(context: Context, id: Int) = context.getSystemService(NotificationManager::class.java).cancel(id)
+    fun cancel(context: Context, id: Int) = VilleNotices.cancel(context, null, id)
 }
 
 /** 알림의 실행 버튼. 외부에 노출 안 됨. */
@@ -110,12 +94,10 @@ class NoticeActionActivity : Activity() {
                 CallActions.run(this, s.event)
             }
             is NoticeSuggestion.Block -> NoticeBlocker.start(this, s)
-            null -> toast("제안이 만료됐어요.")
+            null -> VilleCards.result(this, "제안이 만료됐어요.")
         }
         finish()
     }
-
-    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 }
 
 class NoticeDismissReceiver : BroadcastReceiver() {
@@ -133,22 +115,16 @@ object NoticeBlocker {
     fun start(activity: Activity, s: NoticeSuggestion.Block) {
         val app = activity.applicationContext
         val svc = EveAccessibilityService.instance
-        val opened = runCatching { s.open.send(activity, 0, null, null, null, null, sendOptions()) }.isSuccess
+        val opened = runCatching { s.open.send(activity, 0, null, null, null, null, VilleNotices.sendOptions()) }.isSuccess
         if (svc == null || !opened) { fallback(app); return }
         scope.launch {
             val ok = runCatching { svc.runBlock(s.pkg) }.getOrDefault(false)
-            if (ok) Toast.makeText(app, "차단했어요.", Toast.LENGTH_SHORT).show() else fallback(app)
+            if (ok) VilleCards.result(app, "차단했어요.") else fallback(app)
         }
     }
 
-    private fun sendOptions(): Bundle? = if (Build.VERSION.SDK_INT >= 34) {
-        ActivityOptions.makeBasic()
-            .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
-            .toBundle()
-    } else null
-
     private fun fallback(context: Context) {
-        Toast.makeText(context, "직접 차단해 주세요.", Toast.LENGTH_LONG).show()
+        VilleCards.result(context, "직접 차단해 주세요.")
         val tm = context.getSystemService(TelecomManager::class.java)
         val i = runCatching { tm.createManageBlockedNumbersIntent() }.getOrNull() ?: return
         runCatching { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

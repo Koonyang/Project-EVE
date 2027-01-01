@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import dev.eve.assistant.EveApp
 import dev.eve.assistant.access.EveAccessibilityService
+import dev.eve.assistant.widget.VilleWidget
 import eve.core.Setup
 import eve.core.SetupStep
 
@@ -97,6 +98,8 @@ fun OnboardingScreen(app: EveApp, modifier: Modifier = Modifier, onConnectAi: ()
             SetupStep.ACCESSIBILITY in done, false, "접근성 설정 열기", {
                 ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             })
+        StepCard(null, "홈 화면 위젯", "홈 화면에 빌레를 꺼내 둬요. 누르면 쭉 늘어나며 바로 들어요.",
+            remember(tick) { VilleWidget.placed(ctx) }, false, "위젯 꺼내기", { VilleWidget.pin(ctx) })
         StepCard(null, "이름 호출: 위치", "집 와이파이인지 알려면 앱 정보 → 권한 → 위치를 '항상 허용'으로 바꿔요.",
             SetupStep.LOCATION_ALWAYS in done, false, "위치 '항상 허용' 설정하러 가기", { openAppInfo(ctx) })
         if (Build.VERSION.SDK_INT >= 34) StepCard(null, "이름 호출: 전체 화면 알림", "부르면 잠금화면 위에 대화 화면이 떠요.",

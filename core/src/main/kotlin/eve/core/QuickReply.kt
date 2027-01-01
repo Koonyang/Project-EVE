@@ -49,6 +49,8 @@ object QuickReply {
         if (done.isEmpty() || done.any { (a, r) -> a !is Action.Life || !(r.endsWith("요.") || r.endsWith("요?")) }) return null
         val t = text.trim()
         if (t.length > MAX_LIFE_LENGTH || LIFE_THINK.containsMatchIn(t)) return null
+        // 지우거나 고치려고 먼저 찾아본 것이면 아직 할 일이 남았다.
+        if (done.all { it.first is Action.QueryLog } && LIFE_CHANGE.containsMatchIn(t)) return null
         // "커피 4500원이랑 버스 1500원"은 적은 건수만큼 말한 것이다.
         if (done.any { it.first !is Action.QueryLog } && MORE_TO_DO.containsMatchIn(if (done.size > 1) t.replace(LIFE_AND, " ") else t.replace(COMMA_NUMBER, ""))) return null
         val said = done.map { it.second }.distinct().joinToString(" ")
@@ -60,6 +62,9 @@ object QuickReply {
         val t = text.trim()
         return t.length <= MAX_LENGTH && !MORE_TO_DO.containsMatchIn(t) && !ASKS.containsMatchIn(t) && CLOCK.findAll(t).count() <= 1
     }
+
+    /** 바코드를 띄우거나 루틴을 돌린 뒤에도 할 일이 남은 말인지("바코드 띄워 주고 혜택도 설명해 줘"). */
+    internal fun wantsMore(text: String): Boolean = THEN.containsMatchIn(text)
 
     private fun line(text: String, a: Action, result: String, now: ZonedDateTime): String? = when (a) {
         is Action.SetAlarm -> when {
@@ -124,11 +129,14 @@ object QuickReply {
     private const val MAX_LENGTH = 30
     private const val MAX_LIFE_LENGTH = 60
     private val LIFE_THINK = Regex("왜|이유|어떻게\\s?(해|하|줄)|줄이|줄일|아끼|괜찮|많은\\s?(편|거)|적은\\s?(편|거)|조언|추천|분석|비싸|비싼")
+    private val LIFE_CHANGE = Regex("빼\\s?(줘|주|줄)|지워|지우|삭제|없애|고쳐|바꿔|수정|취소")
     private val LIFE_AND = Regex(",|이?랑(\\s|$)|그리고")
     private val COMMA_NUMBER = Regex("(?<=\\d),(?=\\d)")
     private val VOLUME = setOf(DeviceOp.VOLUME_UP, DeviceOp.VOLUME_DOWN, DeviceOp.VOLUME_SET, DeviceOp.VOLUME_MUTE)
     /** 이어지는 일이 있다는 표시: "맞추고", "켜서", "그리고", "6시랑", "두 개". */
     private val MORE_TO_DO = Regex("[,]|고(\\s|$)|(해|켜|꺼|열|추|여|어|아)서\\s|랑(\\s|$)|하면|한테|에게|까지|그리고|다음에|뒤에\\s?도|(?!지도)[가-힣]도\\s|둘|[두세네]\\s?개|각각|또\\s|기억")
+    /** "~하고 …"로 이어지는 말. "찍고 싶어", "갖고 있는"은 한 가지 일이다. */
+    private val THEN = Regex("[가-힣]고(,\\s*|\\s+)(?!싶|있|나서|나면)\\S|그리고\\s")
     private val ASKS = Regex("\\?|뭐|몇|언제|어때|얼마|어디|왜|(나|니|까|지)$")
     private val CLOCK = Regex("\\d+\\s*시(?!간)|(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|열한|열두)\\s?시(?!간)")
     private val OTHER_DAY = Regex("모레|글피|다음\\s?(주|달)|[월화수목금토일]요일|주말|\\d+\\s*일(\\s|에|$)|\\d+월")

@@ -2,9 +2,6 @@ package dev.eve.assistant.call
 
 import android.Manifest
 import android.app.Activity
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -16,7 +13,8 @@ import android.telephony.SmsManager
 import android.telephony.TelephonyManager
 import android.util.Log
 import dev.eve.assistant.EveApp
-import dev.eve.assistant.R
+import dev.eve.assistant.card.VilleChannel
+import dev.eve.assistant.card.VilleNotices
 import dev.eve.assistant.data.SecureSettings
 import eve.core.EveJson
 import eve.core.call.CallEntry
@@ -103,24 +101,15 @@ object MissedCallRelayRunner {
     }
 
     fun notify(context: Context, id: Int, to: String, ok: Boolean) {
-        val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "부재중 비상 안내", NotificationManager.IMPORTANCE_HIGH).apply {
-            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
-        })
-        fun builder() = Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_stat_working)
         val title = if (ok) "$to 님에게 비상 안내 문자를 보냈어요" else "$to 님에게 비상 안내 문자를 못 보냈어요"
         val text = if (ok) "부재중 전화가 여러 번 왔어요. 확인되면 바로 전화해 주세요." else "부재중 전화가 여러 번 왔어요. 직접 연락해 주세요."
         // 성공과 실패를 따로 둬서 나중에 온 성공이 실패를 덮지 않게 한다.
-        nm.notify(if (ok) "relay_ok" else "relay_fail", id, builder().setContentTitle(title).setContentText(text)
-            .setStyle(Notification.BigTextStyle().bigText(text))
-            .setContentIntent(PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, CallLog.Calls.CONTENT_URI),
-                PendingIntent.FLAG_IMMUTABLE))
-            .setVisibility(Notification.VISIBILITY_PRIVATE)
-            .setPublicVersion(builder().setContentTitle("빌레 부재중 비상 안내").build())
-            .setAutoCancel(true).build())
+        val tag = if (ok) "relay_ok" else "relay_fail"
+        val log = PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, CallLog.Calls.CONTENT_URI), PendingIntent.FLAG_IMMUTABLE)
+        VilleNotices.post(context, VilleChannel.RELAY, tag, id,
+            VilleNotices.builder(context, VilleChannel.RELAY, title, text, "빌레 부재중 비상 안내").setContentIntent(log),
+            title, text, listOf(VilleNotices.close(tag, id), VilleNotices.press("통화 기록", tag, id, log)))
     }
-
-    private const val CHANNEL = "missed_relay"
 }
 
 /** 통화 상태가 바뀔 때 시스템이 깨운다(앱이 꺼져 있어도). 통화가 끝난 뒤 통화 기록을 본다. */

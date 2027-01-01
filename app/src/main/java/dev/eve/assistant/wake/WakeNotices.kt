@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import dev.eve.assistant.MainActivity
 import dev.eve.assistant.R
+import dev.eve.assistant.card.VilleFaceArt
+import dev.eve.assistant.card.VilleNotices
 
 /** 이름 호출의 상태 알림과 핸즈프리 화면을 띄우는 알림. */
 internal class WakeNotices(private val context: Context, private val name: () -> String) {
@@ -17,7 +19,7 @@ internal class WakeNotices(private val context: Context, private val name: () ->
     fun status(text: String, working: Boolean = true): Notification =
         Notification.Builder(context, CH_STATUS)
             .setSmallIcon(if (working) R.drawable.ic_stat_working else R.drawable.ic_stat_resting)
-            .setColor(ACCENT)
+            .setColor(VilleFaceArt.ACCENT)
             .setContentTitle("$assistantName 이름 호출")
             .setContentText(text)
             .setOngoing(true)
@@ -44,9 +46,7 @@ internal class WakeNotices(private val context: Context, private val name: () ->
     fun showHandsFree() {
         val intent = Intent(context, HandsFreeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val pi = PendingIntent.getActivity(context, 1, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val alert = Notification.Builder(context, CH_ALERT)
-            .setSmallIcon(R.drawable.ic_stat_working)
-            .setColor(ACCENT)
+        val alert = VilleNotices.base(context, CH_ALERT)
             .setContentTitle(assistantName)
             .setContentText("듣고 있어요")
             .setCategory(Notification.CATEGORY_CALL)
@@ -62,7 +62,5 @@ internal class WakeNotices(private val context: Context, private val name: () ->
         private const val CH_ALERT = "wake_alert"
         const val STATUS_ID = 10
         const val ALERT_ID = 11
-        /** 빌레 금색(부상 장치 테). 알림 아이콘 배지 색. */
-        private const val ACCENT = 0xFFC9A24A.toInt()
     }
 }

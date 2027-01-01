@@ -1,6 +1,7 @@
 package dev.eve.assistant.access
 
 import android.content.Context
+import dev.eve.assistant.card.VilleCards
 import eve.core.routine.MatchLevel
 import eve.core.routine.Routine
 import eve.core.routine.StepResolution
@@ -39,7 +40,10 @@ class RoutinePlayer(private val context: Context) {
         const val SCROLL_SETTLE_MS = 900L
     }
 
-    suspend fun play(r: Routine): PlayResult {
+    /** 손짓이 카드를 누르지 않게 재생하는 동안 카드를 치운다. */
+    suspend fun play(r: Routine): PlayResult = VilleCards.held { steps(r) }
+
+    private suspend fun steps(r: Routine): PlayResult {
         val svc = EveAccessibilityService.instance ?: return PlayResult.ServiceOff
         val launched = withContext(Dispatchers.Main) { EveAccessibilityService.launchFresh(context, r.packageName) }
         if (!launched) return PlayResult.AppMissing

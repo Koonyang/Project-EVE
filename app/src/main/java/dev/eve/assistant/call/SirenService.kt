@@ -23,7 +23,7 @@ import android.os.Vibrator
 import android.provider.CallLog
 import android.util.Log
 import androidx.core.content.edit
-import dev.eve.assistant.R
+import dev.eve.assistant.card.VilleNotices
 import eve.core.call.MissedCallRelay
 import eve.core.call.Siren
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -150,7 +150,7 @@ class SirenService : Service() {
         val stop = PendingIntent.getService(this, 0,
             Intent(this, SirenService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         val off = Notification.Action.Builder(null, "끄기", stop).build()
-        fun builder(title: String) = Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_stat_working)
+        fun builder(title: String) = VilleNotices.base(this, CHANNEL)
             .setContentTitle(title).setCategory(Notification.CATEGORY_ALARM).setOngoing(true).addAction(off)
             .setDeleteIntent(stop) // 안드로이드 14부터는 밀어서 지울 수 있다
         if (caller == null) return builder("비상 사이렌을 시험하고 있어요").setVisibility(Notification.VISIBILITY_PUBLIC).build()
