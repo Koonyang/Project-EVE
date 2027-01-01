@@ -24,9 +24,9 @@ internal val webTools = listOf<Tool<*>>(
         lock = LockRule.ANYONE,
     ) { Action.ReadPage(str("url").also { require(HTTP_URL.matches(it)) { "url 형식 오류(http/https)" } }) },
     tool<Action.CompareReport>(
-        "compare_report", "두 가지를 인터넷에서 조사해 가격·별점·장단점을 표와 글로 정리한 레포트를 만든다. 사용자가 물건·서비스 둘을 비교해 달라고 할 때",
+        "compare_report", "두 가지를 인터넷에서 조사해 가격·별점·장단점을 표와 글로 정리한 레포트를 만든다. 사용자가 물건·서비스 둘의 이름을 모두 말하며 비교해 달라고 할 때만. 하나만 말했으면 쓰지 말고 무엇과 비교할지 물어봐",
         text("a", "첫째 대상. 검색할 수 있는 온전한 이름"),
-        text("b", "둘째 대상"),
+        text("b", "둘째 대상. 사용자가 말한 것만, 대신 고르지 마"),
         optText("focus", "특히 볼 것. 쉼표로 여럿, 3개까지"),
         flag("not_product", "요금제·여행지처럼 파는 물건이 아니라 가격표와 별점이 없으면 true"),
         lock = LockRule.ANYONE, usage = nameOnly,
