@@ -207,7 +207,7 @@ private fun Thinking() = Row(
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
 ) {
     VilleFace(Mood.THINKING, 36.dp)
-    Text("생각 중…", style = MaterialTheme.typography.bodyMedium, color = EveColors.SubText)
+    Text("빌레가 머리를 데굴데굴 굴리는 중…", style = MaterialTheme.typography.bodyMedium, color = EveColors.SubText)
 }
 
 @Composable
@@ -234,7 +234,7 @@ private fun Composer(
                 if (input.isEmpty()) {
                     Text(when (mic) {
                         MicState.LISTENING -> "빌레가 강철 귀를 쫑긋 세우는 중…"
-                        MicState.PREPARING -> "마이크 준비 중…"
+                        MicState.PREPARING -> "빌레가 귀를 닦는 중…"
                         MicState.OFF -> "빌레에게 말하기…"
                     }, color = EveColors.SubText, style = MaterialTheme.typography.bodyLarge)
                 }

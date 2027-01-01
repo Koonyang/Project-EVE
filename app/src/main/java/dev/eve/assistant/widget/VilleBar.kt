@@ -183,14 +183,14 @@ private fun Stretched(
     }
     val text = when {
         mic == MicState.LISTENING -> "빌레가 강철 귀를 쫑긋 세우는 중…"
-        mic == MicState.PREPARING -> "마이크 준비 중…"
+        mic == MicState.PREPARING -> "빌레가 귀를 닦는 중…"
         ask != null -> "이대로 할까요?"
-        busy -> draft ?: last?.text ?: "생각 중…"
+        busy -> draft ?: last?.text ?: "빌레가 머리를 데굴데굴 굴리는 중…"
         // 긴 답은 아래에 다 보이니 여기엔 물어본 말을 둔다.
         panel is BarPanel.Long -> messages.lastOrNull { it.fromUser }?.text ?: app.settings.assistantName
         answer != null -> answer
         // 누르자마자 듣기 시작한다. 쉬는 말은 듣다가 직접 멈췄을 때만 보인다.
-        else -> if (heard) "눌러서 말하기" else "마이크 준비 중…"
+        else -> if (heard) "콕 누르면 또 들을게요" else "빌레가 귀를 닦는 중…"
     }
     val mood = when { mic != MicState.OFF -> Mood.LISTENING; busy -> Mood.THINKING; else -> Mood.IDLE }
 
