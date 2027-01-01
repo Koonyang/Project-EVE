@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -27,6 +28,7 @@ import dev.eve.assistant.wake.MicShare
 import eve.core.card.BarCard
 import eve.core.perk.Perk
 import eve.core.widget.Box
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -39,6 +41,11 @@ class VilleBarActivity : ComponentActivity() {
     private lateinit var voice: VoiceHelper
     private var closing by mutableStateOf(false)
     private var started = false
+    /** 위젯 얼굴의 자리를 정확히 아는지. */
+    private var exact = false
+    private var leaving = false
+    /** 바를 그리는지. 안 그리는 동안에도 누르는 것은 받는다. */
+    private var shown by mutableStateOf(false)
     private var panel by mutableStateOf<BarPanel?>(null)
     private val stage = object : ChatController.Stage {
         override fun clear() { panel = null }
@@ -65,14 +72,23 @@ class VilleBarActivity : ComponentActivity() {
         // 듣기를 시작하기 전에 잡아 둬야 마이크 권한 안내 같은 첫 말을 놓치지 않는다.
         val before = app.controller.messages.value.lastOrNull()
         val cell = intent.sourceBounds?.let { Box(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) }
+        val scale = cell?.let { VilleWidget.scale(this, it) }
+        exact = scale != null
+        // 창이 흐려지며 바뀌면 그동안 얼굴이 둘로 보인다.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        }
+        VilleWidget.showFace(this, widgetId, false)
+        // 자리를 정확히 모르면 위젯 얼굴이 사라진 뒤에 그린다. 알면 바로 겹쳐 그려도 티가 안 난다.
+        if (exact) shown = true else lifecycleScope.launch { delay(SWAP_MS); shown = true }
         setContent {
             EveTheme {
                 BackHandler { close() }
                 VilleBar(
-                    app, voice, cell, before, panel, closing,
-                    onShown = { VilleWidget.showFace(this, widgetId, false) },
+                    app, voice, cell, scale ?: 1f, shown, before, panel, closing,
                     onClose = ::close,
-                    onClosed = ::finish,
+                    onClosed = ::handBack,
                     onOpenApp = { startActivity(Intent(this, MainActivity::class.java)); finish() },
                     onBarcode = ::bright,
                     onBigBarcode = { startActivity(BarcodeActivity.intent(this, it)); finish() },
@@ -94,7 +110,29 @@ class VilleBarActivity : ComponentActivity() {
         if (closing) return
         closing = true
         voice.detach()
-        VilleWidget.showFace(this, widgetId, true)
+    }
+
+    /** 다 줄어들었다. 위젯 얼굴에 자리를 넘기고 사라진다. */
+    private fun handBack() {
+        if (leaving) return
+        leaving = true
+        lifecycleScope.launch {
+            if (exact) {
+                // 같은 자리에 겹쳐 있으니 위젯 얼굴이 켜진 뒤 사라지면 깜빡이지 않는다.
+                VilleWidget.showFace(this@VilleBarActivity, widgetId, true)
+                delay(SWAP_MS)
+            } else {
+                shown = false
+                delay(FRAME_MS)
+            }
+            finish()
+        }
+    }
+
+    override fun finish() {
+        super.finish()
+        @Suppress("DEPRECATION")
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) overridePendingTransition(0, 0)
     }
 
     override fun onStart() {
@@ -135,6 +173,11 @@ class VilleBarActivity : ComponentActivity() {
     }
 
     companion object {
+        /** 위젯 얼굴을 켜고 끄는 것이 홈 화면에 나타나기까지. */
+        private const val SWAP_MS = 120L
+        /** 빈 화면이 한 번 그려지기까지. */
+        private const val FRAME_MS = 34L
+
         fun intent(context: Context, widgetId: Int): Intent = Intent(context, VilleBarActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)

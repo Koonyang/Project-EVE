@@ -85,29 +85,31 @@ private const val READ_MS = 30_000L
 
 /**
  * @param cell 누른 위젯의 화면 위치. 모르면 화면 아래 가운데.
+ * @param scale 홈 화면이 위젯을 줄여 그린 비율. [cell]의 크기는 줄이기 전 값이다.
+ * @param visible 위젯 얼굴이 사라지기를 기다리는 동안 false. 그리지 않고 늘어나지도 않는다.
  * @param before 열기 전의 마지막 말. 여기서 다시 보여 주지 않는다.
  * @param staged 답과 함께 온 카드나 바코드.
  * @param onBarcode 바코드가 보이는 동안 true(화면을 밝게).
  */
 @Composable
 fun VilleBar(
-    app: EveApp, voice: VoiceHelper, cell: Area?, before: UiMessage?, staged: BarPanel?, closing: Boolean,
-    onShown: () -> Unit, onClose: () -> Unit, onClosed: () -> Unit, onOpenApp: () -> Unit,
+    app: EveApp, voice: VoiceHelper, cell: Area?, scale: Float, visible: Boolean, before: UiMessage?, staged: BarPanel?, closing: Boolean,
+    onClose: () -> Unit, onClosed: () -> Unit, onOpenApp: () -> Unit,
     onBarcode: (Boolean) -> Unit, onBigBarcode: (String) -> Unit,
 ) {
     var screen by remember { mutableStateOf(IntSize.Zero) }
-    Box(Modifier.fillMaxSize().onSizeChanged {
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (visible) 1f else 0f }.onSizeChanged {
         // 화면을 돌리면 위젯 자리가 바뀌니 닫는다.
         if (screen != IntSize.Zero && screen != it) onClosed() else screen = it
     }.clickable(null, null, onClickLabel = "닫기", onClick = onClose)) {
-        if (screen != IntSize.Zero) Stretched(app, voice, cell, screen, before, staged, closing, onShown, onClose, onClosed, onOpenApp, onBarcode, onBigBarcode)
+        if (screen != IntSize.Zero) Stretched(app, voice, cell, scale, visible, screen, before, staged, closing, onClose, onClosed, onOpenApp, onBarcode, onBigBarcode)
     }
 }
 
 @Composable
 private fun Stretched(
-    app: EveApp, voice: VoiceHelper, cell: Area?, screen: IntSize, before: UiMessage?, staged: BarPanel?, closing: Boolean,
-    onShown: () -> Unit, onClose: () -> Unit, onClosed: () -> Unit, onOpenApp: () -> Unit,
+    app: EveApp, voice: VoiceHelper, cell: Area?, scale: Float, visible: Boolean, screen: IntSize, before: UiMessage?, staged: BarPanel?, closing: Boolean,
+    onClose: () -> Unit, onClosed: () -> Unit, onOpenApp: () -> Unit,
     onBarcode: (Boolean) -> Unit, onBigBarcode: (String) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -123,20 +125,19 @@ private fun Stretched(
         val at = IntArray(2).also(view::getLocationOnScreen)
         val spot = cell?.let { Area(it.left - at[0], it.top - at[1], it.right - at[0], it.bottom - at[1]) }
             ?: Area(safe.centerX - 40 * dp, safe.bottom - 140 * dp, safe.centerX + 40 * dp, safe.bottom - 60 * dp)
-        StretchBar.of(spot, ballIn(spot, dp), safe, dp)
+        StretchBar.of(spot, ballIn(spot, dp, if (cell == null) 1f else scale), safe, dp)
     }
 
     val stretch = remember { Animatable(0f) }
     /** 4x1에서 더 늘어난 높이(px). */
     val drop = remember { Animatable(0f) }
-    LaunchedEffect(closing) {
+    LaunchedEffect(closing, visible) {
         if (closing) {
             val panelBack = launch { drop.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 420f)) }
             stretch.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 420f))
             panelBack.join()
             onClosed()
-        } else {
-            onShown()
+        } else if (visible) {
             stretch.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 230f))
         }
     }
@@ -247,11 +248,11 @@ private fun Stretched(
     ) { PanelContent(app, panel, onBigBarcode) { seen = seen + it } }
 }
 
-/** 위젯 그림 속 둥근 몸의 자리. 위젯은 여백을 뺀 정사각형을 가운데에 그린다. */
-private fun ballIn(cell: Area, dp: Float): Ball {
+/** 위젯 그림 속 둥근 몸의 자리. 위젯은 여백을 뺀 정사각형을 가운데에 그리고, 홈 화면이 왼쪽 위를 기준으로 [scale]배 한 것처럼 보인다. */
+private fun ballIn(cell: Area, dp: Float, scale: Float): Ball {
     val side = minOf(cell.width, cell.height) - 2 * VilleWidget.PADDING_DP * dp
-    val top = cell.top + (cell.height - side) / 2
-    return Ball(cell.centerX, top + side * VilleFaceArt.CENTER_Y, side * VilleFaceArt.RADIUS)
+    val top = (cell.height - side) / 2
+    return Ball(cell.left + cell.width / 2 * scale, cell.top + (top + side * VilleFaceArt.CENTER_Y) * scale, side * VilleFaceArt.RADIUS * scale)
 }
 
 /** 떡처럼 늘어나는 빌레의 몸. 얼굴은 머리 쪽 끝에 붙어 있다. */
