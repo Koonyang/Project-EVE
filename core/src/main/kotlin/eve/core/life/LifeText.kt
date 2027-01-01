@@ -1,5 +1,7 @@
 package eve.core.life
 
+import eve.core.card.BarCard
+import eve.core.card.BarRow
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -52,9 +54,7 @@ object LifeText {
 
     fun answer(book: LifeBook, q: LifeQuery, today: LocalDate): String {
         val matched = book.entries.filter { it.kind == q.kind && matches(it, q) }
-        // 단위가 다르면 더하지 않는다. 가장 최근에 쓴 단위로만 본다.
-        val unit = matched.maxWithOrNull(compareBy({ it.date }, { it.at }))?.unit
-        val same = matched.filter { it.unit == unit }.sortedWith(compareBy({ it.date }, { it.at }))
+        val (unit, same) = sameUnit(matched)
         val range = q.period.range(today)
         val now = same.filter { it.day in range }
         val what = q.word ?: q.category?.label ?: q.name ?: "지출"
@@ -70,6 +70,31 @@ object LifeText {
             out.append(ye(line(now.takeLast(MAX_LIST).first())).let { if (now.size > MAX_LIST) "이에요." else "$it." })
         }
         return out.toString()
+    }
+
+    /** 단위가 다르면 더하지 않는다. 가장 최근에 쓴 단위로만, 오래된 것부터. */
+    private fun sameUnit(es: List<LifeEntry>): Pair<String?, List<LifeEntry>> {
+        val unit = es.maxWithOrNull(compareBy({ it.date }, { it.at }))?.unit
+        return unit to es.filter { it.unit == unit }.sortedWith(compareBy({ it.date }, { it.at }))
+    }
+
+    /** [answer]와 같은 것을 한눈에 보는 카드. 그 기간에 기록이 없으면 null. */
+    fun card(book: LifeBook, q: LifeQuery, today: LocalDate): BarCard? {
+        val (unit, same) = sameUnit(book.entries.filter { it.kind == q.kind && matches(it, q) })
+        val range = q.period.range(today)
+        val now = same.filter { it.day in range }.ifEmpty { return null }
+        val spend = q.kind == LifeKind.SPEND
+        val label = "${q.period.label()} ${q.word ?: q.category?.label ?: q.name ?: "지출"}"
+        val big = if (spend || LifeUnits.summed(unit!!)) amount(sum(now), unit!!) else value(now.last())
+        val parts = now.groupBy { it.category }.map { (c, es) -> (c?.label ?: "기타") to sum(es) }.sortedByDescending { it.second }
+        val rows = if (spend && !q.list && q.category == null && q.word == null && parts.size > 1) {
+            val top = parts.first().second
+            parts.map { (name, v) -> BarRow(name, won(v), if (top > 0) (v / top).toFloat().coerceIn(0f, 1f) else null) }
+        } else now.takeLast(MAX_LIST).reversed().map { e ->
+            val day = "${e.day.monthValue}/${e.day.dayOfMonth}"
+            if (spend) BarRow(e.name, "$day ${value(e)}") else BarRow(day, value(e))
+        }
+        return BarCard(label, big, rows)
     }
 
     private fun matches(e: LifeEntry, q: LifeQuery): Boolean {

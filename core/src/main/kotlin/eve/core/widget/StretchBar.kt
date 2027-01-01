@@ -38,7 +38,17 @@ class StretchBar private constructor(private val from: Ball, private val head: B
         return StretchShape(h, Ball(end.x, h.y, h.r * (1 - pinch * 0.4f)), h.r * (1 - pinch))
     }
 
+    /** 4x2로 늘어날 쪽: 아래에 [need]만큼 자리가 있으면 아래, 없으면 넓은 쪽. */
+    fun opensDown(safe: Box, need: Float): Boolean = (safe.bottom - box.bottom).let { it >= need || it >= box.top - safe.top }
+
+    /** 4x2로 더 늘어날 수 있는 가장 큰 높이. */
+    fun room(safe: Box, down: Boolean, dp: Float): Float = (if (down) safe.bottom - box.bottom else box.top - safe.top) - MARGIN * dp
+
     companion object {
+        /** 위아래로 늘어나는 동안 옆구리가 들어가는 폭(px). [more]는 늘어난 높이, [velocity]는 그게 1초에 변하는 양. */
+        fun waist(more: Float, velocity: Float, dp: Float): Float = (abs(velocity) * 0.012f).coerceAtMost(minOf(MAX_WAIST * dp, more / 5))
+
+        private const val MAX_WAIST = 12f
         private const val OVERSHOOT = 0.3f
         private const val PINCH_PER_SPEED = 0.07f
         private const val MAX_PINCH = 0.55f
@@ -62,7 +72,7 @@ class StretchBar private constructor(private val from: Ball, private val head: B
         }
 
         /** 답을 다 보고 나서 저절로 줄어들기까지. 길수록 오래 둔다. */
-        fun holdMs(text: String): Long = (3_000L + text.length * 70L).coerceAtMost(12_000L)
+        fun holdMs(text: String, max: Long = 12_000L): Long = (3_000L + text.length * 70L).coerceAtMost(max)
 
         private fun mix(a: Ball, b: Ball, t: Float) = Ball(mix(a.x, b.x, t), mix(a.y, b.y, t), mix(a.r, b.r, t))
         private fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t

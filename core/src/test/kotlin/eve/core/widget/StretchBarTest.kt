@@ -47,6 +47,16 @@ class StretchBarTest {
         assertEquals(172f, b.box.width)
     }
 
+    @Test fun opensUpOnlyWhenThereIsNoRoomBelow() {
+        assertTrue(bar(0, 400f).opensDown(safe, 240f))
+        val low = bar(0, 700f)
+        assertFalse(low.opensDown(safe, 240f))
+        assertTrue(low.room(safe, false, 1f) > 240f)
+        assertEquals(0f, StretchBar.waist(200f, 0f, 1f))
+        assertEquals(StretchBar.waist(200f, 900f, 1f), StretchBar.waist(200f, -900f, 1f))
+        assertTrue(StretchBar.waist(10f, 9_000f, 1f) <= 2f)
+    }
+
     @Test fun longerRepliesStayLonger() {
         assertTrue(StretchBar.holdMs("네") < StretchBar.holdMs("내일 오전 7시에 알람을 맞췄어요."))
         assertEquals(12_000L, StretchBar.holdMs("가".repeat(500)))

@@ -19,9 +19,13 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import dev.eve.assistant.EveApp
 import dev.eve.assistant.MainActivity
+import dev.eve.assistant.perk.BarcodeActivity
+import dev.eve.assistant.ui.ChatController
 import dev.eve.assistant.ui.EveTheme
 import dev.eve.assistant.voice.VoiceHelper
 import dev.eve.assistant.wake.MicShare
+import eve.core.card.BarCard
+import eve.core.perk.Perk
 import eve.core.widget.Box
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -35,6 +39,17 @@ class VilleBarActivity : ComponentActivity() {
     private lateinit var voice: VoiceHelper
     private var closing by mutableStateOf(false)
     private var started = false
+    private var panel by mutableStateOf<BarPanel?>(null)
+    private val stage = object : ChatController.Stage {
+        override fun clear() { panel = null }
+        override fun card(card: BarCard) { if (!closing) panel = BarPanel.Info(card) }
+        override fun barcode(perk: Perk): Boolean {
+            val code = perk.code ?: return false
+            if (closing) return false
+            panel = BarPanel.Code(perk.id, perk.name, code)
+            return true
+        }
+    }
     /** 거절하면 듣기를 시작하며 허용하는 방법을 알려 준다. */
     private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { listen() }
     private val widgetId get() = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
@@ -54,14 +69,24 @@ class VilleBarActivity : ComponentActivity() {
             EveTheme {
                 BackHandler { close() }
                 VilleBar(
-                    app, voice, cell, before, closing,
+                    app, voice, cell, before, panel, closing,
                     onShown = { VilleWidget.showFace(this, widgetId, false) },
                     onClose = ::close,
                     onClosed = ::finish,
                     onOpenApp = { startActivity(Intent(this, MainActivity::class.java)); finish() },
+                    onBarcode = ::bright,
+                    onBigBarcode = { startActivity(BarcodeActivity.intent(this, it)); finish() },
                 )
             }
         }
+    }
+
+    /** 계산대에서 찍히게 가장 밝게 하고, 번호가 화면 캡처에 남지 않게 한다. */
+    private fun bright(on: Boolean) {
+        window.attributes = window.attributes.apply {
+            screenBrightness = if (on) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     /** 듣기와 읽기를 멈추고 줄어든다. 하던 일은 이어서 한다(어시스턴트 창을 닫을 때와 같다). */
@@ -77,6 +102,7 @@ class VilleBarActivity : ComponentActivity() {
         MicShare.hold(MicShare.WIDGET, true)
         app.gate.setUiVisible(true)
         voice.attach()
+        app.controller.stage = stage
         if (!started) {
             started = true
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen()
@@ -95,6 +121,7 @@ class VilleBarActivity : ComponentActivity() {
 
     override fun onStop() {
         voice.detach()
+        if (app.controller.stage === stage) app.controller.stage = null
         app.gate.setUiVisible(false)
         MicShare.hold(MicShare.WIDGET, false)
         super.onStop()

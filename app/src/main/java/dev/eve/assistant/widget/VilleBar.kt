@@ -1,6 +1,7 @@
 package dev.eve.assistant.widget
 
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -16,16 +17,18 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.absolutePadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,12 +37,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -57,46 +63,52 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.withTranslation
 import dev.eve.assistant.EveApp
 import dev.eve.assistant.card.VilleFaceArt
-import dev.eve.assistant.ui.CalendarCards
-import dev.eve.assistant.ui.ConfirmCard
 import dev.eve.assistant.ui.EveColors
 import dev.eve.assistant.ui.EveIcons
 import dev.eve.assistant.ui.Mood
 import dev.eve.assistant.ui.UiMessage
 import dev.eve.assistant.voice.MicState
 import dev.eve.assistant.voice.VoiceHelper
+import eve.core.calendar.CalChange
 import eve.core.widget.Ball
 import eve.core.widget.StretchBar
 import eve.core.widget.StretchShape
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import eve.core.widget.Box as Area
 
-/** 확인 카드가 들어갈 만한 높이. 바 아래에 이만큼 없으면 위에 띄운다. */
+/** 4x2로 늘어날 때 가장 큰 높이. 넘치는 내용은 안에서 넘겨 본다. */
 private const val PANEL_DP = 240
+/** 카드나 긴 답을 보여 주고 저절로 줄어들기까지의 한도. */
+private const val READ_MS = 30_000L
 
 /**
  * @param cell 누른 위젯의 화면 위치. 모르면 화면 아래 가운데.
  * @param before 열기 전의 마지막 말. 여기서 다시 보여 주지 않는다.
+ * @param staged 답과 함께 온 카드나 바코드.
+ * @param onBarcode 바코드가 보이는 동안 true(화면을 밝게).
  */
 @Composable
 fun VilleBar(
-    app: EveApp, voice: VoiceHelper, cell: Area?, before: UiMessage?, closing: Boolean,
+    app: EveApp, voice: VoiceHelper, cell: Area?, before: UiMessage?, staged: BarPanel?, closing: Boolean,
     onShown: () -> Unit, onClose: () -> Unit, onClosed: () -> Unit, onOpenApp: () -> Unit,
+    onBarcode: (Boolean) -> Unit, onBigBarcode: (String) -> Unit,
 ) {
     var screen by remember { mutableStateOf(IntSize.Zero) }
     Box(Modifier.fillMaxSize().onSizeChanged {
         // 화면을 돌리면 위젯 자리가 바뀌니 닫는다.
         if (screen != IntSize.Zero && screen != it) onClosed() else screen = it
     }.clickable(null, null, onClickLabel = "닫기", onClick = onClose)) {
-        if (screen != IntSize.Zero) Stretched(app, voice, cell, screen, before, closing, onShown, onClose, onClosed, onOpenApp)
+        if (screen != IntSize.Zero) Stretched(app, voice, cell, screen, before, staged, closing, onShown, onClose, onClosed, onOpenApp, onBarcode, onBigBarcode)
     }
 }
 
 @Composable
 private fun Stretched(
-    app: EveApp, voice: VoiceHelper, cell: Area?, screen: IntSize, before: UiMessage?, closing: Boolean,
+    app: EveApp, voice: VoiceHelper, cell: Area?, screen: IntSize, before: UiMessage?, staged: BarPanel?, closing: Boolean,
     onShown: () -> Unit, onClose: () -> Unit, onClosed: () -> Unit, onOpenApp: () -> Unit,
+    onBarcode: (Boolean) -> Unit, onBigBarcode: (String) -> Unit,
 ) {
     val density = LocalDensity.current
     val dp = density.density
@@ -115,9 +127,13 @@ private fun Stretched(
     }
 
     val stretch = remember { Animatable(0f) }
+    /** 4x1에서 더 늘어난 높이(px). */
+    val drop = remember { Animatable(0f) }
     LaunchedEffect(closing) {
         if (closing) {
+            val panelBack = launch { drop.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 420f)) }
             stretch.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 420f))
+            panelBack.join()
             onClosed()
         } else {
             onShown()
@@ -140,27 +156,53 @@ private fun Stretched(
     LaunchedEffect(mic) { if (mic == MicState.LISTENING) heard = true }
 
     val answer = last?.takeIf { !it.fromUser }?.text
+    /** 두 줄에 다 안 들어가는 답. */
+    var tooLong by remember { mutableStateOf<String?>(null) }
+    var seen by remember { mutableStateOf(emptyList<CalChange>()) }
+    val calendarAsk = calendar.pending.lastOrNull { it !in calendarBefore.pending }
+    val calendarDone = calendar.changes.filter { it !in calendarBefore.changes && it !in seen }.takeLast(3)
+    val panel: BarPanel? = when {
+        closing -> null
+        ask != null -> BarPanel.Ask(ask!!)
+        calendarAsk != null -> BarPanel.CalendarAsk(calendarAsk)
+        calendarDone.isNotEmpty() -> BarPanel.CalendarDone(calendarDone)
+        staged != null -> staged
+        answer != null && answer == tooLong -> BarPanel.Long(answer)
+        else -> null
+    }
     val text = when {
         mic == MicState.LISTENING -> "듣는 중… 말하세요"
         mic == MicState.PREPARING -> "마이크 준비 중…"
         ask != null -> "이대로 할까요?"
         busy -> draft ?: last?.text ?: "생각 중…"
+        // 긴 답은 아래에 다 보이니 여기엔 물어본 말을 둔다.
+        panel is BarPanel.Long -> messages.lastOrNull { it.fromUser }?.text ?: app.settings.assistantName
         answer != null -> answer
         // 누르자마자 듣기 시작한다. 쉬는 말은 듣다가 직접 멈췄을 때만 보인다.
         else -> if (heard) "눌러서 말하기" else "마이크 준비 중…"
     }
     val mood = when { mic != MicState.OFF -> Mood.LISTENING; busy -> Mood.THINKING; else -> Mood.IDLE }
 
-    val calendarAsks = calendar.pending.size > calendarBefore.pending.size
-    val resting = mic == MicState.OFF && !busy && !speaking && ask == null && !calendarAsks
+    val scroll = rememberScrollState()
+    val resting = mic == MicState.OFF && !busy && !speaking && panel?.stays != true && !scroll.isScrollInProgress
     val close by rememberUpdatedState(onClose)
-    LaunchedEffect(resting, text) {
+    LaunchedEffect(resting, text, panel) {
         if (!resting) return@LaunchedEffect
-        delay(StretchBar.holdMs(text))
+        delay(if (panel == null) StretchBar.holdMs(text) else StretchBar.holdMs(text + panel.text, READ_MS))
         close()
     }
+    val code = panel is BarPanel.Code
+    LaunchedEffect(code) { onBarcode(code) }
 
-    Mochi(bar, stretch, mood)
+    val down = remember(bar) { bar.opensDown(safe, PANEL_DP * dp) }
+    var panelHeight by remember { mutableIntStateOf(0) }
+    val target = if (panel == null) 0 else panelHeight
+    LaunchedEffect(target, closing) {
+        if (!closing) drop.animateTo(target.toFloat(), spring(dampingRatio = 0.58f, stiffness = 240f))
+    }
+    LaunchedEffect(panel) { scroll.scrollTo(0) }
+
+    Mochi(bar, stretch, drop, down, mood)
 
     val box = bar.box
     fun px(v: Float) = with(density) { v.toDp() }
@@ -180,6 +222,7 @@ private fun Stretched(
     ) {
         Text(
             text, color = EveColors.OnUserBubble, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (it.hasVisualOverflow && text == answer) tooLong = answer },
             modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
         )
         if (answer != null && mood == Mood.IDLE) IconButton(onOpenApp) {
@@ -187,20 +230,21 @@ private fun Stretched(
         }
     }
 
-    if (!closing) {
-        val below = screen.height - box.bottom > PANEL_DP * dp
-        Box(
-            Modifier.absoluteOffset { IntOffset(box.left.roundToInt(), 0) }.width(px(box.width)).fillMaxSize()
-                .padding(top = if (below) px(box.bottom) + 10.dp else 0.dp, bottom = if (below) 0.dp else px(screen.height - box.top) + 10.dp),
-            contentAlignment = if (below) Alignment.TopCenter else Alignment.BottomCenter,
-        ) {
-            // 카드의 빈 곳을 눌러도 닫히지 않게.
-            Column(Modifier.clickable(null, null) {}) {
-                ConfirmCard(c.gate)
-                if (calendar != calendarBefore) CalendarCards(app)
+    if (panel != null) Box(
+        Modifier.absoluteOffset { IntOffset(box.left.roundToInt(), if (down) box.bottom.roundToInt() else box.top.roundToInt() - panelHeight) }
+            .width(px(box.width))
+            .heightIn(max = px(minOf(PANEL_DP * dp, bar.room(safe, down, dp))))
+            .onSizeChanged { panelHeight = it.height }
+            // 몸이 늘어난 만큼만 보인다.
+            .drawWithContent {
+                val shownTo = drop.value.coerceIn(0f, size.height)
+                clipRect(top = if (down) 0f else size.height - shownTo, bottom = if (down) shownTo else size.height) { this@drawWithContent.drawContent() }
             }
-        }
-    }
+            // 카드의 빈 곳을 눌러도 닫히지 않게.
+            .clickable(null, null) {}
+            .padding(start = 14.dp, end = 14.dp, top = if (down) 2.dp else 16.dp, bottom = if (down) 16.dp else 2.dp)
+            .verticalScroll(scroll),
+    ) { PanelContent(app, panel, onBigBarcode) { seen = seen + it } }
 }
 
 /** 위젯 그림 속 둥근 몸의 자리. 위젯은 여백을 뺀 정사각형을 가운데에 그린다. */
@@ -212,7 +256,7 @@ private fun ballIn(cell: Area, dp: Float): Ball {
 
 /** 떡처럼 늘어나는 빌레의 몸. 얼굴은 머리 쪽 끝에 붙어 있다. */
 @Composable
-private fun Mochi(bar: StretchBar, stretch: Animatable<Float, AnimationVector1D>, mood: Mood) {
+private fun Mochi(bar: StretchBar, stretch: Animatable<Float, AnimationVector1D>, drop: Animatable<Float, AnimationVector1D>, down: Boolean, mood: Mood) {
     val eyes by animateFloatAsState(if (mood == Mood.LISTENING) 1.25f else 1f, tween(220), label = "eyes")
     val look = remember { Animatable(0f) }
     LaunchedEffect(mood) {
@@ -221,17 +265,28 @@ private fun Mochi(bar: StretchBar, stretch: Animatable<Float, AnimationVector1D>
             look.animateTo(9f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse))
         } else look.animateTo(0f, tween(200))
     }
-    val body = remember(bar) {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(0f, bar.box.top, 0f, bar.box.bottom,
-                intArrayOf(android.graphics.Color.WHITE, 0xFFF4F3EF.toInt(), 0xFFD6D3CB.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-        }
+    /** 위에서 아래로 0~1. 그릴 때마다 몸 높이에 맞춰 늘인다. */
+    val shade = remember {
+        LinearGradient(0f, 0f, 0f, 1f,
+            intArrayOf(android.graphics.Color.WHITE, 0xFFF4F3EF.toInt(), 0xFFD6D3CB.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
     }
+    val body = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = shade } }
+    val fit = remember { Matrix() }
     val path = remember { Path() }
+    val belly = remember { Path() }
     Canvas(Modifier.fillMaxSize()) {
         val s = bar.shapeAt(stretch.value, stretch.velocity)
         val size = s.head.r / VilleFaceArt.RADIUS
         path.trace(s)
+        val more = drop.value.coerceAtLeast(0f)
+        val waist = StretchBar.waist(more, drop.velocity, density)
+        belly.rewind()
+        if (more > 0.5f) belly.addBelly(s, if (down) more else -more, waist)
+        val top = s.head.y - s.head.r - if (down) 0f else more
+        fit.setScale(1f, 2 * s.head.r + more)
+        fit.postTranslate(0f, top)
+        shade.setLocalMatrix(fit)
+        body.shader = shade
         drawIntoCanvas {
             val n = it.nativeCanvas
             val x = s.head.x - size / 2
@@ -241,9 +296,11 @@ private fun Mochi(bar: StretchBar, stretch: Animatable<Float, AnimationVector1D>
             for (end in listOf(s.head, s.tail)) {
                 val left = (end === s.head) != bar.faceOnRight
                 val side = end.r / VilleFaceArt.RADIUS
-                n.withTranslation(end.x - side / 2, end.y - side * VilleFaceArt.CENTER_Y) { VilleFaceArt.ears(this, side, left, !left) }
+                // 위로 늘어나면 귀도 위로 올라간다.
+                n.withTranslation(end.x - side / 2, end.y - side * VilleFaceArt.CENTER_Y - if (down) 0f else more) { VilleFaceArt.ears(this, side, left, !left) }
             }
             n.drawPath(path, body)
+            n.drawPath(belly, body)
             n.drawCircle(s.head.x, s.head.y, s.head.r, body)
             n.withTranslation(x, y) {
                 // 위젯일 땐 둥근 구슬, 늘어날수록 바와 한 몸.
@@ -268,5 +325,26 @@ private fun Path.trace(s: StretchShape) {
     cubicTo(t.x - step, t.y + t.r, mid + step, t.y + s.neck, mid, t.y + s.neck)
     cubicTo(mid - step, h.y + s.neck, h.x + step, h.y + h.r, h.x, h.y + h.r)
     arcTo(RectF(h.x - h.r, h.y - h.r, h.x + h.r, h.y + h.r), 90f, if (right) 180f else -180f)
+    close()
+}
+
+/** 바에서 위나 아래([more]의 부호)로 늘어난 배. 늘어나는 동안 옆구리가 [waist]만큼 들어간다. */
+private fun Path.addBelly(s: StretchShape, more: Float, waist: Float) {
+    val r = s.head.r
+    val left = minOf(s.head.x - r, s.tail.x - s.tail.r)
+    val right = maxOf(s.head.x + r, s.tail.x + s.tail.r)
+    val y0 = s.head.y
+    val y1 = y0 + more // 둥근 모서리가 시작하는 곳
+    val mid = (y0 + y1) / 2
+    val step = more / 4
+    val down = more > 0
+    moveTo(left, y0)
+    cubicTo(left, y0 + step, left + waist, mid - step, left + waist, mid)
+    cubicTo(left + waist, mid + step, left, y1 - step, left, y1)
+    arcTo(RectF(left, y1 - r, left + 2 * r, y1 + r), 180f, if (down) -90f else 90f)
+    lineTo(right - r, if (down) y1 + r else y1 - r)
+    arcTo(RectF(right - 2 * r, y1 - r, right, y1 + r), if (down) 90f else -90f, if (down) -90f else 90f)
+    cubicTo(right, y1 - step, right - waist, mid + step, right - waist, mid)
+    cubicTo(right - waist, mid - step, right, y0 + step, right, y0)
     close()
 }

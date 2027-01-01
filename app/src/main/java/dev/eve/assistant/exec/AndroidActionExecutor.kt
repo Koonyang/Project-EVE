@@ -12,6 +12,7 @@ import eve.core.SecurityContext
 import eve.core.ToolCatalog
 import eve.core.calc.Calc
 import eve.core.memory.TalkKeeper
+import eve.core.perk.Perk
 
 /** 잠금·확인 규칙을 거친 뒤 묶음별 처리기에 넘긴다. */
 class AndroidActionExecutor(
@@ -22,6 +23,7 @@ class AndroidActionExecutor(
     talks: TalkKeeper,
     securityProvider: () -> SecurityContext,
     screenHooks: ScreenHooks,
+    barcodeInPlace: suspend (Perk) -> Boolean = { false },
 ) : ActionExecutor {
     private val app = context.applicationContext as EveApp
     private val contacts = Contacts(context)
@@ -35,7 +37,7 @@ class AndroidActionExecutor(
     private val perks = PerkHandler { app.perks }
     private val screen = ScreenHandler(context, launcher, settings, screenHooks)
 
-    private val barcodes = BarcodeHandler(context, launcher, settings, { app.perks }, screenHooks.routines) { screen.run(Action.RunRoutine(it)) }
+    private val barcodes = BarcodeHandler(context, launcher, settings, { app.perks }, screenHooks.routines, barcodeInPlace) { screen.run(Action.RunRoutine(it)) }
 
     private val guard = ActionGuard(
         security = securityProvider,

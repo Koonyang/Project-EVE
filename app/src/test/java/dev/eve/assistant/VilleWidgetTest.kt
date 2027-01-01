@@ -113,6 +113,53 @@ class VilleWidgetTest {
         }
     }
 
+    /** 바코드는 바 안에 뜨고, 새로 시키면 사라지며, 누르면 큰 화면이 열린다. */
+    @Test fun barcodeShowsInsideTheBar() {
+        val perk = eve.core.perk.Perk("c", eve.core.perk.PerkKind.entries.first(), "빵집", "", code = eve.core.perk.Barcode("CODE_128", "12345678"))
+        open().use { s ->
+            s.onActivity { assertTrue(app.controller.stage!!.barcode(perk)) }
+            compose.waitForIdle()
+            s.onActivity { assertEquals(1f, it.window.attributes.screenBrightness) }
+            compose.onNodeWithText("1234 5678").assertExists()
+            s.onActivity { app.controller.stage!!.clear() }
+            compose.waitForIdle()
+            compose.onNodeWithText("1234 5678").assertDoesNotExist()
+            s.onActivity { assertEquals(-1f, it.window.attributes.screenBrightness); app.controller.stage!!.barcode(perk) }
+            compose.waitForIdle()
+            compose.onNodeWithText("1234 5678").performClick()
+            compose.waitForIdle()
+            s.onActivity { assertEquals(ComponentName(app, dev.eve.assistant.perk.BarcodeActivity::class.java), shadowOf(it).nextStartedActivity.component) }
+        }
+        assertEquals(null, app.controller.stage)
+    }
+
+    @Test fun toolResultBecomesACard() {
+        app.lifeLog.replace(eve.core.life.LifeBook())
+        app.lifeLog.run(eve.core.Action.LogEntry(eve.core.life.LifeKind.SPEND, "점심", "9천 원", eve.core.life.SpendCategory.FOOD))
+        app.lifeLog.run(eve.core.Action.LogEntry(eve.core.life.LifeKind.SPEND, "택시", "3천 원", eve.core.life.SpendCategory.TRANSPORT))
+        val card = eve.core.life.LifeText.card(app.lifeLog.book.value!!, eve.core.life.LifeQuery(eve.core.life.LifeKind.SPEND, eve.core.life.LifePeriod.Named.THIS_MONTH), java.time.LocalDate.now())!!
+        open().use { s ->
+            s.onActivity { app.controller.stage!!.card(card) }
+            compose.waitForIdle()
+            compose.onNodeWithText("12,000원").assertExists()
+            compose.onNodeWithText("교통").assertExists()
+        }
+    }
+
+    @Test fun longAnswerOpensUpInFull() {
+        ShadowSpeechRecognizer.reset()
+        open().use { s ->
+            val long = (1..12).joinToString("\n") { "${it}번째 줄" } // 테스트에서는 글자 폭이 없어 줄바꿈으로 늘린다
+            waitUntil("듣기 시작") { ShadowSpeechRecognizer.getLatestSpeechRecognizer() != null }
+            shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).triggerOnError(android.speech.SpeechRecognizer.ERROR_NO_MATCH)
+            compose.waitForIdle()
+            s.onActivity { app.controller.notice(long) }
+            compose.waitForIdle()
+            compose.onNodeWithText(long).assertExists()
+            compose.onNodeWithText("빌레").assertExists()
+        }
+    }
+
     @Test fun tappingOutsideClosesIt() {
         open().use { s ->
             compose.waitForIdle()

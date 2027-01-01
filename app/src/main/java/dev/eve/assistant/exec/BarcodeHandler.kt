@@ -31,6 +31,8 @@ class BarcodeHandler(
     private val settings: SecureSettings,
     private val store: () -> PerkStore,
     private val routines: () -> List<Routine>,
+    /** 지금 떠 있는 바에 띄웠으면 true. */
+    private val inPlace: suspend (Perk) -> Boolean,
     private val runRoutine: suspend (name: String) -> String,
 ) {
     suspend fun run(action: Action.Barcodes): String = when (action) {
@@ -49,7 +51,8 @@ class BarcodeHandler(
     }
 
     /** null이면 성공. */
-    private suspend fun open(p: Perk): String? = launcher.start(BarcodeActivity.intent(context, p.id), launches = true)?.let { "오류: $it" }
+    private suspend fun open(p: Perk): String? =
+        if (inPlace(p)) null else launcher.start(BarcodeActivity.intent(context, p.id), launches = true)?.let { "오류: $it" }
 
     private suspend fun inApp(p: Perk): String {
         val app = matchApp(p.app ?: p.name, launcher.apps())
