@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.withClip
 import androidx.core.graphics.withTranslation
 import dev.eve.assistant.EveApp
 import dev.eve.assistant.card.VilleFaceArt
@@ -266,16 +267,17 @@ private fun Mochi(bar: StretchBar, stretch: Animatable<Float, AnimationVector1D>
             look.animateTo(9f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse))
         } else look.animateTo(0f, tween(200))
     }
-    /** 얼굴 그림과 같은 빛: 위에 맺힌 하이라이트, 아래에서 올라오는 하늘색. 위에서 아래로 0~1. 그릴 때마다 몸 높이에 맞춰 늘인다. */
+    /** 테두리에만 비치는 색. 얼굴 그림(ville_body)의 가운데 세로줄에서 땄다. 위에서 아래로 0~1. 그릴 때마다 몸 높이에 맞춰 늘인다. */
     val shade = remember {
         LinearGradient(0f, 0f, 0f, 1f,
-            intArrayOf(0xFFE9E8E5.toInt(), android.graphics.Color.WHITE, 0xFFF0EFEC.toInt(), 0xFFD5DBDD.toInt(), 0xFFAFC3CD.toInt()),
+            intArrayOf(0xFFF2F2F1.toInt(), 0xFFF7F7F6.toInt(), 0xFFEAEAE9.toInt(), 0xFFC4D4DE.toInt(), 0xFFB7C9D5.toInt()),
             floatArrayOf(0f, 0.14f, 0.5f, 0.86f, 1f), Shader.TileMode.CLAMP)
     }
     val body = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = shade } }
     val fit = remember { Matrix() }
     val path = remember { Path() }
     val belly = remember { Path() }
+    val whole = remember { Path() }
     Canvas(Modifier.fillMaxSize()) {
         val s = bar.shapeAt(stretch.value, stretch.velocity)
         val size = s.head.r / VilleFaceArt.RADIUS
@@ -293,7 +295,6 @@ private fun Mochi(bar: StretchBar, stretch: Animatable<Float, AnimationVector1D>
             val n = it.nativeCanvas
             val x = s.head.x - size / 2
             val y = s.head.y - size * VilleFaceArt.CENTER_Y
-            val open = stretch.value.coerceIn(0f, 1f)
             // 귀는 몸의 양 끝에 하나씩 붙어 있어, 몸이 늘어나면 꼬리 쪽 귀가 끌려간다.
             for (end in listOf(s.head, s.tail)) {
                 val left = (end === s.head) != bar.faceOnRight
@@ -301,12 +302,15 @@ private fun Mochi(bar: StretchBar, stretch: Animatable<Float, AnimationVector1D>
                 // 위로 늘어나면 귀도 위로 올라간다.
                 n.withTranslation(end.x - side / 2, end.y - side * VilleFaceArt.CENTER_Y - if (down) 0f else more) { VilleFaceArt.ears(this, side, left, !left) }
             }
-            n.drawPath(path, body)
-            n.drawPath(belly, body)
-            n.drawCircle(s.head.x, s.head.y, s.head.r, body)
+            whole.rewind()
+            whole.addCircle(s.head.x, s.head.y, s.head.r, Path.Direction.CW)
+            whole.op(path, Path.Op.UNION)
+            if (more > 0.5f) whole.op(belly, Path.Op.UNION)
+            n.drawPath(whole, body) // 매끈한 테두리. 안쪽은 아래에서 얼굴과 같은 재질로 덮는다.
+            n.withClip(whole) {
+                VilleFaceArt.body(this, RectF(minOf(s.head.x - s.head.r, s.tail.x - s.tail.r), top, maxOf(s.head.x + s.head.r, s.tail.x + s.tail.r), top + 2 * s.head.r + more), s.head.r)
+            }
             n.withTranslation(x, y) {
-                // 위젯일 땐 둥근 구슬, 늘어날수록 바와 한 몸.
-                VilleFaceArt.ball(this, size, (1 - open) * (1 - open))
                 VilleFaceArt.visor(this, size, eyes, look.value)
             }
         }

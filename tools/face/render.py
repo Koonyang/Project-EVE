@@ -60,7 +60,7 @@ def shade(n, albedo, rough, coat, ao):
     key = np.clip((dot(n, unit(rgb(*KEY))) + .28) / 1.28, 0, 1)[..., None] ** 1.25
     rim = np.clip(dot(n, unit(rgb(*RIM))), 0, 1)[..., None]
     up = np.clip(-n[..., 1:2], 0, 1) ** 1.5
-    hemi = mix(rgb(.20, .205, .22), rgb(.36, .362, .37), (n[..., 1:2] + 1) / 2)
+    hemi = mix(rgb(.42, .435, .46), rgb(.64, .64, .645), (n[..., 1:2] + 1) / 2)
     light = hemi + key * rgb(.62, .605, .58) + rim * rgb(.10, .13, .17) + up * rgb(.06, .19, .27)
     return albedo * light * ao + (env(refl, rough) * (.05 + .25 * fres) + env(refl, .05) * fres * coat) * ao ** .7
 
@@ -70,7 +70,7 @@ def bump(n, h, k):
     return unit(n - k * np.stack([gx, -gy, 0 * gx], -1))
 
 
-CERAMIC = rgb(.90, .885, .86)
+CERAMIC = rgb(.93, .925, .91)
 GRAIN = noise(.22, 1)          # 무광 도자기의 고운 알갱이
 WAVE = noise(5, 2)             # 손으로 빚은 듯한 아주 옅은 굴곡
 
@@ -95,6 +95,8 @@ SPHERE = unit(np.stack([X / R, -Y / R, nz], -1))
 ball_n = bump(bump(SPHERE, GRAIN, .006), WAVE, .05)
 edge = mix(1, .80, step(.80, 1., rr / R))[..., None]
 ball = shade(ball_n, CERAMIC * (1 + .010 * GRAIN[..., None]), .34 + .02 * np.clip(WAVE, -2, 2), .55, edge)
+# 늘어나는 바의 몸. 알갱이가 있으면 늘어나며 잔줄이 되니 매끈하게 한다.
+smooth = shade(SPHERE, CERAMIC, .34, .55, edge)
 ball_a = np.clip((R - rr) * K / SS + .5, 0, 1)
 
 # ---- 바이저: 몸에 드리운 그늘 → 깎인 테두리 → 유리 ----
@@ -158,18 +160,19 @@ for deg in (-56, 36):
     ears[o], ears_a[o] = col[o], 1
 
 
-def save(name, col, alpha, folder):
+def save(name, col, alpha, folder, lossless=False):
     c = srgb(film(col)) * alpha[..., None]
     box = lambda m: m.reshape(OUT, SS, OUT, SS, -1).mean((1, 3))
     c, al = box(c), box(alpha)
     c = np.where(al > 1e-4, c / np.maximum(al, 1e-4), 0)
     im = np.concatenate([c, al], -1) * 255
-    im[..., :3] += np.random.default_rng(3).uniform(-.5, .5, im.shape[:2])[..., None]  # 띠 무늬 방지
-    Image.fromarray(np.clip(im + .5, 0, 255).astype(np.uint8), "RGBA").save(folder / f"{name}.webp", quality=92, method=6, exact=False)
+    if not lossless: im[..., :3] += np.random.default_rng(3).uniform(-.5, .5, im.shape[:2])[..., None]  # 띠 무늬 방지
+    Image.fromarray(np.clip(im + .5, 0, 255).astype(np.uint8), "RGBA").save(folder / f"{name}.webp", quality=92, method=6, exact=False, lossless=lossless)
 
 
 folder = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parents[2] / "app/src/main/res/drawable-nodpi"
 folder.mkdir(parents=True, exist_ok=True)
 save("ville_ears", ears, ears_a, folder)
 save("ville_ball", ball, ball_a, folder)
+save("ville_body", smooth, ball_a, folder, lossless=True)
 save("ville_visor", visor, visor_a, folder)

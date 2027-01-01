@@ -14,6 +14,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withRotation
 import androidx.core.graphics.withTranslation
 import dev.eve.assistant.R
+import kotlin.math.roundToInt
 
 /** 앱 아이콘과 같은 빌레 얼굴. 앱 화면, 카드, 알림이 모두 이 그림을 쓴다. */
 object VilleFaceArt {
@@ -33,6 +34,8 @@ object VilleFaceArt {
     /** 재질을 미리 계산해 둔 그림(tools/face/render.py). 눈은 움직여서 여기서 그린다. */
     private var earsArt: Bitmap? = null
     private var ballArt: Bitmap? = null
+    /** 몸과 같지만 알갱이가 없다. 늘려 그리는 데 쓴다. */
+    private var bodyArt: Bitmap? = null
     private var visorArt: Bitmap? = null
 
     /** 앱이 켜질 때 한 번 부른다. 부르기 전에는 눈만 그려진다. */
@@ -43,6 +46,7 @@ object VilleFaceArt {
         fun art(id: Int) = BitmapFactory.decodeResource(context.resources, id)?.apply { setHasMipMap(true) }
         earsArt = art(R.drawable.ville_ears)
         ballArt = art(R.drawable.ville_ball)
+        bodyArt = art(R.drawable.ville_body)
         visorArt = art(R.drawable.ville_visor)
     }
 
@@ -66,6 +70,27 @@ object VilleFaceArt {
 
     @Synchronized
     fun ball(c: Canvas, size: Float, alpha: Float = 1f) = c.art(ballArt, size, alpha = alpha)
+
+    /**
+     * 몸을 [box]만큼 늘여 그린다. 네 귀퉁이는 구체를 넷으로 자른 것이고 그 사이만 늘어나서, 얼마나 늘어나도 얼굴과 색이 이어진다.
+     * [r]은 귀퉁이의 반지름.
+     */
+    @Synchronized
+    fun body(c: Canvas, box: RectF, r: Float) {
+        val b = bodyArt ?: return
+        layer.alpha = 255
+        val (cx, cy, br) = Triple(b.width / 2, (b.height * CENTER_Y).roundToInt(), (b.width * RADIUS).roundToInt())
+        // 이음매가 벌어지지 않게 픽셀에 맞춘다.
+        fun cuts(from: Float, to: Float) = ((from + to) / 2).let { mid ->
+            listOf(from, minOf(from + r, mid), maxOf(to - r, mid), to).map { it.roundToInt() }
+        }
+        val (xs, ys) = cuts(box.left, box.right) to cuts(box.top, box.bottom)
+        val sx = listOf(cx - br to cx, cx to cx + 1, cx to cx + br)
+        val sy = listOf(cy - br to cy, cy to cy + 1, cy to cy + br)
+        for (i in 0..2) for (j in 0..2) if (xs[i] < xs[i + 1] && ys[j] < ys[j + 1]) {
+            c.drawBitmap(b, Rect(sx[i].first, sy[j].first, sx[i].second, sy[j].second), Rect(xs[i], ys[j], xs[i + 1], ys[j + 1]), layer)
+        }
+    }
 
     @Synchronized
     fun visor(c: Canvas, size: Float, eyes: Float = 1f, look: Float = 0f) {
