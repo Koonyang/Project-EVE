@@ -14,6 +14,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 object MicShare {
     const val INTERPRET = "interpret"
     const val SHEET = "sheet"
+    const val WIDGET = "widget"
 
     /** 마이크를 써야 해서 이름 호출 대기를 쉬게 하는 화면들. */
     internal val holders = MutableStateFlow<Set<String>>(emptySet())

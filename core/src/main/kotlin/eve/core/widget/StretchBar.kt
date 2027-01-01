@@ -1,0 +1,70 @@
+package eve.core.widget
+
+import kotlin.math.abs
+
+/** 화면 위의 네모(px). */
+data class Box(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    val width get() = right - left
+    val height get() = bottom - top
+    val centerX get() = (left + right) / 2
+}
+
+/** 빌레의 둥근 몸(px). */
+data class Ball(val x: Float, val y: Float, val r: Float)
+
+/**
+ * 늘어난 바의 한순간. 머리([head])는 늘 동그랗고 꼬리([tail])가 떡처럼 끌려 나간다.
+ * [neck]은 가운데의 반폭: 몸보다 작으면 허리가 잘록하고, 같으면 곧은 바다.
+ */
+data class StretchShape(val head: Ball, val tail: Ball, val neck: Float)
+
+/** 1x1 위젯의 빌레가 4x1 바로 늘어나는 모양. 진행([shapeAt]의 p)은 0이 위젯, 1이 바. */
+class StretchBar private constructor(private val from: Ball, private val head: Ball, private val tail: Ball) {
+    /** 다 늘어났을 때의 자리. */
+    val box = Box(minOf(head.x, tail.x) - head.r, head.y - head.r, maxOf(head.x, tail.x) + head.r, head.y + head.r)
+    /** 얼굴이 오른쪽 끝에 있는지(위젯이 화면 오른쪽에 있을 때). */
+    val faceOnRight = tail.x < head.x
+
+    /** [velocity]는 p가 1초에 변하는 양. 빠를수록 허리가 가늘어진다. */
+    fun shapeAt(p: Float, velocity: Float): StretchShape {
+        val t = when {
+            p < 0 -> 0f
+            p > 1 -> 1 + (p - 1) * OVERSHOOT // 화면 밖으로 튀어 나가지 않게 덜 출렁인다
+            else -> p
+        }
+        val h = mix(from, head, t.coerceAtMost(1f))
+        val pinch = (abs(velocity) * PINCH_PER_SPEED).coerceAtMost(MAX_PINCH)
+        val end = mix(from, tail, t)
+        return StretchShape(h, Ball(end.x, h.y, h.r * (1 - pinch * 0.4f)), h.r * (1 - pinch))
+    }
+
+    companion object {
+        private const val OVERSHOOT = 0.3f
+        private const val PINCH_PER_SPEED = 0.07f
+        private const val MAX_PINCH = 0.55f
+        private const val MARGIN = 14f
+        private const val MIN_HEIGHT = 56f
+        private const val MIN_WIDTH = 280f
+        private const val MAX_WIDTH = 420f
+
+        /** [cell]은 위젯 한 칸, [ball]은 그 안의 몸, [safe]는 상태줄 등을 뺀 화면. [dp]는 1dp의 px. */
+        fun of(cell: Box, ball: Ball, safe: Box, dp: Float): StretchBar {
+            val margin = MARGIN * dp
+            val r = maxOf(ball.r, MIN_HEIGHT * dp / 2)
+            val width = (cell.width * 4).coerceIn(MIN_WIDTH * dp, MAX_WIDTH * dp).coerceAtMost(safe.width - 2 * margin)
+            val onRight = ball.x > safe.centerX + 1
+            val wanted = if (onRight) ball.x + r - width else ball.x - r
+            val left = wanted.coerceIn(safe.left + margin, safe.right - margin - width)
+            val y = ball.y.coerceIn(safe.top + r, maxOf(safe.top + r, safe.bottom - r))
+            val near = Ball(left + r, y, r)
+            val far = Ball(left + width - r, y, r)
+            return if (onRight) StretchBar(ball, far, near) else StretchBar(ball, near, far)
+        }
+
+        /** 답을 다 보고 나서 저절로 줄어들기까지. 길수록 오래 둔다. */
+        fun holdMs(text: String): Long = (3_000L + text.length * 70L).coerceAtMost(12_000L)
+
+        private fun mix(a: Ball, b: Ball, t: Float) = Ball(mix(a.x, b.x, t), mix(a.y, b.y, t), mix(a.r, b.r, t))
+        private fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
+    }
+}

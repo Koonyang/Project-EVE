@@ -1,0 +1,115 @@
+package dev.eve.assistant.widget
+
+import android.Manifest
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
+import dev.eve.assistant.EveApp
+import dev.eve.assistant.MainActivity
+import dev.eve.assistant.ui.EveTheme
+import dev.eve.assistant.voice.VoiceHelper
+import dev.eve.assistant.wake.MicShare
+import eve.core.widget.Box
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+/**
+ * 홈 위젯에서 늘어나는 말하기 바. 위젯은 스스로 커질 수 없어서, 투명한 창을 위젯 자리에 겹쳐 놓고 여기서 그린다.
+ * 대화는 앱·어시스턴트 창과 같은 것을 이어 쓴다.
+ */
+class VilleBarActivity : ComponentActivity() {
+    private val app get() = application as EveApp
+    private lateinit var voice: VoiceHelper
+    private var closing by mutableStateOf(false)
+    private var started = false
+    /** 거절하면 듣기를 시작하며 허용하는 방법을 알려 준다. */
+    private val askMic = registerForActivityResult(ActivityResultContracts.RequestPermission()) { listen() }
+    private val widgetId get() = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(bars, bars)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        app.controller.stopScreen()
+        voice = VoiceHelper(this, app.controller)
+        lifecycleScope.launch { app.controller.launched.collect { finish() } }
+        // 듣기를 시작하기 전에 잡아 둬야 마이크 권한 안내 같은 첫 말을 놓치지 않는다.
+        val before = app.controller.messages.value.lastOrNull()
+        val cell = intent.sourceBounds?.let { Box(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) }
+        setContent {
+            EveTheme {
+                BackHandler { close() }
+                VilleBar(
+                    app, voice, cell, before, closing,
+                    onShown = { VilleWidget.showFace(this, widgetId, false) },
+                    onClose = ::close,
+                    onClosed = ::finish,
+                    onOpenApp = { startActivity(Intent(this, MainActivity::class.java)); finish() },
+                )
+            }
+        }
+    }
+
+    /** 듣기와 읽기를 멈추고 줄어든다. 하던 일은 이어서 한다(어시스턴트 창을 닫을 때와 같다). */
+    private fun close() {
+        if (closing) return
+        closing = true
+        voice.detach()
+        VilleWidget.showFace(this, widgetId, true)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        MicShare.hold(MicShare.WIDGET, true)
+        app.gate.setUiVisible(true)
+        voice.attach()
+        if (!started) {
+            started = true
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen()
+            else askMic.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    /** 위젯을 누른 것이 곧 말하겠다는 뜻이다. 앞서 시킨 일이 아직 안 끝났으면 끝나는 대로 듣는다. */
+    private fun listen() {
+        lifecycleScope.launch {
+            app.controller.busy.first { !it }
+            voice.speaking.first { !it }
+            if (!closing) voice.startListening()
+        }
+    }
+
+    override fun onStop() {
+        voice.detach()
+        app.gate.setUiVisible(false)
+        MicShare.hold(MicShare.WIDGET, false)
+        super.onStop()
+        finish()
+    }
+
+    override fun onDestroy() {
+        VilleWidget.showFace(this, widgetId, true)
+        voice.shutdown()
+        super.onDestroy()
+    }
+
+    companion object {
+        fun intent(context: Context, widgetId: Int): Intent = Intent(context, VilleBarActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+    }
+}

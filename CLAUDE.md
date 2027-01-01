@@ -6,6 +6,7 @@ OpenAI 호환 클라우드 AI를 안드로이드 기본 비서로 쓰는 개인�
 - `core/` — 순수 Kotlin/JVM(안드로이드 의존 없음). 판단 로직·AI 호출·도구·직렬화 모델. 테스트도 되도록 여기 (`core/src/test`, JUnit5 + kotlin.test, MockWebServer).
 - `app/` — 안드로이드(Compose) 셸: 서비스·UI·실행기. 패키지 `dev.eve.assistant`. 안드로이드에 붙는 흐름(대화·읽기·이름 호출·화면)은 `app/src/test`에 Robolectric + JUnit4로 테스트한다. 앱은 `TestApp`, 기다릴 땐 `waitUntil`.
 - `app/wake/`: `WakeService`(언제 들을지) → `WakeListener`(호출어) → `WakeConversation`(목소리 대화). 폰 상황은 `WakeSignals`, 알림은 `WakeNotices`, 마이크 나눠 쓰기는 `MicShare`.
+- `app/widget/`: 홈 위젯. `VilleWidget`(1x1 얼굴) → `VilleBarActivity`(위젯 자리에 겹치는 투명 창) → `VilleBar`(그리기). 모양 계산은 `core/widget/StretchBar`.
 - AI 도구 추가: ① `core/Action.kt`에 동작 한 줄 ② `core/tools/XxxTools.kt`에 정의(설명·인자·잠금 규칙·확인 문구·사용 기록) ③ `app/exec/XxxHandler.kt`에 실행. 새 묶음·단독 정의만 `ToolCatalog.tools`에도 넣는다. 빠뜨리면 `ToolCatalogTest`나 컴파일이 잡는다.
 - 답을 앱이 만드는 곳: `QuickReply`(알람·타이머·기기·앱 열기 하나만 시키면 AI를 다시 안 부르고 답함. 실행 결과 글은 `QuickReply.Result`에서만 만든다), `ClaimCheck`(도구 없이 "했어요"라고 하면 한 번 다시 시킴). 애매하면 AI에 넘기는 쪽으로 둔다. 찾기만 하는 도구를 새로 만들면 `ClaimCheck.LOOKUPS`에도 넣는다.
 - 이름으로 찾는 도구가 못 찾으면 "없음"만 돌려주지 말고 `Near`로 가진 것을 보여 줘 AI가 뜻으로 고르게 한다. 지우거나 고치는 도구면 `Near.askFirst`를 쓰고 `GuessGuard.target`에도 넣는다. 줄임말을 규칙이나 프롬프트 예문으로 하나씩 늘리지 않는다.

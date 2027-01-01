@@ -110,6 +110,28 @@
             </intent-filter>
         </activity>
 
+        <!-- 홈 위젯에서 늘어나는 말하기 바. 화면을 돌리면 위젯 자리가 바뀌므로 다시 만들지 않고 닫는다. -->
+        <activity
+            android:name=".widget.VilleBarActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="dev.eve.assistant.bar"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboard|keyboardHidden|density|fontScale|locale|layoutDirection"
+            android:theme="@style/VilleBar" />
+
+        <receiver
+            android:name=".widget.VilleWidget"
+            android:exported="false"
+            android:label="@string/widget_ville">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/ville_widget" />
+        </receiver>
+
         <service
             android:name=".perk.BarcodeTile"
             android:exported="true"

@@ -32,18 +32,34 @@ object VilleFaceArt {
     private val earInner = Path().apply { moveTo(-4f, -6f); quadTo(-4f, -20f, 0f, -24f); quadTo(4f, -20f, 4f, -6f); close() }
 
     /** [size]px 정사각형에 그린다. [eyes]는 눈을 뜬 정도(1이 보통), [look]은 눈길(좌우). 여러 스레드에서 불려도 된다. */
-    @Synchronized
     fun draw(c: Canvas, size: Float, eyes: Float = 1f, look: Float = 0f) {
-        val saved = c.save()
-        // 원점은 구체 가운데. 귀까지 들어가게 조금 내려 그린다.
-        c.translate(size / 2, size * 0.56f)
-        c.scale(size / SIDE, size / SIDE)
-        for (side in listOf(-56f, 36f)) c.withRotation(side) { withTranslation(0f, -60f) {
+        ears(c, size)
+        ball(c, size)
+        visor(c, size, eyes, look)
+    }
+
+    /** 구체 가운데의 높이와 반지름. 그림 한 변에 대한 비율이다. */
+    const val CENTER_Y = 0.56f
+    const val RADIUS = 70f / SIDE
+
+    /** 몸이 따로 늘어나는 곳([dev.eve.assistant.widget.VilleBar])은 귀 → 몸 → 눈 순서로 나눠 그린다. */
+    @Synchronized
+    fun ears(c: Canvas, size: Float, left: Boolean = true, right: Boolean = true) = c.centered(size) {
+        for (side in listOfNotNull((-56f).takeIf { left }, 36f.takeIf { right })) withRotation(side) { withTranslation(0f, -60f) {
             drawPath(earOuter, paint(0xFFE2E0DA.toInt()))
             drawPath(earInner, paint(0xFF0E1016.toInt()))
         } }
-        c.drawCircle(0f, 0f, 70f, porcelain)
-        c.withTranslation(7f, -6f) { withRotation(-9f) {
+    }
+
+    @Synchronized
+    fun ball(c: Canvas, size: Float, alpha: Float = 1f) = c.centered(size) {
+        porcelain.alpha = (alpha * 255).toInt().coerceIn(0, 255)
+        drawCircle(0f, 0f, 70f, porcelain)
+    }
+
+    @Synchronized
+    fun visor(c: Canvas, size: Float, eyes: Float = 1f, look: Float = 0f) = c.centered(size) {
+        withTranslation(7f, -6f) { withRotation(-9f) {
             drawRoundRect(-53f, -30f, 53f, 28f, 26f, 26f, paint(0xFFB8B4AB.toInt()))
             drawRoundRect(-51f, -28f, 51f, 26f, 24f, 24f, visor)
             for (x in listOf(-13f, 21f)) {
@@ -53,7 +69,15 @@ object VilleFaceArt {
                 bar(x + look, 8f, (h - 6f).coerceAtLeast(1.5f), 0xFFE6F5FF.toInt())
             }
         } }
-        c.restoreToCount(saved)
+    }
+
+    /** 원점은 구체 가운데. 귀까지 들어가게 조금 내려 그린다. */
+    private inline fun Canvas.centered(size: Float, block: Canvas.() -> Unit) {
+        val saved = save()
+        translate(size / 2, size * CENTER_Y)
+        scale(size / SIDE, size / SIDE)
+        block()
+        restoreToCount(saved)
     }
 
     private fun Canvas.bar(x: Float, w: Float, h: Float, color: Int) {

@@ -51,6 +51,8 @@ object EveIcons {
     val Back = icon("back", "M19 12H5M11 6L5 12L11 18")
     val Plus = icon("plus", "M12 5V19M5 12H19")
     val Close = icon("close", "M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5")
+    /** 크게 열기. */
+    val Expand = icon("expand", "M14 4.5H19.5V10M19.5 4.5L13.5 10.5M10 19.5H4.5V14M4.5 19.5L10.5 13.5")
     val Check = icon("check", "M5 12.5L10 17.5L19 7")
     val Play = icon("play", "M8 6.6V17.4A1.2 1.2 0 0 0 9.8 18.4L18.4 13A1.2 1.2 0 0 0 18.4 11L9.8 5.6A1.2 1.2 0 0 0 8 6.6Z")
     val Settings = icon("settings", gear(), circle(12.0, 12.0, 2.8))
