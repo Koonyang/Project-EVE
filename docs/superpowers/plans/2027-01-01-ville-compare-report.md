@@ -332,7 +332,7 @@ class CompareReports(private val app: EveApp, private val settings: SecureSettin
 - `work`: `withTimeout(5분)`. `attempt >= 2`면 조사하지 않고 실패를 알린다(처음 0, 다시 한 번 1). 예외는 삼켜 실패 알림으로 바꾸되 작업 취소는 던진다. `TimeoutCancellationException`은 `시간이 너무 오래 걸려 멈췄어요`.
 - 알림 태그 `compare`. 성공은 id = `report.id.hashCode()`, 제목 `{a} vs {b}`, 글은 결론, 잠금화면 제목 `비교 레포트가 나왔어요`, 버튼 [레포트 보기]·[닫기]. 실패는 id 0, 제목 `비교를 못 끝냈어요`, 글은 까닭, 잠금화면도 같은 제목, 버튼 [닫기].
 - 저장에 실패하면 레포트가 나왔다고 하지 않고 실패를 알린다.
-- 이 Task에서 [레포트 보기]는 `VilleNotices.openApp`을 연다. Task 7에서 바꾼다.
+- 이 Task에서 [레포트 보기]는 `VilleNotices.openApp`을 연다. Task 8에서 바꾼다.
 
 - [ ] **Step 1: 실패하는 테스트**
 
