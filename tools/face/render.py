@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from scipy.ndimage import distance_transform_edt as edt, gaussian_filter as blur
+from studio import CERAMIC, env, film, mix, rgb, shade, srgb, step, unit
 
 SIDE, OUT, SS = 176, 528, 3
 N = OUT * SS
@@ -20,50 +21,9 @@ X = (xx + .5) / K - SIDE / 2
 Y = (yy + .5) / K - SIDE * .56  # 아래가 +
 
 
-def unit(v): return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-6)
-def step(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
-def mix(a, b, t): return a + (b - a) * t
-def rgb(*c): return np.array(c, float)
-def dot(a, b): return np.sum(a * b, -1)
-def srgb(c): c = np.clip(c, 0, 1); return np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
-def film(c): return np.where(c < .7, c, .7 + .3 * (1 - np.exp(-(c - .7) / .3)))  # 밝은 곳이 하얗게 뭉개지지 않게
-
-
 def noise(sigma, seed):
     n = blur(np.random.default_rng(seed).standard_normal((N, N)), sigma * K)
     return n / n.std()
-
-
-# ---- 스튜디오 조명: 왼쪽 위 큰 소프트박스, 오른쪽 뒤 차가운 띠, 아래에서 올라오는 하늘색 빛 ----
-def area(d, at, w, h, rough):
-    f = unit(rgb(*at)); u = unit(np.cross([0, 1, 0], f)); v = np.cross(f, u)
-    z = dot(d, f); s = .03 + rough * .9
-    a, b = dot(d, u) / np.maximum(z, .05), dot(d, v) / np.maximum(z, .05)
-    m = step(w + s, w - s, np.abs(a)) * step(h + s, h - s, np.abs(b))
-    return (m * step(0, .25, z) / (1 + rough * 2.2))[..., None]
-
-
-KEY, RIM = (-.52, .66, .58), (.93, .12, -.2)
-TOP = (-.47, .86, -.12)  # 이마에 맺히는 소프트박스
-
-
-def env(d, rough):
-    sky = mix(rgb(.16, .17, .19), rgb(.62, .64, .68), step(-.7, .9, d[..., 1])[..., None])
-    return (sky + area(d, KEY, .42, .34, rough) * rgb(2.4, 2.35, 2.2) + area(d, TOP, .40, .30, rough) * rgb(21, 20.5, 19.5) + area(d, RIM, .16, 1.1, rough) * rgb(2.6, 3.1, 3.8)
-            + area(d, (-.1, -.93, .1), 1., .5, rough + .2) * rgb(.6, 1.25, 1.75))
-
-
-def shade(n, albedo, rough, coat, ao):
-    """거친 바탕 + 얇은 유약. coat는 유약의 세기."""
-    v = rgb(0, 0, 1)
-    refl = 2 * n[..., 2:3] * n - v
-    fres = .04 + .96 * (1 - np.clip(n[..., 2:3], 0, 1)) ** 5
-    key = np.clip((dot(n, unit(rgb(*KEY))) + .28) / 1.28, 0, 1)[..., None] ** 1.25
-    rim = np.clip(dot(n, unit(rgb(*RIM))), 0, 1)[..., None]
-    up = np.clip(-n[..., 1:2], 0, 1) ** 1.5
-    hemi = mix(rgb(.42, .435, .46), rgb(.64, .64, .645), (n[..., 1:2] + 1) / 2)
-    light = hemi + key * rgb(.62, .605, .58) + rim * rgb(.10, .13, .17) + up * rgb(.06, .19, .27)
-    return albedo * light * ao + (env(refl, rough) * (.05 + .25 * fres) + env(refl, .05) * fres * coat) * ao ** .7
 
 
 def bump(n, h, k):
@@ -71,7 +31,6 @@ def bump(n, h, k):
     return unit(n - k * np.stack([gx, -gy, 0 * gx], -1))
 
 
-CERAMIC = rgb(.93, .925, .91)
 GRAIN = noise(.22, 1)          # 무광 도자기의 고운 알갱이
 WAVE = noise(5, 2)             # 손으로 빚은 듯한 아주 옅은 굴곡
 
