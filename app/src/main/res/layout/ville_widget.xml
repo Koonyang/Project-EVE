@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- centerInside: 칸이 커도 그림을 56dp보다 키우지 않아 앱 아이콘과 크기가 맞는다. -->
 <ImageView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/satellite"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:contentDescription="@string/widget_ville"
-    android:padding="6dp"
-    android:scaleType="fitCenter"
+    android:padding="2dp"
+    android:scaleType="centerInside"
     android:src="@drawable/ville_satellite" />
