@@ -266,10 +266,11 @@ private fun Mochi(bar: StretchBar, stretch: Animatable<Float, AnimationVector1D>
             look.animateTo(9f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse))
         } else look.animateTo(0f, tween(200))
     }
-    /** 위에서 아래로 0~1. 그릴 때마다 몸 높이에 맞춰 늘인다. */
+    /** 얼굴 그림과 같은 빛: 위에 맺힌 하이라이트, 아래에서 올라오는 하늘색. 위에서 아래로 0~1. 그릴 때마다 몸 높이에 맞춰 늘인다. */
     val shade = remember {
         LinearGradient(0f, 0f, 0f, 1f,
-            intArrayOf(android.graphics.Color.WHITE, 0xFFF4F3EF.toInt(), 0xFFD6D3CB.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            intArrayOf(0xFFE9E8E5.toInt(), android.graphics.Color.WHITE, 0xFFF0EFEC.toInt(), 0xFFD5DBDD.toInt(), 0xFFAFC3CD.toInt()),
+            floatArrayOf(0f, 0.14f, 0.5f, 0.86f, 1f), Shader.TileMode.CLAMP)
     }
     val body = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = shade } }
     val fit = remember { Matrix() }
@@ -305,7 +306,7 @@ private fun Mochi(bar: StretchBar, stretch: Animatable<Float, AnimationVector1D>
             n.drawCircle(s.head.x, s.head.y, s.head.r, body)
             n.withTranslation(x, y) {
                 // 위젯일 땐 둥근 구슬, 늘어날수록 바와 한 몸.
-                VilleFaceArt.ball(this, size, 1 - open)
+                VilleFaceArt.ball(this, size, (1 - open) * (1 - open))
                 VilleFaceArt.visor(this, size, eyes, look.value)
             }
         }

@@ -37,6 +37,7 @@ open class EveApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        dev.eve.assistant.card.VilleFaceArt.load(this)
         crashes.install()
         backup.recover() // 되돌리다 앱이 죽었으면 원래대로. 다른 기능이 시작되기 전에.
         dev.eve.assistant.call.SirenSound.restore(this) // 울리다 앱이 죽었으면 볼륨을 되돌린다
