@@ -74,7 +74,7 @@ class VilleWidgetTest {
             waitUntil("듣기 시작") { ShadowSpeechRecognizer.getLatestSpeechRecognizer() != null }
             shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer()).triggerOnReadyForSpeech(android.os.Bundle())
             compose.waitForIdle()
-            compose.onNodeWithText("듣는 중… 말하세요").assertExists()
+            compose.onNodeWithText("빌레가 강철 귀를 쫑긋 세우는 중…").assertExists()
         }
     }
 

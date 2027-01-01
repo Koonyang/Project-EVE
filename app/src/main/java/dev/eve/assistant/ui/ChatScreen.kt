@@ -233,7 +233,7 @@ private fun Composer(
             Box(Modifier.fillMaxWidth().heightIn(min = 24.dp)) {
                 if (input.isEmpty()) {
                     Text(when (mic) {
-                        MicState.LISTENING -> "듣는 중… 말하세요"
+                        MicState.LISTENING -> "빌레가 강철 귀를 쫑긋 세우는 중…"
                         MicState.PREPARING -> "마이크 준비 중…"
                         MicState.OFF -> "빌레에게 말하기…"
                     }, color = EveColors.SubText, style = MaterialTheme.typography.bodyLarge)

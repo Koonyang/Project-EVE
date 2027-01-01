@@ -182,7 +182,7 @@ private fun Stretched(
         else -> null
     }
     val text = when {
-        mic == MicState.LISTENING -> "듣는 중… 말하세요"
+        mic == MicState.LISTENING -> "빌레가 강철 귀를 쫑긋 세우는 중…"
         mic == MicState.PREPARING -> "마이크 준비 중…"
         ask != null -> "이대로 할까요?"
         busy -> draft ?: last?.text ?: "생각 중…"
