@@ -37,7 +37,7 @@ class CompareScreenTest {
 
     @Before fun setUp() {
         FakeKeyStore.install()
-        app.compare.store.book.value?.reports?.forEach { app.compare.store.remove(it.id) }
+        app.compare.store.book.value.reports.forEach { app.compare.store.remove(it.id) }
     }
 
     private val full = compareReport("full").copy(
@@ -94,7 +94,7 @@ class CompareScreenTest {
             compose.onNodeWithText("사용자 평가").assertExists()
             compose.onNodeWithText("삭제").performScrollTo().performClick()
             compose.onNodeWithText("지우기").performClick()
-            waitUntil("지워짐") { compose.waitForIdle(); app.compare.store.book.value!!.reports.isEmpty() }
+            waitUntil("지워짐") { compose.waitForIdle(); app.compare.store.book.value.reports.isEmpty() }
             compose.waitForIdle()
             compose.onNodeWithText("아직 비교한 것이 없어요. \"에어팟이랑 버즈 비교해 줘\"라고 해 보세요.").assertExists()
         }

@@ -3,6 +3,7 @@ package eve.core.compare
 import eve.core.ChatApiException
 import eve.core.ChatClient
 import eve.core.ChatMessage
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -13,11 +14,11 @@ class CompareWriter(private val client: ChatClient) {
     /** 쓰지 못해도 표는 살린다. */
     suspend fun write(r: CompareReport): CompareReport {
         val table = CompareText.table(r)
-        val o = ask(r, table) ?: return r.copy(conclusion = PLAIN)
+        val o = withTimeoutOrNull(LIMIT_MS) { ask(r, table) } ?: return r.copy(conclusion = PLAIN)
         // 출처 번호까지 아는 숫자로 치면 "3배" 같은 말이 통과한다.
         val known = listOf(table.replace(MARK, ""), r.a.name, r.b.name, r.focus.joinToString(" ")).joinToString("\n")
         fun ok(text: String?, max: Int) = text?.replace("*", "")?.trim()
-            ?.takeIf { it.isNotEmpty() && it.length <= max && "최저가" !in it && numbersKnown(it, known) }
+            ?.takeIf { it.isNotEmpty() && it.length <= max && "최저가" !in it && numbersKnown(it.replace(OF_FIVE, ""), known) }
         val numbers = r.sources.map { it.n }.toSet()
         val written = o.objects("sections")
         return r.copy(
@@ -67,6 +68,9 @@ class CompareWriter(private val client: ChatClient) {
 """.trim()
 
     private companion object {
+        /** 조사까지 합친 시간 제한보다 짧아야 표가 남는다. */
+        const val LIMIT_MS = 90_000L
+        val OF_FIVE = Regex("5점\\s*만점")
         const val RECOMMEND = "recommend"
         const val MAX_CONCLUSION = 300
         const val MAX_SECTION = 500

@@ -26,7 +26,7 @@ private val CLOSED = listOf("coupang.com", "shopping.naver.com", "smartstore.nav
 
 private fun hostOf(url: String) = url.toHttpUrlOrNull()?.host?.trimEnd('.')?.removePrefix("www.")
 
-internal fun mayRead(url: String): Boolean = hostOf(url)?.let { h -> CLOSED.none { h == it || h.endsWith(".$it") } } ?: false
+fun mayRead(url: String): Boolean = hostOf(url)?.let { h -> CLOSED.none { h == it || h.endsWith(".$it") } } ?: false
 
 /** 정해진 순서로 두 대상을 똑같이 조사한다: 검색 → 읽기 → 값 뽑기 → 대조 → 쓰기. */
 class CompareResearch(

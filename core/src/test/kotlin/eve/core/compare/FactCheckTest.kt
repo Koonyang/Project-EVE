@@ -89,4 +89,54 @@ class FactCheckTest {
         assertFalse(numbersKnown("9,900원", "29,900원"))
         assertTrue(numbersKnown("숫자 없음", ""))
     }
+
+    private fun prices(name: String, text: String, quote: String, s: SourceText) = FactCheck.side(name, price(text, quote), listOf(s), emptyList(), true)!!.prices.map { it.won }
+    private fun sold(name: String, title: String, text: String = "판매가 129,000원") = prices(name, "129,000원", "129,000원", src(text, title)).isNotEmpty()
+
+    @Test fun accessoriesAndUsedAreDropped() {
+        for (t in listOf("갤럭시 버즈 프로 케이스", "버즈 프로 이어팁", "버즈 프로 중고")) assertFalse(sold("버즈 프로", t), t)
+        assertFalse(sold("버즈 프로", "버즈 프로", "전용 케이스 129,000원"))
+        assertTrue(sold("버즈 프로", "버즈 프로", "케이스 9,000원 본품 129,000원"))
+        assertTrue(sold("에어팟 프로 2", "에어팟 프로 2세대 MagSafe 충전 케이스"), "본품 이름에 든 말")
+        assertTrue(sold("버즈 프로 케이스", "버즈 프로 케이스"), "케이스를 비교할 때")
+    }
+    @Test fun otherModelsAreDropped() {
+        assertFalse(sold("갤럭시 S25", "갤럭시 S25 울트라"))
+        assertFalse(sold("갤럭시 S25", "갤럭시 S25+ 256GB"))
+        assertFalse(sold("갤럭시 버즈3", "갤럭시 버즈3 프로"))
+        assertFalse(sold("에어팟 프로 2", "에어팟 프로 1세대"))
+        assertFalse(sold("아이폰 16", "아이폰 15", "판매가 129,000원, 16GB 메모리 160,000원"))
+        assertFalse(sold("에어팟 프로 2", "갤럭시 버즈 프로 2"))
+        assertTrue(sold("갤럭시 S25", "갤럭시 S25, S25 울트라 가격"))
+    }
+    @Test fun sameModelWrittenDifferently() {
+        assertTrue(sold("소니 WH-1000XM5", "SONY WH-1000XM5"))
+        assertTrue(sold("소니 WH-1000XM5", "소니 WH1000XM5"))
+        assertTrue(sold("갤럭시 버즈3 프로", "버즈3 프로 블랙"))
+        assertTrue(sold("갤럭시 버즈3 프로", "삼성 갤럭시 버즈 3 프로"))
+        assertTrue(sold("에어팟 프로 2세대", "에어팟 프로 2"))
+        assertTrue(sold("갤럭시 S25", "갤럭시S25 129,000원"))
+    }
+
+    @Test fun moneyThatIsNotThePriceIsDropped() {
+        for (t in listOf("월 렌탈료 129,000원", "월 최대 129,000원", "월납 129,000원", "12개월 할부 129,000원", "129,000원/월", "129,000원 x 12개월",
+            "129,000원씩", "배송비 129,000원", "할인 -129,000원", "129,000원 할인", "129,000원 적립")) assertFalse(sold("버즈 프로", "버즈 프로", t), t)
+        for (t in listOf("할인가 129,000원", "129,000원 12개월 무이자", "129,000원 배송비 무료", "1월 129,000원", "쿠폰할인가 129,000원"))
+            assertTrue(sold("버즈 프로", "버즈 프로", t), t)
+    }
+    @Test fun partOfAKoreanAmountIsDropped() {
+        assertEquals(emptyList(), prices("버즈 프로", "9천원", "9천원", src("지금 2만9천원")))
+        assertEquals(emptyList(), prices("버즈 프로", "9,900원", "9,900원", src("지금 1만 9,900원")))
+    }
+
+    @Test fun titleCanBeQuoted() = assertEquals(listOf(129_000L), prices("버즈 프로", "129,000원", "버즈 프로 129,000원", src("무료배송", "버즈 프로 129,000원")))
+    @Test fun spacingInPricesIsIgnored() {
+        assertEquals(listOf(29_900L), prices("버즈 프로", "29,900원", "29,900 원", src("판매가 29,900 원")))
+        assertEquals(listOf(29_900L), prices("버즈 프로", "KRW 29,900", "KRW 29,900", src("KRW 29,900")))
+    }
+    @Test fun ratingWrittenWithPoint() {
+        assertEquals(4.6, check(rating("4.6점", "별점 4.6점"), src("별점 4.6점")).rating?.stars)
+        assertEquals(4.6, check(rating("4.6/5", "별점 4.6/5"), src("별점 4.6/5")).rating?.stars)
+        for (t in listOf("평점 4.6점/10점", "평점 4.6점 / 10", "평점 4.6점 (만점 10점)")) assertNull(check(rating("4.6", t), src(t)).rating, t)
+    }
 }

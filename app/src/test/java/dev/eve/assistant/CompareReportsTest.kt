@@ -76,7 +76,7 @@ class CompareReportsTest {
     @Test fun finishedReportIsSavedAndNotified() {
         val c = good()
         runBlocking { c.work(ask, 0) }
-        assertEquals(listOf("r1"), c.store.book.value!!.reports.map { it.id })
+        assertEquals(listOf("r1"), c.store.book.value.reports.map { it.id })
         val n = notes().single()
         assertEquals("버즈 vs 에어팟" to "버즈가 통화에 나아요.", n.title() to n.text())
         assertEquals("비교 레포트가 나왔어요", n.publicVersion.title())
@@ -89,21 +89,23 @@ class CompareReportsTest {
         assertFalse("버즈" in file.readText())
     }
 
-    @Test fun brokenFileIsNotOverwritten() {
+    /** 깨진 파일 때문에 영영 못 쓰게 되지 않는다. 깨진 것은 옆에 남긴다. */
+    @Test fun brokenFileIsSetAside() {
         file.writeText("깨짐")
         val c = good()
-        assertNull(c.store.book.value)
-        assertTrue(runBlocking { c.start(ask) }.startsWith("오류"))
+        assertTrue(c.store.book.value.reports.isEmpty())
         runBlocking { c.work(ask, 0) }
-        assertEquals("깨짐", file.readText())
-        assertEquals("비교를 못 끝냈어요", notes().single().title())
+        assertEquals(listOf("r1"), good().store.book.value.reports.map { it.id })
+        val bad = java.io.File(file.parentFile, "compare.bad")
+        assertEquals("깨짐", bad.readText())
+        bad.delete()
     }
 
     @Test fun failureTellsWhy() {
         val c = reports { throw WebSearchException("이번 달 검색 한도를 다 썼어요") }
         runBlocking { c.work(ask, 0) }
         assertEquals("이번 달 검색 한도를 다 썼어요", notes().single().text())
-        assertTrue(c.store.book.value!!.reports.isEmpty())
+        assertTrue(c.store.book.value.reports.isEmpty())
     }
 
     @Test fun unexpectedErrorIsToldToo() {

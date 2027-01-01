@@ -55,6 +55,8 @@ class PageReader(
     private val isAllowed: (InetAddress) -> Boolean = ::isPublicAddress,
     private val maxBytes: Long = 2_000_000,
     private val maxChars: Int = 6000,
+    /** 읽어도 되는 주소인지. 옮겨 간 주소도 본다. */
+    private val mayRead: (String) -> Boolean = { true },
 ) {
     // 프록시를 타면 대상 주소를 프록시가 풀어서 DNS 검사를 건너뛴다 → 직접 연결만.
     private val client = http.newBuilder()
@@ -88,6 +90,7 @@ class PageReader(
             repeat(MAX_REDIRECTS + 1) {
                 if (u.scheme != "http" && u.scheme != "https") return NOT_HTTP
                 if (!literalAllowed(u.host)) return BLOCKED
+                if (!mayRead(u.toString())) return "읽지 않는 사이트예요"
                 val req = Request.Builder().url(u).header("User-Agent", WEB_UA).header("Accept", "text/html,text/plain;q=0.9").build()
                 val r = client.newCall(req).await()
                 val next = r.takeIf { it.isRedirect }?.header("Location")?.let { r.request.url.resolve(it) }

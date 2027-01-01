@@ -25,6 +25,7 @@ import eve.core.compare.CompareReport
 import eve.core.compare.CompareResearch
 import eve.core.compare.CompareText
 import eve.core.compare.CompareWriter
+import eve.core.compare.mayRead
 import eve.core.web.PageReader
 import eve.core.web.TavilySearch
 import java.util.UUID
@@ -52,7 +53,7 @@ class CompareReports(private val app: EveApp, private val settings: SecureSettin
         val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).build()
         val client = chatClientFor(settings.baseUrl, settings.apiKey, settings.model, settings.fallbackModel)
         CompareResearch(
-            TavilySearch(http, settings.tavilyKey), PageReader(http)::read, client, CompareWriter(client)::write,
+            TavilySearch(http, settings.tavilyKey), PageReader(http, mayRead = ::mayRead)::read, client, CompareWriter(client)::write,
             now = System::currentTimeMillis, id = { UUID.randomUUID().toString() },
         )
     }
@@ -60,7 +61,6 @@ class CompareReports(private val app: EveApp, private val settings: SecureSettin
     /** 조사를 걸어 두고 바로 답한다. */
     suspend fun start(ask: CompareAsk): String = withContext(Dispatchers.IO) {
         if (settings.tavilyKey.isBlank()) return@withContext "오류: 검색 키가 없음. 설정 > 웹 검색에서 Tavily 키를 넣어 달라고 안내해"
-        if (store.book.value == null) return@withContext "오류: 비교 레포트 파일을 열 수 없음"
         val wm = WorkManager.getInstance(app)
         if (wm.getWorkInfosForUniqueWork(WORK).get().any { !it.state.isFinished })
             return@withContext "오류: 다른 비교를 아직 하는 중. 끝나면 알려준다고 안내해"

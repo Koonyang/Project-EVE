@@ -41,9 +41,12 @@ class VoiceHelper(context: Context, private val controller: ChatController, priv
     }
     private val draftHook: (String?) -> Unit = reader::draft
 
+    private val idleHook: () -> Boolean = { !_speaking.value && _mic.value == MicState.OFF }
+
     fun attach() {
         controller.onReply = replyHook
         controller.onDraft = draftHook
+        controller.voiceIdle = idleHook
     }
 
     fun detach() {
@@ -52,6 +55,7 @@ class VoiceHelper(context: Context, private val controller: ChatController, priv
         _speaking.value = false
         if (controller.onDraft === draftHook) controller.onDraft = null
         if (controller.onReply === replyHook) controller.onReply = null
+        if (controller.voiceIdle === idleHook) controller.voiceIdle = null
     }
 
     fun toggleMic() {

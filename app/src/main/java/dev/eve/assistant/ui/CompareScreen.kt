@@ -75,11 +75,7 @@ private fun whenText(at: Long) = WHEN.format(Instant.ofEpochMilli(at).atZone(Zon
 fun CompareScreen(app: EveApp, modifier: Modifier = Modifier) {
     val book by app.compare.store.book.collectAsState()
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
-    val reports = book?.reports
-    if (reports == null) {
-        Text("비교 레포트 파일을 열 수 없어요.", modifier, color = MaterialTheme.colorScheme.error)
-        return
-    }
+    val reports = book.reports
     val report = reports.find { it.id == opened }
     BackHandler(enabled = report != null) { opened = null }
     when {

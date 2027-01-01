@@ -78,4 +78,18 @@ class CompareWriterTest {
     }
 
     @Test fun markdownIsRemoved() = runTest { assertFalse("*" in write(reply(conclusion = "**버즈**가 나아요.")).conclusion) }
+
+    @Test fun sameNumberWrittenDifferentlyIsKept() = runTest {
+        val r = sampleReport(b = Side("에어팟", rating = Rating(4.0, 100, 3)))
+        val text = "에어팟은 5점 만점에 4점이에요."
+        assertEquals(text, write(reply(conclusion = text), r).conclusion)
+    }
+
+    /** 글쓰기가 늦어도 조사한 표는 남는다. */
+    @Test fun slowWritingKeepsTheTable() = runTest {
+        val slow = object : eve.core.ChatClient {
+            override suspend fun complete(messages: List<eve.core.ChatMessage>, tools: List<eve.core.ToolSpec>): eve.core.ChatMessage = kotlinx.coroutines.awaitCancellation()
+        }
+        assertEquals(sampleReport().copy(conclusion = plain), CompareWriter(slow).write(sampleReport()))
+    }
 }

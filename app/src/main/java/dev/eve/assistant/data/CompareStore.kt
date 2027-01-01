@@ -13,15 +13,13 @@ import kotlinx.coroutines.flow.asStateFlow
 class CompareStore(context: Context, private val settings: SecureSettings) {
     private val file = File(context.applicationContext.filesDir, "compare.enc")
 
-    private val _book = MutableStateFlow(if (file.exists()) read(file) else ReportBook())
-    /** null이면 파일이 깨져 열 수 없다. 이때는 새로 적지 않는다. */
-    val book: StateFlow<ReportBook?> = _book.asStateFlow()
+    /** 깨진 파일은 옆에 치워 두고 새로 시작한다. */
+    private val _book = MutableStateFlow(if (!file.exists()) ReportBook() else read(file) ?: ReportBook().also { file.renameTo(File(file.parentFile, "compare.bad")) })
+    val book: StateFlow<ReportBook> = _book.asStateFlow()
 
-    fun get(id: String): CompareReport? = _book.value?.reports?.find { it.id == id }
-    @Synchronized fun add(r: CompareReport) = save(opened().add(r))
-    @Synchronized fun remove(id: String) = save(opened().remove(id))
-
-    private fun opened() = _book.value ?: throw IOException("비교 레포트 파일을 열 수 없음")
+    fun get(id: String): CompareReport? = _book.value.reports.find { it.id == id }
+    @Synchronized fun add(r: CompareReport) = save(_book.value.add(r))
+    @Synchronized fun remove(id: String) = save(_book.value.remove(id))
 
     private fun save(b: ReportBook) {
         val tmp = File(file.parentFile, file.name + ".tmp")

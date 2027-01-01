@@ -45,9 +45,8 @@ class CompareReportActivity : ComponentActivity() {
                         SubTopBar("비교 레포트", ::finish)
                         val book by app.compare.store.book.collectAsState()
                         val content = Modifier.weight(1f).padding(horizontal = 20.dp, vertical = 16.dp)
-                        val report = book?.reports?.find { it.id == id }
+                        val report = book.reports.find { it.id == id }
                         when {
-                            book == null -> Text("비교 레포트 파일을 열 수 없어요.", content)
                             report == null -> Text("지운 레포트예요.", content)
                             else -> CompareReportView(app, report, onDeleted = ::finish, content)
                         }

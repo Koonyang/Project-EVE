@@ -321,13 +321,16 @@ class ChatController(
         }
     }
 
+    /** 읽지도 듣지도 않는 중인지. 목소리를 맡은 화면이 넣는다. */
+    var voiceIdle: (() -> Boolean)? = null
+
     /**
      * 뒤에서 하던 일의 결과를 들려준다. 끼어들게 되면(답하는 중, 이름 호출 대화, 녹음 중) 하지 않는다.
      * 잠겼거나 보는 화면이 없을 때도 하지 않는다. 들려줬으면 true. 메인 스레드에서 부른다.
      */
     fun announce(text: String): Boolean {
         val say = onReply ?: return false
-        if (_busy.value || handsFreeActive || !gate.uiVisible) return false
+        if (_busy.value || handsFreeActive || !gate.uiVisible || voiceIdle?.invoke() == false) return false
         if (appContext.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false) return false
         if (appContext.getSystemService(android.media.AudioManager::class.java)?.activeRecordingConfigurations?.isNotEmpty() == true) return false
         history += ChatMessage("assistant", text)

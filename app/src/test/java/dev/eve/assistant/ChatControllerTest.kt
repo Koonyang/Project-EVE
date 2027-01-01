@@ -284,6 +284,10 @@ class ChatControllerTest {
             assertEquals(false, c.announce("x"), "이름 호출 대화 중")
             c.handsFreeActive = false
 
+            c.voiceIdle = { false }
+            assertEquals(false, c.announce("x"), "앞 답을 읽거나 들을 준비를 하는 중")
+            c.voiceIdle = null
+
             val lock = shadowOf(app.getSystemService(android.app.KeyguardManager::class.java))
             lock.setKeyguardLocked(true)
             assertEquals(false, c.announce("x"), "잠김")
