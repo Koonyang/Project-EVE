@@ -28,9 +28,11 @@ import dev.eve.assistant.wake.MicShare
 import eve.core.card.BarCard
 import eve.core.perk.Perk
 import eve.core.widget.Box
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 홈 위젯에서 늘어나는 말하기 바. 위젯은 스스로 커질 수 없어서, 투명한 창을 위젯 자리에 겹쳐 놓고 여기서 그린다.
@@ -44,6 +46,11 @@ class VilleBarActivity : ComponentActivity() {
     /** 위젯 얼굴의 자리를 정확히 아는지. */
     private var exact = false
     private var leaving = false
+    /**
+     * 창이 다 열렸는지. 전환을 꺼도 삼성 홈은 창을 작게 줄였다 키우며 열어서, 그 전에 그리면
+     * 위젯 얼굴 옆에 작은 빌레가 하나 더 보인다. 그동안은 비워 둔다.
+     */
+    private val opened = CompletableDeferred<Unit>()
     /** 바를 그리는지. 안 그리는 동안에도 누르는 것은 받는다. */
     private var shown by mutableStateOf(false)
     private var panel by mutableStateOf<BarPanel?>(null)
@@ -79,10 +86,15 @@ class VilleBarActivity : ComponentActivity() {
             overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
             overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
         }
-        // 자리를 정확히 알면 겹쳐 그린 뒤에 위젯 얼굴을 끈다([coverFace]). 모르면 위젯 얼굴이 사라진 뒤에 그린다.
-        if (exact) shown = true else {
-            VilleWidget.showFace(this, widgetId, false)
-            lifecycleScope.launch { delay(SWAP_MS); shown = true }
+        lifecycleScope.launch {
+            withTimeoutOrNull(OPEN_MS) { opened.await() }
+            if (closing) return@launch
+            // 자리를 정확히 알면 겹쳐 그린 뒤에 위젯 얼굴을 끈다([coverFace]). 모르면 위젯 얼굴이 사라진 뒤에 그린다.
+            if (!exact) {
+                VilleWidget.showFace(this@VilleBarActivity, widgetId, false)
+                delay(SWAP_MS)
+            }
+            if (!closing) shown = true
         }
         setContent {
             EveTheme {
@@ -98,6 +110,11 @@ class VilleBarActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onEnterAnimationComplete() {
+        super.onEnterAnimationComplete()
+        opened.complete(Unit)
     }
 
     /** 바가 위젯 얼굴을 덮었으니 이제 끈다. 먼저 끄면 창이 그려지기 전까지 얼굴이 사라졌다 튀어나온다. */
@@ -131,10 +148,10 @@ class VilleBarActivity : ComponentActivity() {
                 // 같은 자리에 겹쳐 있으니 위젯 얼굴이 켜진 뒤 사라지면 깜빡이지 않는다.
                 VilleWidget.showFace(this@VilleBarActivity, widgetId, true)
                 delay(SWAP_MS)
-            } else {
-                shown = false
-                delay(FRAME_MS)
             }
+            // 창이 줄어들며 닫혀도 작은 빌레가 보이지 않게 비우고 사라진다.
+            shown = false
+            delay(FRAME_MS)
             finish()
         }
     }
@@ -185,6 +202,8 @@ class VilleBarActivity : ComponentActivity() {
     companion object {
         /** 위젯 얼굴을 켜고 끄는 것이 홈 화면에 나타나기까지. */
         private const val SWAP_MS = 120L
+        /** 창이 다 열렸다는 알림을 기다리는 가장 긴 시간. 안 오면 그냥 그린다. */
+        private const val OPEN_MS = 900L
         /** 빈 화면이 한 번 그려지기까지. */
         private const val FRAME_MS = 34L
 

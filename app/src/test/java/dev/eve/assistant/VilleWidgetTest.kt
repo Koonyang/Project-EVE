@@ -177,6 +177,9 @@ class VilleWidgetTest {
             fun alpha() = (shadowOf(manager).getViewFor(id).findViewById<View>(R.id.ville_face) as ImageView).imageAlpha
             open(id).use { s ->
                 tick()
+                assertEquals("창이 열리는 동안", 255, alpha())
+                s.onActivity { it.onEnterAnimationComplete() }
+                tick()
                 compose.waitForIdle()
                 assertEquals("늘어난 동안", 0, alpha())
                 compose.onNode(androidx.compose.ui.test.hasClickAction() and hasLabel("닫기")).performClick()
