@@ -50,6 +50,7 @@ internal val MENU = listOf(
         MenuItem(15, EveIcons.Chart, "생활 기록", "지출·몸무게·운동 보기와 고치기, 결제 문자 자동 기록"),
         MenuItem(16, EveIcons.Ticket, "혜택 지갑", "쿠폰·멤버십·카드 혜택, 주문 화면에서 알려주기"),
         MenuItem(11, EveIcons.Search, "웹 검색", "Tavily 검색 키"),
+        MenuItem(18, EveIcons.Chart, "비교 레포트", "두 가지를 조사해 비교한 것 보기·지우기"),
         MenuItem(14, EveIcons.ThumbDown, "틀린 답 모음", "틀렸다고 누르거나 고쳐 말한 답 보기·복사"),
         MenuItem(7, EveIcons.Server, "엑시옴", "분석 서버 연결, 사용 단계·기록"),
     )),
@@ -122,6 +123,7 @@ fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit
             15 -> LifeLogScreen(app, content)
             16 -> PerkScreen(app, content)
             17 -> TicketProbeScreen(app, content)
+            18 -> CompareScreen(app, content)
             14 -> MistakesScreen(app.controller.mistakes, content)
             else -> UpdateScreen(app, content)
         } }

@@ -1,5 +1,6 @@
 package dev.eve.assistant.compare
 
+import android.app.PendingIntent
 import android.content.Context
 import android.os.Build
 import android.util.Log
@@ -94,10 +95,16 @@ class CompareReports(private val app: EveApp, private val settings: SecureSettin
         }
     }
 
-    private fun done(r: CompareReport) {
+    /** 레포트와 그 알림을 지운다. */
+    fun delete(id: String) {
+        store.remove(id)
+        VilleNotices.cancel(app, TAG, id.hashCode())
+    }
+
+    internal fun done(r: CompareReport) {
         val id = r.id.hashCode()
         val title = CompareText.title(r)
-        val open = VilleNotices.openApp(app)
+        val open = PendingIntent.getActivity(app, id, CompareReportActivity.intent(app, r.id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         VilleNotices.post(app, VilleChannel.COMPARE, TAG, id,
             VilleNotices.builder(app, VilleChannel.COMPARE, title, r.conclusion, "비교 레포트가 나왔어요").setContentIntent(open),
             title, r.conclusion, listOf(VilleNotices.close(TAG, id), VilleNotices.press("레포트 보기", TAG, id, open)))
