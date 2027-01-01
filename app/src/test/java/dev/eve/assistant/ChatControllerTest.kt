@@ -236,6 +236,31 @@ class ChatControllerTest {
         assertEquals("최서율 말이에요?", c.messages.value.last().text)
     }
 
+    /** 잘못 들은 검색어를 AI가 고쳐 찾으면, 다음에 또 잘못 들었을 때 그 이름을 알려 준다. */
+    @Test fun correctedSearchHelpsNextTime() {
+        app.settings.talkMemoryEnabled = true
+        fun hear(t: String) { c.send(eve.core.voice.Heard(t)); waitUntil("답") { !c.busy.value } }
+        server.enqueue(answer(call("search_in_app", """{"app":"유튜브","query":"침착맨"}""")))
+        server.enqueue(answer(text("침착맨으로 찾았어요")))
+        hear("유튜브에서 침착멘 찾아줘")
+        val first = server.takeRequest().body.readUtf8()
+        assertTrue("실제 이름으로 고쳐서" in first && "→" !in first)
+        assertTrue("침착맨" in app.vocabulary.hints(onDevice = false))
+        server.takeRequest()
+        server.enqueue(answer(text("네")))
+        hear("침착멘 새 영상 뭐야")
+        assertTrue("침착맨\\\"(전에 찾은 말)" in server.takeRequest().body.readUtf8())
+    }
+
+    /** 연락처 이름은 폰 안에서만 도는 인식기에만 준다. */
+    @Test fun contactNamesStayOnThePhone() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.READ_CONTACTS)
+        org.robolectric.Robolectric.setupContentProvider(FakeContacts::class.java, "com.android.contacts")
+        app.vocabulary.refresh()
+        waitUntil("연락처 읽기") { "최서율" in app.vocabulary.hints(onDevice = true) }
+        assertTrue("최서율" !in app.vocabulary.hints(onDevice = false))
+    }
+
     /** 잠긴 화면에서 누가 불렀는지 모르면 문자를 못 보내고 기억도 AI에 안 넘긴다. */
     @Test fun lockedPhoneKeepsSecrets() {
         c.memory.add("엄마 생일은 5월")

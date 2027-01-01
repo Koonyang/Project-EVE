@@ -20,7 +20,7 @@ enum class MicState { OFF, PREPARING, LISTENING }
  * handsFree: 답변을 항상 읽고, 다 읽으면 다시 듣는다. 아무 말 없으면 onIdle.
  */
 class VoiceHelper(context: Context, private val controller: ChatController, private val handsFree: Boolean = false) {
-    private val input = SpeechInput(context)
+    private val input = SpeechInput(context).also { (context.applicationContext as? dev.eve.assistant.EveApp)?.vocabulary?.refresh() }
     private val speaker = Speaker(context, controller.settings)
     private val scope = MainScope()
     private var startJob: Job? = null

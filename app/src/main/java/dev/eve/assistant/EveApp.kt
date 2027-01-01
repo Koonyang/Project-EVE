@@ -28,6 +28,7 @@ open class EveApp : Application() {
     val tickets by lazy { dev.eve.assistant.ticket.TicketWatcher(this, settings) }
     val ticketProbe by lazy { dev.eve.assistant.ticket.TicketProbe(this) }
     val noticeSuggestions by lazy { dev.eve.assistant.aware.NoticeSuggestions() }
+    val vocabulary by lazy { dev.eve.assistant.voice.Vocabulary(this) }
     val controller by lazy { ChatController(this, settings, gate, routines, MainScope(), axiom = axiom) }
 
     /** 화면이 닫혀도 끝까지 해야 하는 짧은 일(제안 저장 등). */

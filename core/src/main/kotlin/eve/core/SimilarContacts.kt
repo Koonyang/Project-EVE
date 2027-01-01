@@ -48,7 +48,7 @@ object SimilarContacts {
     }
 
     /** 한글을 첫소리·가운뎃소리·끝소리로 푼다. 첫소리와 끝소리는 다른 글자로 두고, 띄어쓰기와 기호는 뺀다. */
-    private fun jamo(s: String): String = buildString {
+    internal fun jamo(s: String): String = buildString {
         for (c in s.lowercase()) {
             if (c in '가'..'힣') {
                 val i = c - '가'

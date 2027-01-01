@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """빌레 얼굴의 재질을 계산해 app의 그림 층(귀·몸·바이저)으로 저장한다. 눈은 움직여서 앱이 그린다.
+앱 아이콘에 쓸 눈까지 그린 얼굴은 docs/ville-face.png로 저장한다(아이콘 굽기: tools/icons/render-launcher.js).
 
 모양과 좌표는 VilleFaceArt.kt와 같다(한 변 176, 원점은 구체 가운데). 바꾸면 둘 다 바꾼다.
 필요: pip install numpy scipy pillow / 실행: python3 tools/face/render.py
@@ -176,3 +177,30 @@ save("ville_ears", ears, ears_a, folder)
 save("ville_ball", ball, ball_a, folder)
 save("ville_body", smooth, ball_a, folder, lossless=True)
 save("ville_visor", visor, visor_a, folder)
+
+
+# ---- 앱 아이콘용 얼굴. 눈은 VilleFaceArt.visor와 같게 그린다 ----
+def over(dst, color, alpha):
+    dst[..., :3] = dst[..., :3] * (1 - alpha[..., None]) + np.array(color) / 255 * alpha[..., None]  # 미리 곱한 색
+    dst[..., 3] = dst[..., 3] * (1 - alpha) + alpha
+
+
+def eye(x, w, h):
+    r = min(w, h) / 2
+    qx, qy = np.abs(VX - x) - (w / 2 - r), np.abs(VY + 2) - (h / 2 - r)
+    d = np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - r
+    return np.clip(-d * K / SS + .5, 0, 1)
+
+
+face = np.zeros((N, N, 4))
+for col, al in ((ears, ears_a), (ball, ball_a), (visor, visor_a)):
+    over(face, srgb(film(col)) * 255, al)
+iris = mix(rgb(0xBF, 0xE2, 0xFF), rgb(0x6D, 0xB8, 0xF8), np.clip((VY + 15) / 26, 0, 1)[..., None])
+for x in (-13, 21):
+    for i in range(7, 0, -1): over(face, (0xA1, 0xD1, 0xFC), eye(x, 14 + i * 2, 26 + i * 2) * 0x12 / 255)
+    over(face, iris, eye(x, 14, 26))
+    over(face, (0xEA, 0xF6, 0xFF), eye(x, 8, 20))
+face = face.reshape(OUT, SS, OUT, SS, 4).mean((1, 3))
+face[..., :3] /= np.maximum(face[..., 3:], 1e-4)
+docs = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).parents[2] / "docs"
+Image.fromarray(np.clip(face * 255 + .5, 0, 255).astype(np.uint8), "RGBA").save(docs / "ville-face.png", optimize=True)
