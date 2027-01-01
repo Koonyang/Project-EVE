@@ -85,4 +85,10 @@ class BarCardsTest {
     }
 
     @Test fun plainWordsStayPlain() = assertNull(card(Action.SetTimer(60, null), "타이머 60초 시작"))
+
+    @Test fun comparingShowsThatItStarted() {
+        val a = Action.CompareReport("버즈", "에어팟", emptyList(), true)
+        assertEquals(BarCard("비교 레포트", "조사 시작", listOf(BarRow("버즈"), BarRow("에어팟"))), card(a, "버즈, 에어팟 비교를 시작했어요. 찾아보고 알려줄게요."))
+        assertNull(card(a, "오류: 검색 키가 없음"))
+    }
 }

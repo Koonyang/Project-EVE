@@ -1,7 +1,6 @@
 package dev.eve.assistant.data
 
 import android.content.Context
-import android.util.Base64
 import eve.core.Action
 import eve.core.life.LifeBook
 import eve.core.life.LifeDesk
@@ -9,20 +8,13 @@ import eve.core.life.LifeEntry
 import eve.core.life.LifeLog
 import java.io.File
 import java.io.IOException
-import java.security.SecureRandom
 import java.time.LocalDate
 import java.util.UUID
-import javax.crypto.Cipher
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/**
- * 생활 기록장 파일. 첫 줄은 키스토어로 잠근 파일 키, 나머지는 그 키로 암호화한 기록이다.
- * 키스토어는 큰 데이터를 느리게 처리해서 키만 맡긴다.
- */
+/** 생활 기록장 파일. 암호화는 [sealLong]. */
 class LifeStore(context: Context, private val settings: SecureSettings) {
     private val dir = context.applicationContext.filesDir
     private val file = File(dir, "life_log.enc")
@@ -69,7 +61,7 @@ class LifeStore(context: Context, private val settings: SecureSettings) {
     private fun save(b: LifeBook, keepOld: Boolean = true) {
         val tmp = File(dir, "life_log.enc.tmp")
         try {
-            tmp.writeText(seal(b.encode()))
+            tmp.writeText(settings.sealLong(b.encode()))
             if (read(tmp) != b) throw IOException("쓴 내용이 다름")
             if (keepOld && file.exists()) file.copyTo(backup, overwrite = true)
             if (!tmp.renameTo(file)) throw IOException("이름을 바꾸지 못함")
@@ -80,22 +72,5 @@ class LifeStore(context: Context, private val settings: SecureSettings) {
         _book.value = b
     }
 
-    private fun read(f: File): LifeBook? = runCatching { LifeBook.decode(unseal(f.readText())) }.getOrNull()
-
-    private fun seal(json: String): String {
-        val key = ByteArray(32).also { SecureRandom().nextBytes(it) }
-        val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
-        return settings.seal(b64(key)) + "\n" + b64(iv + cipher(Cipher.ENCRYPT_MODE, key, iv).doFinal(json.toByteArray()))
-    }
-
-    private fun unseal(text: String): String {
-        val (sealedKey, body) = text.split('\n', limit = 2)
-        val key = Base64.decode(settings.unseal(sealedKey)!!, Base64.NO_WRAP)
-        val bytes = Base64.decode(body, Base64.NO_WRAP)
-        return String(cipher(Cipher.DECRYPT_MODE, key, bytes.copyOf(12)).doFinal(bytes, 12, bytes.size - 12))
-    }
-
-    private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
-    private fun cipher(mode: Int, key: ByteArray, iv: ByteArray) =
-        Cipher.getInstance("AES/GCM/NoPadding").apply { init(mode, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv)) }
+    private fun read(f: File): LifeBook? = runCatching { LifeBook.decode(settings.unsealLong(f.readText())) }.getOrNull()
 }

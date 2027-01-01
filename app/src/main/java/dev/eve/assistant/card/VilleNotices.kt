@@ -35,6 +35,7 @@ enum class VilleChannel(val id: String, val old: String, val label: String, val 
     PERK("ville_perk", "perks", "혜택 지갑", CardKind.ASK),
     RELAY("ville_relay", "missed_relay", "부재중 비상 안내", CardKind.ASK),
     ROUTINE("ville_routine", "routine", "루틴", CardKind.ASK),
+    COMPARE("ville_compare", "compare", "비교 레포트", CardKind.ASK),
 }
 
 /** 빌레 얼굴·색·소리를 입힌 알림과, 그와 짝인 카드. */

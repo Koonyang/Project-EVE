@@ -101,7 +101,7 @@ fun BackupSection(app: EveApp) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (val s = step) {
             Step.Home -> {
-                Text("기억·루틴·생활 기록·설정을 폰에서 잠근 뒤 올려요. API 키·대화 요약·목소리 정보는 안 담아요.",
+                Text("기억·루틴·생활 기록·혜택·비교 레포트·설정을 폰에서 잠근 뒤 올려요. API 키·대화 요약·목소리 정보는 안 담아요.",
                     style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
                 if (backup.hasKey) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -199,6 +199,8 @@ fun BackupSection(app: EveApp) {
                 if (lost > 0) Text("이 백업에 없는 생활 기록 ${lost}건은 사라져요.", color = MaterialTheme.colorScheme.error)
                 val lostPerks = remember(s) { s.opened.data.lostPerks(app.perks.book.value) }
                 if (lostPerks > 0) Text("이 백업에 없는 혜택 ${lostPerks}개는 사라져요.", color = MaterialTheme.colorScheme.error)
+                val lostReports = remember(s) { s.opened.data.lostReports(app.compare.store.book.value) }
+                if (lostReports > 0) Text("이 백업에 없는 비교 레포트 ${lostReports}개는 사라져요.", color = MaterialTheme.colorScheme.error)
                 if (s.opened.data.lifeLog == null) Text("이 백업에는 생활 기록이 없어서 폰의 기록은 그대로 둬요.", style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(enabled = !busy, onClick = {

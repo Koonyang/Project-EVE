@@ -186,4 +186,35 @@ class BackupRepositoryTest {
         repo().recover()
         assertNull(file.read())
     }
+
+    private fun reports() = app.compare.store.book.value.reports.map { it.id }
+
+    @Test fun reportsComeBackAndOldBackupsLeaveThemAlone() = runBlocking<Unit> {
+        app.compare.store.replace(eve.core.compare.ReportBook(listOf(compareReport("one"))))
+        val r = repo()
+        r.enable(CODE)
+        app.compare.store.replace(eve.core.compare.ReportBook(listOf(compareReport("two"))))
+        r.restore(r.open("b0", CODE))
+        assertEquals(listOf("one"), reports())
+        r.undo()
+        assertEquals(listOf("two"), reports())
+        phone.write(phone.read().copy(reports = null), emptySet())
+        assertEquals(listOf("two"), reports())
+    }
+
+    /** 레포트 파일이 깨진 채로는 빈 목록을 올리지 않는다. 되돌리거나 새로 시작하면 다시 올린다. */
+    @Test fun brokenReportsStopTheBackup() = runBlocking<Unit> {
+        val bad = java.io.File(app.filesDir, "compare.bad")
+        bad.writeText("깨짐")
+        try {
+            val broken = object : BackupSource by phone { override fun read() = phone.read().copy(reports = dev.eve.assistant.data.CompareStore(app, app.settings).backup()) }
+            val r = repo(broken)
+            assertThrows(BackupException::class.java) { runBlocking { r.enable(CODE) } }
+            assertTrue(vault.items.isEmpty())
+            assertTrue("비교 레포트" in r.state.value.lastError!!)
+            dev.eve.assistant.data.CompareStore(app, app.settings).startOver()
+            assertFalse(bad.exists())
+            assertEquals(BackupStep.UPLOAD, r.backupNow())
+        } finally { bad.delete() }
+    }
 }

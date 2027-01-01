@@ -48,7 +48,7 @@ class ToolsTest {
     }
 
     @Test fun catalogHasAllTools() = assertEquals(
-        setOf("save_perk", "find_perk", "remove_perk", "show_barcode", "save_barcode", "compare_barcode", "log_entry", "query_log", "edit_log", "set_alarm", "set_timer", "find_contact", "send_sms", "call", "open_app", "search_in_app", "open_url", "run_routine", "operate_screen", "remember", "forget", "calculate", "recall_memory", "look_at_screen", "device_control", "calendar_list", "calendar_add", "calendar_update", "calendar_delete", "web_search", "read_page", "travel_time", "nearby_place", "departure_alert", "departure_cancel", "ticket_watch", "ticket_list", "ticket_stop", "interpret"),
+        setOf("save_perk", "find_perk", "remove_perk", "show_barcode", "save_barcode", "compare_barcode", "log_entry", "query_log", "edit_log", "set_alarm", "set_timer", "find_contact", "send_sms", "call", "open_app", "search_in_app", "open_url", "run_routine", "operate_screen", "remember", "forget", "calculate", "recall_memory", "look_at_screen", "device_control", "calendar_list", "calendar_add", "calendar_update", "calendar_delete", "web_search", "read_page", "travel_time", "nearby_place", "departure_alert", "departure_cancel", "ticket_watch", "ticket_list", "ticket_stop", "interpret", "compare_report"),
         ToolCatalog.specs.map { it.function.name }.toSet())
 
     @Test fun parsesCalendarAdd() =
@@ -102,5 +102,15 @@ class ToolsTest {
         assertTrue(ToolParser.parse("departure_alert", """{"to":"강남역"}""").isFailure)
         assertTrue(ToolParser.parse("departure_alert", """{"to":"강남역","arrive_by":"2026-12-23"}""").isFailure)
         assertTrue(ToolParser.parse("travel_time", """{"to":"강남역","arrive_by":"2026-12-23"}""").isFailure)
+    }
+
+    @Test fun compareReport() {
+        fun parse(json: String) = ToolParser.parse("compare_report", json)
+        assertEquals(Action.CompareReport("버즈", "에어팟", listOf("통화", "배터리"), true), parse("""{"a":"버즈","b":"에어팟","focus":"통화, 배터리"}""").getOrThrow())
+        assertEquals(3, (parse("""{"a":"버즈","b":"에어팟","focus":"가,나,다,라"}""").getOrThrow() as Action.CompareReport).focus.size)
+        assertEquals(Action.CompareReport("A 요금제", "B 요금제", emptyList(), false), parse("""{"a":"A 요금제","b":"B 요금제","not_product":true}""").getOrThrow())
+        assertTrue(parse("""{"a":"버즈","b":"버즈 "}""").isFailure)
+        assertTrue(parse("""{"a":"버즈"}""").isFailure)
+        assertTrue(parse("""{"a":"${"가".repeat(61)}","b":"버즈"}""").isFailure)
     }
 }

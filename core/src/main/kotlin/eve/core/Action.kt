@@ -22,6 +22,7 @@ sealed interface Action {
     sealed interface Barcodes : Action
     sealed interface Calendar : Action
     sealed interface Web : Action
+    sealed interface Compare : Action
     sealed interface Travel : Action
     sealed interface Tickets : Action
 
@@ -88,6 +89,9 @@ sealed interface Action {
 
     data class WebSearch(val query: String, val kind: SearchKind) : Web
     data class ReadPage(val url: String) : Web
+
+    /** 둘을 조사해 레포트를 만든다. 오래 걸려서 시작만 하고 바로 답한다. product가 false면 요금제·여행지 같은 것. */
+    data class CompareReport(val a: String, val b: String, val focus: List<String>, val product: Boolean) : Compare
 
     /** arriveBy: YYYY-MM-DDTHH:mm */
     data class TravelTime(val to: String, val arriveBy: String?) : Travel

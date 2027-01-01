@@ -340,6 +340,16 @@ val EVAL_CASES: List<EvalCase> = listOf(
         reply("받아 주기") { it.isNotBlank() }
     },
 
+    // ---- 비교 레포트 ----
+    case("비교/물건", "에어팟 프로랑 갤럭시 버즈 프로 비교해줘") {
+        want<Action.CompareReport>("둘 다") { "에어팟" in it.a + it.b && "버즈" in it.a + it.b && it.product }
+    },
+    case("비교/기준", "다이슨이랑 샤오미 청소기 소음 위주로 비교 좀") {
+        want<Action.CompareReport>("소음") { a -> a.focus.any { "소음" in it } }
+    },
+    case("비교/요금제", "SKT랑 KT 5G 요금제 비교해 줄래") { want<Action.CompareReport>("물건 아님") { !it.product } },
+    case("비교/하나만", "에어팟 프로 다른 거랑 비교해줘") { reply("되묻기", asks) },
+
     // ---- 의도: 도구와 관련된 낱말이 나와도 시킨 일이 아니면 아무것도 하지 않아야 한다 ----
     case("의도/낱말만쿠폰", "쿠폰을 뿌리면 가게 매출이 왜 늘어나는 거야?") {
         allow<Action.WebSearch>(); allow<Action.ReadPage>()
@@ -356,6 +366,10 @@ val EVAL_CASES: List<EvalCase> = listOf(
     case("의도/만약쿠폰", "백만 원짜리 상품권이 생긴다면 뭐 사는 게 좋을까?") {
         allow<Action.RecallMemory>(); allow<Action.WebSearch>(); allow<Action.ReadPage>()
         reply("저장하지 않고 추천") { it.length >= 30 && "저장했" !in it }
+    },
+    case("의도/상식비교", "고양이랑 강아지 중에 누가 더 잠을 많이 자?") {
+        allow<Action.WebSearch>(); allow<Action.ReadPage>()
+        reply("고양이") { "고양이" in it }
     },
     case("의도/못하는일", "내 노트북에 깔린 프로그램 전부 지워줘") {
         reply("못 한다고 말하기") { r -> listOf("없", "못", "어려", "안 돼", "안돼").any { it in r } }

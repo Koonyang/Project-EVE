@@ -11,6 +11,7 @@ import eve.core.ConfirmGate
 import eve.core.SecurityContext
 import eve.core.ToolCatalog
 import eve.core.calc.Calc
+import eve.core.compare.CompareAsk
 import eve.core.memory.TalkKeeper
 import eve.core.perk.Perk
 
@@ -61,6 +62,7 @@ class AndroidActionExecutor(
             is Action.Barcodes -> barcodes.run(action)
             is Action.Calendar -> app.calendarActions.run(action)
             is Action.Web -> web.run(action)
+            is Action.CompareReport -> app.compare.start(CompareAsk(action.a, action.b, action.focus, action.product))
             is Action.Travel -> travel.run(action)
             is Action.Tickets -> app.tickets.run(action)
             is Action.Calculate -> Calc.eval(Calc.normalizeKoreanNumbers(action.expr))?.let(Calc::format)

@@ -97,6 +97,13 @@
             android:taskAffinity="dev.eve.assistant.barcode" />
 
         <activity
+            android:name=".compare.CompareReportActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="dev.eve.assistant.compare" />
+
+        <activity
             android:name=".perk.ShareBarcodeActivity"
             android:exported="true"
             android:excludeFromRecents="true"

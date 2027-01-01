@@ -37,7 +37,7 @@ object EveColors {
     val UserBubble = Color(0xFFF5F5F2)
     val OnUserBubble = Color(0xFF000000)
     val AccentSoft = Card
-    /** 빌레의 상징색. 보내기·듣는 중 같은 극소수 포인트에만. */
+    /** 빌레의 상징색. 보내기·듣는 중 같은 극소수 포인트와, 비교 레포트에서 오른쪽 대상을 가리킬 때만. */
     val Accent = Color(0xFFA1D1FC)
     val Text = Color(0xFFF5F5F2)
     val SubText = Color(0xFF8A8A8A)

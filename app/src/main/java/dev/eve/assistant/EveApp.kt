@@ -26,6 +26,7 @@ open class EveApp : Application() {
     val calendarActions by lazy { dev.eve.assistant.calendar.CalendarActions(this, calendar, calendarJournal, gate) }
     val departures by lazy { dev.eve.assistant.travel.DepartureAlerts(this, settings) }
     val tickets by lazy { dev.eve.assistant.ticket.TicketWatcher(this, settings) }
+    val compare by lazy { dev.eve.assistant.compare.CompareReports(this, settings) }
     val ticketProbe by lazy { dev.eve.assistant.ticket.TicketProbe(this) }
     val noticeSuggestions by lazy { dev.eve.assistant.aware.NoticeSuggestions() }
     val vocabulary by lazy { dev.eve.assistant.voice.Vocabulary(this) }

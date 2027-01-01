@@ -113,4 +113,12 @@ class PageReaderTest {
         server.enqueue(MockResponse().setResponseCode(404))
         assertEquals("페이지를 못 불러왔어요(404)", reader.read(server.url("/").toString()))
     }
+
+    /** 읽지 않기로 한 곳은 다른 주소를 거쳐서도 읽지 않는다. */
+    @Test fun doesNotFollowIntoClosedSites() = runTest {
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/closed"))
+        val r = PageReader(OkHttpClient(), isAllowed = { true }, mayRead = { "closed" !in it }).read(server.url("/a").toString())
+        assertEquals("읽지 않는 사이트예요", r)
+        assertEquals(1, server.requestCount)
+    }
 }
