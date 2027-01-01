@@ -76,18 +76,18 @@ GRAIN = noise(.22, 1)          # 무광 도자기의 고운 알갱이
 WAVE = noise(5, 2)             # 손으로 빚은 듯한 아주 옅은 굴곡
 
 # ---- 바이저 모양 ----
-a = np.radians(9)
-PX, PY = X - 7, Y + 6
-VX, VY = PX * np.cos(a) - PY * np.sin(a), PX * np.sin(a) + PY * np.cos(a)
-
-
-def rounded(w, h, r):
-    qx, qy = np.abs(VX) - (w - r), np.abs(VY + 1) - (h - r)
-    return np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - r
-
-
-GLASS = rounded(51, 27, 24)    # 0보다 작으면 유리
 LIP = 2.6
+
+
+def slant(deg):
+    """바이저 가운데가 원점이고 [deg]만큼 기운 좌표."""
+    a = np.radians(deg)
+    px, py = X - 7, Y + 6
+    return px * np.cos(a) - py * np.sin(a), px * np.sin(a) + py * np.cos(a)
+
+
+VX, VY = slant(9)
+
 
 # ---- 몸 ----
 rr = np.hypot(X, Y)
@@ -101,28 +101,38 @@ smooth = shade(SPHERE, CERAMIC, .34, .55, edge)
 ball_a = np.clip((R - rr) * K / SS + .5, 0, 1)
 
 # ---- 바이저: 몸에 드리운 그늘 → 깎인 테두리 → 유리 ----
-gy, gx = np.gradient(GLASS, 1 / K)
-out = np.stack([gx, -gy, 0 * gx], -1)
-t = np.clip(GLASS / LIP, 0, 1)[..., None]
-lip_n = unit(SPHERE + out * mix(-1.25, .75, step(.15, .95, t)))
-lip = shade(lip_n, CERAMIC * .93, .22, .8, mix(.55, 1., step(0, .5, t)))
-bow = unit(np.stack([VX / 95, -(VY + 1) / 60, np.ones_like(X)], -1))
-glass_n = unit(mix(bow, out, .75 * step(-3.2, 0, GLASS)[..., None]))
-g_ref = 2 * glass_n[..., 2:3] * glass_n - rgb(0, 0, 1)
-g_f = .045 + .955 * (1 - np.clip(glass_n[..., 2:3], 0, 1)) ** 5
-deep = mix(rgb(.0012, .0016, .003), rgb(.013, .017, .028), step(-22, 27, VY)[..., None])
-# 위쪽 테두리가 유리에 드리운 그늘과, 유리에 비친 창문빛
-sheen = step(-26, -17, VY - .0035 * (VX + 8) ** 2 + 0) * step(-3, -19, VY - .0035 * (VX + 8) ** 2) * step(47, -30, VX) * step(-2.5, -6, GLASS)
-glass = deep + env(g_ref, .05) * g_f * .55 + sheen[..., None] * rgb(.045, .052, .064)
-glass *= mix(.35, 1., step(0, -3, GLASS))[..., None]
-pane = np.clip(-GLASS * K / SS + .5, 0, 1)[..., None]
-ring = np.clip((LIP - GLASS) * K / SS + .5, 0, 1)
-visor = mix(lip, glass, pane)
-off = np.clip(rounded(51, 27, 24) - LIP, 0, None)
-soft = .30 * np.exp(-off / 2.2) + .10 * np.exp(-off / 7)
-soft *= ball_a * step(68.5, 64, rr)
-visor_a = ring + soft * (1 - ring)
-visor = visor * (ring / np.maximum(visor_a, 1e-6))[..., None] + rgb(.10, .095, .09) * ((1 - ring) * soft / np.maximum(visor_a, 1e-6))[..., None]
+def make_visor(VX, VY, shadow):
+    """[shadow]는 그늘이 지는 곳. 유리의 반폭은 51 × 27(FaceScreen.kt와 같다)."""
+    qx, qy = np.abs(VX) - (51 - 24), np.abs(VY + 1) - (27 - 24)
+    GLASS = np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - 24  # 0보다 작으면 유리
+    gy, gx = np.gradient(GLASS, 1 / K)
+    out = np.stack([gx, -gy, 0 * gx], -1)
+    t = np.clip(GLASS / LIP, 0, 1)[..., None]
+    lip_n = unit(SPHERE + out * mix(-1.25, .75, step(.15, .95, t)))
+    lip = shade(lip_n, CERAMIC * .93, .22, .8, mix(.55, 1., step(0, .5, t)))
+    bow = unit(np.stack([VX / 95, -(VY + 1) / 60, np.ones_like(X)], -1))
+    glass_n = unit(mix(bow, out, .75 * step(-3.2, 0, GLASS)[..., None]))
+    g_ref = 2 * glass_n[..., 2:3] * glass_n - rgb(0, 0, 1)
+    g_f = .045 + .955 * (1 - np.clip(glass_n[..., 2:3], 0, 1)) ** 5
+    deep = mix(rgb(.0012, .0016, .003), rgb(.013, .017, .028), step(-22, 27, VY)[..., None])
+    # 위쪽 테두리가 유리에 드리운 그늘과, 유리에 비친 창문빛
+    sheen = step(-26, -17, VY - .0035 * (VX + 8) ** 2 + 0) * step(-3, -19, VY - .0035 * (VX + 8) ** 2) * step(47, -30, VX) * step(-2.5, -6, GLASS)
+    glass = deep + env(g_ref, .05) * g_f * .55 + sheen[..., None] * rgb(.045, .052, .064)
+    glass *= mix(.35, 1., step(0, -3, GLASS))[..., None]
+    pane = np.clip(-GLASS * K / SS + .5, 0, 1)[..., None]
+    ring = np.clip((LIP - GLASS) * K / SS + .5, 0, 1)
+    visor = mix(lip, glass, pane)
+    off = np.clip(GLASS - LIP, 0, None)
+    soft = .30 * np.exp(-off / 2.2) + .10 * np.exp(-off / 7)
+    soft *= shadow
+    visor_a = ring + soft * (1 - ring)
+    visor = visor * (ring / np.maximum(visor_a, 1e-6))[..., None] + rgb(.10, .095, .09) * ((1 - ring) * soft / np.maximum(visor_a, 1e-6))[..., None]
+    return visor, visor_a
+
+
+visor, visor_a = make_visor(VX, VY, ball_a * step(68.5, 64, rr))
+# 늘어나는 바의 화면. 기울지 않았고, 늘여 그리기 좋게 유리 둘레 12만 남기고 자른다.
+screen, screen_a = make_visor(*slant(0), step(12, 9, np.maximum(np.abs(X - 7) - 51, np.abs(Y + 7) - 27)))
 
 
 # ---- 귀 ----
@@ -161,13 +171,14 @@ for deg in (-56, 36):
     ears[o], ears_a[o] = col[o], 1
 
 
-def save(name, col, alpha, folder, lossless=False):
+def save(name, col, alpha, folder, lossless=False, crop=None):
     c = srgb(film(col)) * alpha[..., None]
     box = lambda m: m.reshape(OUT, SS, OUT, SS, -1).mean((1, 3))
     c, al = box(c), box(alpha)
     c = np.where(al > 1e-4, c / np.maximum(al, 1e-4), 0)
     im = np.concatenate([c, al], -1) * 255
     if not lossless: im[..., :3] += np.random.default_rng(3).uniform(-.5, .5, im.shape[:2])[..., None]  # 띠 무늬 방지
+    if crop: im = im[crop]
     Image.fromarray(np.clip(im + .5, 0, 255).astype(np.uint8), "RGBA").save(folder / f"{name}.webp", quality=92, method=6, exact=False, lossless=lossless)
 
 
@@ -177,6 +188,9 @@ save("ville_ears", ears, ears_a, folder)
 save("ville_ball", ball, ball_a, folder)
 save("ville_body", smooth, ball_a, folder, lossless=True)
 save("ville_visor", visor, visor_a, folder)
+k = OUT // SIDE
+left, top = round((SIDE / 2 + 7 - 63) * k), round((SIDE * .56 - 7 - 39) * k)
+save("ville_screen", screen, screen_a, folder, crop=np.s_[top:top + 78 * k, left:left + 126 * k])
 
 
 # ---- 앱 아이콘용 얼굴. 눈은 VilleFaceArt.visor와 같게 그린다 ----

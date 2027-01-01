@@ -14,6 +14,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withRotation
 import androidx.core.graphics.withTranslation
 import dev.eve.assistant.R
+import eve.core.widget.FaceScreen
 import kotlin.math.roundToInt
 
 /** 앱 아이콘과 같은 빌레 얼굴. 앱 화면, 카드, 알림이 모두 이 그림을 쓴다. */
@@ -37,6 +38,9 @@ object VilleFaceArt {
     /** 몸과 같지만 알갱이가 없다. 늘려 그리는 데 쓴다. */
     private var bodyArt: Bitmap? = null
     private var visorArt: Bitmap? = null
+    /** 기울지 않은 바이저. 늘어나는 화면을 그리는 데 쓴다. */
+    private var screenArt: Bitmap? = null
+    private val mesh = FloatArray(FaceScreen.POINTS)
 
     /** 앱이 켜질 때 한 번 부른다. 부르기 전에는 눈만 그려진다. */
     @Synchronized
@@ -47,6 +51,7 @@ object VilleFaceArt {
         earsArt = art(R.drawable.ville_ears)
         ballArt = art(R.drawable.ville_ball)
         bodyArt = art(R.drawable.ville_body)
+        screenArt = art(R.drawable.ville_screen)
         visorArt = art(R.drawable.ville_visor)
     }
 
@@ -95,16 +100,40 @@ object VilleFaceArt {
     @Synchronized
     fun visor(c: Canvas, size: Float, eyes: Float = 1f, look: Float = 0f) {
         c.art(visorArt, size)
-        c.centered(size) {
-            withTranslation(7f, -6f) { withRotation(-9f) {
-                for (x in listOf(-13f, 21f)) {
-                    val h = 26f * eyes
-                    // 유리에 번지는 빛. 겹칠수록 가운데가 진해진다.
-                    for (i in GLOW downTo 1) bar(x + look, 14f + i * 2f, h + i * 2f, 0x12A1D1FC)
-                    bar(x + look, 14f, h, iris)
-                    bar(x + look, 8f, (h - 6f).coerceAtLeast(1.5f), paint(0xFFEAF6FF.toInt()))
-                }
-            } }
+        c.centered(size) { withTranslation(7f, -6f) { withRotation(-9f) { eyes(eyes, look, 4f, -2f) } } }
+    }
+
+    /**
+     * 몸과 함께 늘어난 검은 화면 [s]와 눈. 눈은 머리([x], [y], 반지름 [r]) 쪽에 남는다.
+     * [grown]이 늘어난 정도이고, 늘어나면서 눈이 바로 서고 머리 가운데로 온다.
+     * [swap]이 0이면 [visor]의 그림을, 1이면 늘여 그린 그림을 쓴다. 늘어나기 전에 바꿔야 테두리가 겹쳐 보이지 않는다.
+     */
+    @Synchronized
+    fun screen(c: Canvas, s: FaceScreen, x: Float, y: Float, r: Float, grown: Float, swap: Float, eyes: Float, look: Float) {
+        val side = r / RADIUS
+        val b = screenArt
+        if (swap > 0 && b != null) {
+            s.mesh(mesh)
+            layer.alpha = 255
+            c.drawBitmapMesh(b, FaceScreen.COLS, FaceScreen.ROWS, mesh, 0, null, 0, layer)
+        }
+        c.withTranslation(x - side / 2, y - side * CENTER_Y) {
+            art(visorArt, side, alpha = 1 - swap)
+            centered(side) {
+                val face = 1 - grown.coerceIn(0f, 1f)
+                withTranslation(7 * face, -6 * face) { withRotation(s.tilt) { eyes(eyes, look, 4 * face, -2 * face) } }
+            }
+        }
+    }
+
+    /** 가운데가 ([x], [y])인 두 눈. */
+    private fun Canvas.eyes(open: Float, look: Float, x: Float, y: Float) = withTranslation(x, y + 2) {
+        for (at in listOf(-17f, 17f)) {
+            val h = 26f * open
+            // 유리에 번지는 빛. 겹칠수록 가운데가 진해진다.
+            for (i in GLOW downTo 1) bar(at + look, 14f + i * 2f, h + i * 2f, 0x12A1D1FC)
+            bar(at + look, 14f, h, iris)
+            bar(at + look, 8f, (h - 6f).coerceAtLeast(1.5f), paint(0xFFEAF6FF.toInt()))
         }
     }
 
