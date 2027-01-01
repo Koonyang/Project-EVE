@@ -31,6 +31,19 @@ class StretchBarTest {
         assertTrue(bar(3).faceOnRight)
     }
 
+    /** 어느 칸에서 나와도 좌우 여백이 같고, 위성 자리를 덮는다. */
+    @Test fun sitsInTheMiddleOfTheScreen() {
+        for (col in 0..3) for (w in listOf(50f, 80f)) { // 홈 화면이 칸을 좁게 알려 줄 때도
+            val x = 60f + col * 80
+            val b = StretchBar.of(Box(x - w / 2, 400f, x + w / 2, 480f), safe, 1f).box
+            assertEquals(b.left, 360f - b.right, 0.01f, "$col $w")
+            assertTrue(b.left <= x - 28 && b.right >= x + 28, "$col $w $b")
+        }
+        // 넓은 화면에서는 위성을 덮는 쪽이 먼저다.
+        val wide = StretchBar.of(Box(20f, 100f, 100f, 180f), Box(0f, 0f, 900f, 360f), 1f).box
+        assertEquals(32f, wide.left)
+    }
+
     @Test fun staysOnTheScreenEvenWhileBouncing() {
         for (col in 0..3) for (top in listOf(0f, 400f, 760f)) {
             val b = bar(col, top)

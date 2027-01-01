@@ -95,10 +95,12 @@ class StretchBar private constructor(private val from: Ball, private val head: B
             val margin = MARGIN * dp
             val r = HEIGHT * dp / 2
             val ball = Ball(cell.centerX, (cell.top + cell.bottom) / 2, r * SEED)
-            val width = (cell.width * 4).coerceIn(MIN_WIDTH * dp, MAX_WIDTH * dp).coerceAtMost(safe.width - 2 * margin)
+            // 가운데에 놓아도 위성 자리를 덮을 만큼.
+            val reach = 2 * (abs(ball.x - safe.centerX) + r)
+            val width = maxOf(cell.width * 4, reach).coerceIn(MIN_WIDTH * dp, MAX_WIDTH * dp).coerceAtMost(safe.width - 2 * margin)
             val onRight = ball.x > safe.centerX + 1
-            val wanted = if (onRight) ball.x + r - width else ball.x - r
-            val left = wanted.coerceIn(safe.left + margin, safe.right - margin - width)
+            // 좌우 여백이 같게 화면 가운데에. 넓은 화면에서만 위성 쪽으로 치우친다.
+            val left = (safe.centerX - width / 2).coerceIn(ball.x + r - width, ball.x - r).coerceIn(safe.left + margin, safe.right - margin - width)
             val y = ball.y.coerceIn(safe.top + r, maxOf(safe.top + r, safe.bottom - r))
             val near = Ball(left + r, y, r)
             val far = Ball(left + width - r, y, r)
