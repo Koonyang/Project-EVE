@@ -47,11 +47,14 @@ object Barcodes {
      * 그림(ARGB)에서 바코드를 찾는다. 여러 개면 계산대에서 주로 찍는 막대 바코드부터, 인터넷 주소가 든 QR은 맨 뒤.
      * 다시 그렸을 때 같은 값으로 읽히지 않는 것은 버린다.
      */
-    fun read(argb: IntArray, width: Int, height: Int): Barcode? = find(RGBLuminanceSource(width, height, argb))
+    fun read(argb: IntArray, width: Int, height: Int): Barcode? = readAll(argb, width, height).firstOrNull()
+
+    /** [read]와 같은 순서로 모두. */
+    fun readAll(argb: IntArray, width: Int, height: Int): List<Barcode> = find(RGBLuminanceSource(width, height, argb))
         .mapNotNull { r -> toBarcode(r)?.let { it to size(r) } }
         .filter { (b, _) -> survives(b) }
         .sortedWith(compareBy<Pair<Barcode, Float>> { (b, _) -> rank(b) }.thenByDescending { it.second })
-        .firstOrNull()?.first
+        .map { it.first }
 
     /** 손으로 친 번호. 검사 숫자까지 맞는 13자리는 EAN, 나머지는 CODE 128. */
     fun typed(input: String): Barcode? {

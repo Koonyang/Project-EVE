@@ -51,4 +51,9 @@ internal val perkTools = listOf<Tool<*>>(
         optText("kind", "coupon|membership|card|point"),
         lock = LockRule.UNLOCK, usage = nameOnly,
     ) { Action.SaveBarcode(str("name"), optStr("kind")?.let { PerkKind.of(it) ?: bad("kind는 coupon, membership, card, point 중 하나") }) },
+    tool<Action.CompareBarcode>(
+        "compare_barcode", "혜택 지갑에 저장한 바코드·QR이 지금 화면에 보이는 것과 같은지 폰 안에서 견줘 같음/다름만 알려 준다. 번호는 너에게 보이지 않는다",
+        text("target", "저장한 혜택 이름. 예: KT 멤버십"),
+        lock = LockRule.UNLOCK, usage = nameOnly,
+    ) { Action.CompareBarcode(str("target")) },
 )

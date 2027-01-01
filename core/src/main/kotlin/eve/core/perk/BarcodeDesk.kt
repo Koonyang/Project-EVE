@@ -17,10 +17,13 @@ data class BarcodeSaved(val book: PerkBook, val perk: Perk)
 
 /** 혜택 지갑의 바코드. 저장은 app이 한다. */
 object BarcodeDesk {
-    private val COUNTDOWN = Regex("남은\\s?시간|유효\\s?시간|\\d\\s?분\\s?\\d{1,2}\\s?초|\\d\\s?초\\s?(후|뒤|남)")
+    private val COUNTDOWN = Regex("(남은|유효|제한)\\s?시간|\\d\\s?분\\s?\\d{1,2}\\s?초|\\d\\s?초\\s?(후|뒤|남)")
+
+    /** 말 없이 "00:54"만 따로 적힌 것. 시각("09:30")과 헷갈리지 않게 6분이 안 되는 것만. */
+    private val CLOCK = Regex("0?[0-5]\\s?:\\s?[0-5]\\d")
 
     /** 화면에 남은 시간이 보이는 바코드는 곧 못 쓰게 된다. */
-    fun countsDown(texts: List<String>): Boolean = texts.any { COUNTDOWN.containsMatchIn(it) }
+    fun countsDown(texts: List<String>): Boolean = texts.any { COUNTDOWN.containsMatchIn(it) || CLOCK.matches(it.trim()) }
 
     /** 이 혜택으로 띄울 바코드가 든 것. 혜택을 여러 건으로 나눠 적은 멤버십은 이름이 같은 것끼리 바코드를 나눠 쓴다. */
     fun owner(book: PerkBook, p: Perk): Perk? = p.takeIf { it.hasCode }
@@ -43,6 +46,29 @@ object BarcodeDesk {
         val code = one.code
         return if (one.changing || code == null) BarcodeShow.InApp(one) else BarcodeShow.Code(one, code)
     }
+
+    /**
+     * 저장한 [target] 바코드가 화면에서 읽은 [seen]과 같은지. AI로 가는 글이라 번호는 넣지 않는다.
+     * @param countsDown 화면에 남은 시간이 보였는지
+     */
+    fun compare(book: PerkBook, target: String, seen: List<Barcode>, countsDown: Boolean, today: LocalDate): String {
+        val hits = PerkDesk.search(book, target).let { all -> all.filter { same(it.name, target) }.ifEmpty { all } }
+        if (hits.isEmpty()) return Near.pick("오류: '$target'에 맞는 혜택이 없음", list(book, today).map { it.name }.distinct())
+        val owners = hits.mapNotNull { owner(book, it) }.distinctBy { it.id }
+        if (owners.isEmpty()) return "오류: ${hits.first().name}에 저장한 바코드가 없음. $HOW"
+        val saved = owners.filter { it.code != null }
+        if (saved.isEmpty()) return "견줄 번호가 없음: ${owners.first().name}은(는) $CHANGES"
+        if (seen.isEmpty()) return "오류: 화면에서 바코드를 못 찾음. 바코드가 전부 보이게 한 뒤 다시 말하게 해"
+        val match = saved.firstOrNull { p -> seen.any { digits(it) == digits(p.code!!) } }
+        val changes = countsDown || (match?.let(::listOf) ?: saved).any { it.changing }
+        return when {
+            match != null -> "같음: 저장한 ${match.name} 바코드와 지금 화면의 바코드가 같음" + if (changes) ". 다만 $CHANGES" else ""
+            else -> "다름: 저장한 ${saved.map { it.name }.distinct().joinToString(", ")} 바코드와 지금 화면의 바코드가 다름" + if (changes) ". $CHANGES" else ""
+        }
+    }
+
+    /** 모양(QR·막대)이 달라도 든 값이 같으면 같은 바코드다. UPC-A는 0으로 시작하는 EAN-13과 같다. */
+    private fun digits(b: Barcode) = if (b.format == "UPC_A") "0${b.text}" else b.text
 
     /**
      * 읽은 바코드를 [name] 혜택에 붙인다. 없으면 바코드만 있는 혜택을 새로 만든다.
@@ -77,5 +103,6 @@ object BarcodeDesk {
     internal fun same(a: String, b: String) = norm(a) == norm(b)
     private fun norm(s: String) = s.filterNot { it.isWhitespace() }.lowercase()
 
+    private const val CHANGES = "제한 시간마다 번호가 바뀌는 바코드라 저장한 것은 곧 못 쓰게 되고, 쓸 때마다 앱에서 새로 띄워야 함"
     private const val HOW = "바코드가 보이는 화면에서 '이 바코드 저장해 줘'라고 하거나 스크린샷을 빌레로 공유하면 된다고 알려 줘"
 }

@@ -75,6 +75,8 @@ sealed interface Action {
     data class ShowBarcode(val target: String) : Barcodes
     /** 지금 화면에 보이는 바코드를 읽어 혜택 지갑에 저장한다. */
     data class SaveBarcode(val name: String, val kind: PerkKind?) : Barcodes
+    /** 저장한 바코드가 지금 화면의 것과 같은지 폰 안에서 견준다. */
+    data class CompareBarcode(val target: String) : Barcodes
 
     /** from/to: YYYY-MM-DD (to 포함). */
     data class CalendarList(val from: String, val to: String) : Calendar

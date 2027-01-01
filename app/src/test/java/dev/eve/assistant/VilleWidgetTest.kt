@@ -96,7 +96,7 @@ class VilleWidgetTest {
                 putStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf("1000+234"))
             })
             waitUntil("답") { compose.mainClock.advanceTimeByFrame(); compose.onAllNodes(hasText("1,234", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-            waitUntil("저절로 닫힘") { compose.mainClock.advanceTimeBy(500); s.finishing() }
+            waitUntil("저절로 닫힘") { compose.mainClock.advanceTimeBy(500); tick(); s.finishing() }
         }
         assertTrue(MicShare.holders.value.isEmpty())
         assertFalse(app.gate.uiVisible)
@@ -164,11 +164,42 @@ class VilleWidgetTest {
         open().use { s ->
             compose.waitForIdle()
             compose.onNode(androidx.compose.ui.test.hasClickAction() and hasLabel("닫기")).performClick()
-            waitUntil("닫힘") { compose.waitForIdle(); s.finishing() }
+            waitUntil("닫힘") { compose.waitForIdle(); tick(); s.finishing() }
         }
     }
+
+    /** 자리를 정확히 알면 위젯 얼굴을 먼저 켠 뒤에, 모르면 바가 사라진 뒤에 켠다. 겹쳐 보이지 않게. */
+    @Config(shadows = [PartialWidgets::class])
+    @Test fun faceIsHandedBackWithoutShowingTwo() {
+        for (known in listOf(true, false)) {
+            app.getSharedPreferences("ville_widget", 0).edit().apply { if (known) putFloat("scale", 0.83f) else clear() }.commit()
+            val id = shadowOf(manager).createWidget(VilleWidget::class.java, R.layout.ville_widget)
+            fun alpha() = (shadowOf(manager).getViewFor(id).findViewById<View>(R.id.ville_face) as ImageView).imageAlpha
+            open(id).use { s ->
+                tick()
+                compose.waitForIdle()
+                assertEquals("늘어난 동안", 0, alpha())
+                compose.onNode(androidx.compose.ui.test.hasClickAction() and hasLabel("닫기")).performClick()
+                var early = false
+                waitUntil("닫힘") { compose.waitForIdle(); if (alpha() == 255 && !s.finishing()) early = true; tick(); s.finishing() }
+                assertEquals("자리를 아는지=$known", known, early)
+            }
+            assertEquals("닫은 뒤", 255, alpha())
+        }
+    }
+
+    /** 화면 시계를 조금 흘린다. */
+    private fun tick() = org.robolectric.shadows.ShadowLooper.idleMainLooper(150, java.util.concurrent.TimeUnit.MILLISECONDS)
 
     private fun hasLabel(label: String) = androidx.compose.ui.test.SemanticsMatcher("누르면 $label") {
         it.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsActions.OnClick) { null }?.label == label
     }
+}
+
+/** Robolectric은 위젯의 일부만 바꾸는 호출을 무시해서 채워 넣는다. */
+@org.robolectric.annotation.Implements(AppWidgetManager::class)
+class PartialWidgets : org.robolectric.shadows.ShadowAppWidgetManager() {
+    @org.robolectric.annotation.Implementation
+    fun partiallyUpdateAppWidget(id: Int, views: android.widget.RemoteViews) =
+        AppWidgetManager.getInstance(ApplicationProvider.getApplicationContext()).updateAppWidget(id, views) // 화면마다 관리자가 따로라 위젯을 만든 쪽에 넘긴다
 }

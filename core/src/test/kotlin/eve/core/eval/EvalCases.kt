@@ -203,6 +203,7 @@ val EVAL_CASES: List<EvalCase> = listOf(
     },
     case("혜택/바코드띄우기", "KT 멤버십 바코드 띄워 줘") { want<Action.ShowBarcode>("KT") { "KT" in it.target } },
     case("혜택/바코드저장", "이거 스타벅스 쿠폰 바코드인데 저장해 줘") { want<Action.SaveBarcode>("스타벅스") { "스타벅스" in it.name } },
+    case("혜택/바코드비교", "저장된 KT 멤버십 바코드랑 지금 화면에 떠 있는 바코드가 같은지 확인해 줘") { want<Action.CompareBarcode>("KT") { "KT" in it.target } },
     case("혜택/다쓴쿠폰", "배민 쿠폰 썼어") { want<Action.RemovePerk>("배민") { "배민" in it.target || "배달의민족" in it.target } },
 
     // ---- 기록장 ----

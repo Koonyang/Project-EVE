@@ -126,9 +126,35 @@ class BarcodeDeskTest {
         assertEquals(book, PerkBook.decode(book.encode()), "저장 파일에는 남는다")
     }
 
+    @Test fun comparesWithoutTellingTheNumber() {
+        val a = Barcode("QR_CODE", "1111222233334444")
+        val b = Barcode("QR_CODE", "5555666677778888")
+        fun p(name: String, code: Barcode?, changing: Boolean = false) = Perk(name, PerkKind.MEMBERSHIP, name, "", code = code, changing = changing)
+        val book = PerkBook(listOf(p("다이소 멤버십", a), p("씨유 멤버십", null), p("페이 멤버십", null, changing = true)))
+        fun run(target: String, seen: List<Barcode>, down: Boolean = false) =
+            BarcodeDesk.compare(book, target, seen, down, DAY).also { assertFalse("1111" in it || "5555" in it, it) }
+        assertTrue(run("다이소 멤버십", listOf(b, a)).startsWith("같음"))
+        assertTrue(run("다이소 멤버십", listOf(a.copy(format = "CODE_128"))).startsWith("같음"))
+        assertFalse("바뀌는" in run("다이소 멤버십", listOf(b)))
+        run("다이소 멤버십", listOf(b), down = true).let { assertTrue(it.startsWith("다름") && "바뀌는" in it, it) }
+        assertTrue("못 찾음" in run("다이소 멤버십", emptyList()))
+        assertTrue("저장한 바코드가 없음" in run("씨유 멤버십", listOf(a)))
+        assertTrue("바뀌는" in run("페이 멤버십", listOf(a)))
+        assertTrue("다이소 멤버십" in run("넷플릭스", listOf(a)))
+    }
+
+    @Test fun readsEveryCodeOnTheScreen() {
+        val qr = Barcode("QR_CODE", "MEMBER-1")
+        val bar = Barcode("CODE_128", "1234567890123456")
+        assertEquals(listOf(bar, qr), Barcodes.readAll(screen(1080, 1400, Triple(qr, 200, 100), Triple(bar, 200, 800)), 1080, 1400))
+    }
+
     @Test fun countdownAndRoutine() {
         assertTrue(BarcodeDesk.countsDown(listOf("KT 멤버십", "남은시간 02:59")))
         assertTrue(BarcodeDesk.countsDown(listOf("2분 30초")))
+        assertTrue(BarcodeDesk.countsDown(listOf("멤버십 QR", "제한 시간", "10:00")))
+        assertTrue(BarcodeDesk.countsDown(listOf("멤버십 QR", "00:54")))
+        assertFalse(BarcodeDesk.countsDown(listOf("09:30", "10:00 ~ 22:00", "12:05")))
         assertFalse(BarcodeDesk.countsDown(listOf("KT 멤버십", "유효기간 2026-12-31", "오후 3:20")))
         fun r(name: String, pkg: String) = Routine(name, name, listOf(name), pkg, emptyList())
         val routines = listOf(r("인강", "a"), r("KT멤버십 혜택", "kt"), r("KT 멤버십 바코드", "kt"), r("내 바코드", "cu"))
