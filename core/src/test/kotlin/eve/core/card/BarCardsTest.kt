@@ -91,4 +91,10 @@ class BarCardsTest {
         assertEquals(BarCard("비교 레포트", "조사 시작", listOf(BarRow("버즈"), BarRow("에어팟"))), card(a, "버즈, 에어팟 비교를 시작했어요. 찾아보고 알려줄게요."))
         assertNull(card(a, "오류: 검색 키가 없음"))
     }
+
+    @Test fun briefAndGenshinShowEveryLine() {
+        assertEquals(BarCard("원신", rows = listOf(BarRow("레진 1/200 · 내일 1:00에 꽉 참"), BarRow("일퀘 2/4 함"))), card(Action.GenshinStatus, "레진 1/200 · 내일 1:00에 꽉 참\n일퀘 2/4 함"))
+        assertNull(card(Action.GenshinStatus, eve.core.game.GenshinText.OFF))
+        assertEquals(2, assertNotNull(card(Action.DailyBrief, "1월 2일\n일정  10:00 치과")).rows.size)
+    }
 }

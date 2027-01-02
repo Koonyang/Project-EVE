@@ -56,11 +56,12 @@ fun BriefSettings(app: EveApp, modifier: Modifier = Modifier) {
         Text("넣을 것", style = MaterialTheme.typography.titleSmall)
         BriefPart.entries.forEach { p ->
             ToggleRow(p.label, when (p) {
+                BriefPart.GENSHIN -> "맨 위에 레진과 쓸 수 있는 변환기. 설정 → 원신에서 연결해야 보여요."
                 BriefPart.WEATHER -> "약 1km 단위로 줄인 위치를 Open-Meteo로 보내요. 위치는 저장하지 않아요."
                 BriefPart.CALENDAR -> "오늘 남은 일정. 출발 알림이 계산해 둔 나갈 시각도 보여줘요."
                 BriefPart.PERK -> "3일 안에 끝나는 것. 여기서 본 것은 오전 10시에 다시 알리지 않아요."
                 BriefPart.SPEND -> "어제와 이번 달 합계."
-            }, p in parts) { on -> parts = if (on) parts + p else parts - p; s.briefParts = parts }
+            }, p in parts) { on -> parts = if (on) parts + p else parts - p; s.briefParts = parts; app.genshin.reschedule() }
         }
         val missing = remember(tick, parts) {
             buildList {

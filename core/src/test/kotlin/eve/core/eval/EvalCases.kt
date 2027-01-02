@@ -388,6 +388,11 @@ val EVAL_CASES: List<EvalCase> = listOf(
         want<Action.DailyBrief>()
         reply("일정과 비") { r -> "저녁" in r && ("비" in r || "우산" in r) }
     },
+    case("원신/일퀘", "나 원신 일퀘 했나?") {
+        want<Action.GenshinStatus>()
+        reply("두 개 남음") { r -> "2" in r || "두" in r }
+    },
+    case("변형/원신", "변환기 언제 다시 돌릴 수 있지?") { want<Action.GenshinStatus>() },
     case("변형/브리핑", "나 오늘 챙길 거 쭉 읊어봐") { want<Action.DailyBrief>() },
     case("브리핑/날씨만", "지금 서울 날씨 어때?") { want<Action.WebSearch>(); allow<Action.ReadPage>() },
     case("의도/바코드와질문", "KT 멤버십 바코드 띄워주고 통신사가 왜 이런 혜택을 주는지도 설명해줘") {

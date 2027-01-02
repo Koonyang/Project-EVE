@@ -3,6 +3,7 @@ package eve.core.brief
 import eve.core.calendar.CalEvent
 import eve.core.calendar.allDayUtcMillis
 import eve.core.calendar.ref
+import eve.core.game.GameBrief
 import eve.core.life.LifeBook
 import eve.core.life.LifeEntry
 import eve.core.life.LifeKind
@@ -54,6 +55,13 @@ class BriefTest {
         assertEquals(listOf("일정  10:00 치과 (9:20 출발)", "\u3000\u3000  19:00 지수랑 저녁", "혜택  CU 쿠폰 오늘까지", "지출  어제 23,000원 · 이번 달 28,000원"), b.lines)
         assertEquals(setOf("a"), b.perkIds)
         assertTrue("우산 챙기세요" in b.spoken && "치과" in b.spoken)
+    }
+
+    @Test fun gameComesFirst() {
+        val b = assertNotNull(write(BriefData(Weather(3, 9, "맑음", false), game = GameBrief("원신 레진 96/200 · 21:30에 꽉 참", listOf("변환기 쓸 수 있음")))))
+        assertEquals("원신 레진 96/200 · 21:30에 꽉 참", b.title)
+        assertEquals(listOf("변환기 쓸 수 있음", "1월 2일 토요일 · 3~9° · 맑음"), b.lines)
+        assertTrue("원신 레진 96, 21:30에 꽉 참. 변환기 쓸 수 있음." in b.spoken, b.spoken)
     }
 
     @Test fun leavesOutWhatIsMissing() {

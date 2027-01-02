@@ -26,6 +26,7 @@ open class EveApp : Application() {
     val calendarActions by lazy { dev.eve.assistant.calendar.CalendarActions(this, calendar, calendarJournal, gate) }
     val departures by lazy { dev.eve.assistant.travel.DepartureAlerts(this, settings) }
     val brief by lazy { dev.eve.assistant.brief.MorningBrief(this) }
+    val genshin by lazy { dev.eve.assistant.game.Genshin(this) }
     val tickets by lazy { dev.eve.assistant.ticket.TicketWatcher(this, settings) }
     val compare by lazy { dev.eve.assistant.compare.CompareReports(this, settings) }
     val ticketProbe by lazy { dev.eve.assistant.ticket.TicketProbe(this) }
@@ -50,6 +51,7 @@ open class EveApp : Application() {
         if (settings.callFollowUpEnabled) dev.eve.assistant.call.scheduleCallWatch(this)
         if (settings.departureEnabled) departures.start()
         if (settings.briefEnabled) brief.schedule()
+        genshin.reschedule()
         tickets.schedule()
         dev.eve.assistant.widget.VilleWidget.refresh(this) // 늘어난 채 앱이 죽었으면 숨긴 위성을 되돌린다
     }

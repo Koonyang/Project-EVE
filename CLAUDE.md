@@ -8,6 +8,7 @@ OpenAI 호환 클라우드 AI를 안드로이드 기본 비서로 쓰는 개인�
 - `app/wake/`: `WakeService`(언제 들을지) → `WakeListener`(호출어) → `WakeConversation`(목소리 대화). 폰 상황은 `WakeSignals`, 알림은 `WakeNotices`, 마이크 나눠 쓰기는 `MicShare`.
 - `app/widget/`: 홈 위젯. `VilleWidget`(1x1 위성) → `VilleBarActivity`(위젯 자리에 겹치는 투명 창) → `VilleBar`(그리기). `BarPanel`은 4x2 안의 내용. 모양 계산은 `core/widget/StretchBar`, 도구 결과 → 카드는 `core/card/BarCards`(보여 줄 만한 결과를 내는 도구를 만들면 여기에도).
 - 아침 브리핑: `core/brief/`(글·때·날씨) + `app/brief/MorningBrief`(재료 모으기·띄우기). 항목을 늘리면 `BriefPart`에 넣는다.
+- 원신: `core/game/`(`HoyoLab` 조회, `Genshin` 셈·알림·글) + `app/game/Genshin`(저장·예약·카드). HoYoLAB 쿠키는 다른 주소·AI·백업·기록으로 보내지 않고, 조회만 한다. 못 읽은 값을 0이나 "안 함"으로 치지 않는다.
 - 비교 레포트: `core/compare/`의 `CompareResearch`(검색 → 읽기 → 뽑기) → `FactCheck`(원문에 없는 값 버리기) → `CompareWriter`(결론·문단). `app/compare/CompareReports`가 뒤에서 돌리고 알린다. AI가 준 값은 `FactCheck`를 거치지 않고 레포트에 넣지 않는다.
 - AI 도구 추가: ① `core/Action.kt`에 동작 한 줄 ② `core/tools/XxxTools.kt`에 정의(설명·인자·잠금 규칙·확인 문구·사용 기록) ③ `app/exec/XxxHandler.kt`에 실행. 새 묶음·단독 정의만 `ToolCatalog.tools`에도 넣는다. 빠뜨리면 `ToolCatalogTest`나 컴파일이 잡는다.
 - 답을 앱이 만드는 곳: `QuickReply`(알람·타이머·기기·앱 열기 하나만 시키면 AI를 다시 안 부르고 답함. 실행 결과 글은 `QuickReply.Result`에서만 만든다), `ClaimCheck`(도구 없이 "했어요"라고 하면 한 번 다시 시킴). 애매하면 AI에 넘기는 쪽으로 둔다. 찾기만 하는 도구를 새로 만들면 `ClaimCheck.LOOKUPS`에도 넣는다.

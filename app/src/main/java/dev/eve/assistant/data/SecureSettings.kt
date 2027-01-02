@@ -125,6 +125,24 @@ class SecureSettings(context: Context) {
         get() = prefs.getString("brief_shown", null)
         set(v) = prefs.edit().putString("brief_shown", v).apply()
 
+    /** 원신 연결과 마지막으로 본 값([eve.core.game.GenshinBook]). 로그인 쿠키가 들어 있어 암호화한다. */
+    var genshin: String?
+        get() = prefs.getString("genshin", null)?.let { decrypt(it) }
+        set(v) = prefs.edit().putString("genshin", v?.let { encrypt(it) }).apply()
+
+    /** 원신 알림 둘. 연결했을 때만 움직이므로 기본 켜짐. */
+    var genshinDaily: Boolean
+        get() = prefs.getBoolean("genshin_daily", true)
+        set(v) = prefs.edit().putBoolean("genshin_daily", v).apply()
+
+    var genshinDailyHour: Int
+        get() = prefs.getInt("genshin_daily_hour", 21)
+        set(v) = prefs.edit().putInt("genshin_daily_hour", v.coerceIn(18, 23)).apply()
+
+    var genshinTransformer: Boolean
+        get() = prefs.getBoolean("genshin_transformer", true)
+        set(v) = prefs.edit().putBoolean("genshin_transformer", v).apply()
+
     /** 약속에 몇 분 일찍 도착할지. */
     var departureBufferMin: Int
         get() = prefs.getInt("departure_buffer", 10)

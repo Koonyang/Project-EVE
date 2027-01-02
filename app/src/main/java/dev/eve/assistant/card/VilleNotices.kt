@@ -36,6 +36,7 @@ enum class VilleChannel(val id: String, val old: String, val label: String, val 
     RELAY("ville_relay", "missed_relay", "부재중 비상 안내", CardKind.ASK),
     ROUTINE("ville_routine", "routine", "루틴", CardKind.ASK),
     BRIEF("ville_brief", "brief", "아침 브리핑", CardKind.ASK),
+    GENSHIN("ville_genshin", "genshin", "원신", CardKind.ASK),
     COMPARE("ville_compare", "compare", "비교 레포트", CardKind.ASK),
 }
 

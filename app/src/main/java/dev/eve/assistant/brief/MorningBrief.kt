@@ -25,6 +25,7 @@ import eve.core.brief.BriefText
 import eve.core.brief.BriefTime
 import eve.core.brief.OpenMeteo
 import eve.core.brief.Weather
+import eve.core.game.GenshinText
 import eve.core.perk.PerkAlerts
 import java.time.Duration
 import java.time.LocalDateTime
@@ -83,7 +84,7 @@ class MorningBrief(
     }
 
     /** 말로 물었을 때의 답. */
-    suspend fun answer(): String = write()?.let { seen(it); it.title + "\n" + it.text } ?: BriefText.NOTHING
+    suspend fun answer(): String = write()?.let { seen(it); (listOf(it.title) + it.lines).joinToString("\n") } ?: BriefText.NOTHING
 
     private suspend fun write(): Brief? = collect().let { BriefText.write(it, now(), zone) }
 
@@ -93,6 +94,7 @@ class MorningBrief(
         val at = now()
         // 끊기지 않는 통신이 있어도 정한 시간만 기다리게 따로 돌린다.
         val sky = if (BriefPart.WEATHER in parts) app.scope.async(Dispatchers.IO) { runCatching { weather(at) }.getOrNull() } else null
+        val game = if (BriefPart.GENSHIN in parts && app.genshin.book.value.login != null) app.scope.async(Dispatchers.IO) { runCatching { app.genshin.look() } } else null
         val day = at.toLocalDate()
         fun ms(d: java.time.LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli()
         val calendar = BriefPart.CALENDAR in parts && app.calendar.hasRead()
@@ -103,11 +105,14 @@ class MorningBrief(
             perks = if (BriefPart.PERK in parts) app.perks.book.value else null,
             life = if (BriefPart.SPEND in parts) app.lifeLog.book.value else null,
             weather = withTimeoutOrNull(WEATHER_WAIT_MS) { sky?.await() },
+            // 늦거나 실패하면 마지막으로 본 값에 흐른 시간을 더해 보여 준다.
+            game = game?.let { withTimeoutOrNull(GAME_WAIT_MS) { it.await() }; GenshinText.brief(app.genshin.book.value, at.atZone(zone).toInstant().toEpochMilli(), zone) },
         )
     }
 
     /** 브리핑에서 본 혜택은 10시에 다시 알리지 않는다. */
     private suspend fun seen(b: Brief) {
+        if (BriefPart.GENSHIN in s.briefParts) app.genshin.told()
         if (b.perkIds.isEmpty()) return
         withContext(Dispatchers.IO) {
             runCatching { app.perks.edit { book -> PerkAlerts.markShown(book, b.perkIds, now()).takeIf { it != book } to Unit } }
@@ -117,10 +122,11 @@ class MorningBrief(
     private fun post(b: Brief) {
         val open = VilleNotices.openApp(app)
         val text = b.text.ifEmpty { null }
+        val game = if (b.title.startsWith("원신")) app.genshin.openGame() else null
         VilleNotices.post(app, VilleChannel.BRIEF, TAG, ID,
             VilleNotices.builder(app, VilleChannel.BRIEF, b.title, b.text, "아침 브리핑이 있어요").setContentIntent(open),
             b.title, text,
-            listOf(VilleNotices.close(TAG, ID) { speaker.stop() }, CardButton("읽어 줘") { speaker.speak(b.spoken, force = true) }),
+            listOfNotNull(VilleNotices.close(TAG, ID) { speaker.stop() }, game?.let { VilleNotices.press("원신 열기", TAG, ID, it) { speaker.stop() } }, CardButton("읽어 줘") { speaker.speak(b.spoken, force = true) }),
             quiet = true, lines = MAX_LINES)
     }
 
@@ -128,6 +134,7 @@ class MorningBrief(
 
     fun setEnabled(on: Boolean) {
         s.briefEnabled = on
+        app.genshin.reschedule() // 새벽에 끝난 변환기를 누가 알릴지가 바뀐다
         if (on) schedule() else {
             WorkManager.getInstance(app).cancelUniqueWork(WORK)
             VilleNotices.cancel(app, TAG, ID)
@@ -148,6 +155,7 @@ class MorningBrief(
         private const val WORK = "morning_brief"
         private const val MAX_LINES = 16
         private const val WEATHER_WAIT_MS = 6_000L
+        private const val GAME_WAIT_MS = 6_000L
         /** 날씨에는 몇 시간 전 위치여도 된다. */
         private const val WEATHER_PLACE_MS = 3 * 3_600_000L
         private val http by lazy { OkHttpClient.Builder().callTimeout(5, TimeUnit.SECONDS).build() }

@@ -65,6 +65,7 @@ class AndroidActionExecutor(
             is Action.CompareReport -> app.compare.start(CompareAsk(action.a, action.b, action.focus, action.product))
             is Action.Travel -> travel.run(action)
             is Action.Tickets -> app.tickets.run(action)
+            Action.GenshinStatus -> app.genshin.answer()
             Action.DailyBrief -> app.brief.answer()
             is Action.Calculate -> Calc.eval(Calc.normalizeKoreanNumbers(action.expr))?.let(Calc::format)
                 ?: "계산할 수 없는 식: ${action.expr}"

@@ -25,6 +25,8 @@ enum class AutoFeature(val label: String) {
     USAGE_LOG("사용 기록 보내기"),
     PAY_LOG("결제 문자 자동 기록"),
     BRIEF("아침 브리핑"),
+    GENSHIN_DAILY("원신 일퀘 알림"),
+    GENSHIN_TRANSFORMER("원신 변환기 알림"),
 }
 
 /**
@@ -68,6 +70,8 @@ data class BackupSettings(
     /** 예비 서비스의 주소와 모델(키는 안 담는다). null이면 이 칸이 없던 백업. */
     val spareUrl: String? = null,
     val spareModel: String? = null,
+    /** 원신 일퀘를 확인할 시각. 로그인은 담지 않는다. */
+    val genshinDailyHour: Int? = null,
 ) {
     val listenRules get() = ListenRules(away, sleepHours, heavyUseHours, drop, charging, headset)
 }

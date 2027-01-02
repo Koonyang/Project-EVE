@@ -33,9 +33,14 @@ object ToolCatalog {
         lock = LockRule.OWNER_VOICE,
     ) { Action.DailyBrief }
 
+    private val genshinStatus = tool<Action.GenshinStatus>(
+        "genshin_status", "게임 원신의 지금 레진, 오늘 일일 의뢰(일퀘)를 했는지, 물질 변환기를 언제 쓸 수 있는지 본다",
+        lock = LockRule.OWNER_VOICE,
+    ) { Action.GenshinStatus }
+
     /** AI에 보내는 순서 그대로. */
     internal val tools: List<Tool<*>> = phoneTools + appTools + operateScreen + memoryTools + lifeTools + perkTools +
-        calculate + lookAtScreen + deviceControl + calendarTools + webTools + travelTools + ticketTools + dailyBrief + interpret + runRoutine
+        calculate + lookAtScreen + deviceControl + calendarTools + webTools + travelTools + ticketTools + dailyBrief + genshinStatus + interpret + runRoutine
 
     private val byName = tools.associateBy { it.name }
     private val byType = tools.associateBy { it.type }
