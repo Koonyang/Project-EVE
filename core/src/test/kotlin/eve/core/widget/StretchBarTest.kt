@@ -18,6 +18,13 @@ class StretchBarTest {
         assertEquals(Ball(220f, 440f, 28f), bar(2).shapeAt(0f, 0f, 1f).head)
     }
 
+    /** 닫을 때는 멈칫하지 않게 0까지 이어서 작아진다. */
+    @Test fun sinksAllTheWayDown() {
+        val sizes = (10 downTo -10).map { bar(2).shapeAt(0f, 0f, it / 10f).head.r }
+        assertTrue(sizes.zipWithNext().all { (a, b) -> b < a }, "$sizes")
+        assertEquals(0f, sizes.last())
+    }
+
     @Test fun growsTowardTheRoomierSide() {
         assertFalse(bar(0).faceOnRight)
         assertFalse(bar(1).faceOnRight)

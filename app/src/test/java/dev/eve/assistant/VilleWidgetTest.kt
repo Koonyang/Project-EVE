@@ -168,16 +168,18 @@ class VilleWidgetTest {
         }
     }
 
-    /** 빌레가 나와 있는 동안만 위성을 숨기고, 들어가기 시작하면 바로 되돌린다. */
+    /** 빌레가 나와 있는 동안 위성을 숨기고, 다 사라진 뒤에 되돌린다. 얼굴이 둘로 보이지 않게. */
     @Config(shadows = [PartialWidgets::class])
     @Test fun satelliteHidesOnlyWhileTheBarIsOut() {
         val id = shadowOf(manager).createWidget(VilleWidget::class.java, R.layout.ville_widget)
         fun alpha() = (shadowOf(manager).getViewFor(id).findViewById<View>(R.id.satellite) as ImageView).imageAlpha
-        open(id).use {
+        open(id).use { s ->
             compose.waitForIdle()
             assertEquals("나와 있는 동안", 0, alpha())
             compose.onNode(androidx.compose.ui.test.hasClickAction() and hasLabel("닫기")).performClick()
-            assertEquals("들어갈 때", 255, alpha())
+            if (!s.finishing()) assertEquals("들어가는 동안", 0, alpha())
+            waitUntil("닫힘") { compose.waitForIdle(); tick(); s.finishing() }
+            assertEquals("들어간 뒤", 255, alpha())
         }
         // 앱을 열며 바로 닫혀도 되돌린다.
         open(id).use { s ->
