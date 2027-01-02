@@ -27,6 +27,9 @@ fun interface ActionExecutor {
     suspend fun execute(action: Action): String
 }
 
+/** 기억에 반말로 해 달라는 말이 있는지. */
+fun casualIn(memoryBlock: String): Boolean = "반말" in memoryBlock && "존댓말" !in memoryBlock
+
 class Agent(
     client: ChatClient,
     private val executor: ActionExecutor,
@@ -94,7 +97,7 @@ class Agent(
         history += ChatMessage("user", userText)
         trimHistory(history, maxHistory)
         if (asksDeepThinking(userText)) router.escalate()
-        val casual = "반말" in memoryBlock && "존댓말" !in memoryBlock
+        val casual = casualIn(memoryBlock)
         var acted = false
         val contacts = ContactGuard(userText)
         val guesses = GuessGuard(userText)

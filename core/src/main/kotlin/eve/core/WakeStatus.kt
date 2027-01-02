@@ -14,11 +14,14 @@ data class WakeStatusInput(
     val ssid: String?,
     val wifiConnected: Boolean,
     val screenOn: Boolean,
+    /** 배터리 절전이라 자는 중. */
+    val asleep: Boolean = false,
 )
 
 fun wakeStatusText(i: WakeStatusInput): String = when {
     !i.ready -> "목소리 등록이 필요해요"
     i.paused -> "대화 중"
+    i.asleep -> "절전 중이라 자는 중"
     i.micError && i.listening -> "마이크를 쓸 수 없어 잠시 후 다시 시도"
     i.listening -> "\"${i.assistantName}\" 듣는 중 · ${i.reasons.joinToString { it.label }}"
     i.appInFront -> "앱 사용 중이라 쉬는 중"

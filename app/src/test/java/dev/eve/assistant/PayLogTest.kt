@@ -103,6 +103,17 @@ class PayLogTest {
         server.shutdown()
     }
 
+    /** (광고) 표시가 있으면 AI에 묻지 않고 폰에서 판정한다. */
+    @Test fun markedAdIsJudgedOnThePhone() {
+        app.settings.run { baseUrl = ""; apiKey = ""; noticeAwareEnabled = true }
+        val open = android.app.PendingIntent.getActivity(app, 0, android.content.Intent("x"), android.app.PendingIntent.FLAG_IMMUTABLE)
+        val n = Notification.Builder(app, "c").setContentTitle("02-123-4567").setContentText("[Web발신]\n(광고) 특가").setContentIntent(open).build()
+        @Suppress("DEPRECATION")
+        listener.onNotificationPosted(StatusBarNotification("com.samsung.android.messaging", "com.samsung.android.messaging", 1, null, 1, 1, 0, n,
+            Process.myUserHandle(), System.currentTimeMillis()))
+        assertTrue(nm.activeNotifications.any { it.notification.channelId == "ville_notice" })
+    }
+
     @Test fun olderThanTurningOnIsSkipped() {
         val old = System.currentTimeMillis() - 1000
         app.payLog.receive("15880000", sms("한빛상회"), old - 1000)

@@ -59,6 +59,16 @@ class WakeServiceTest {
         assertEquals(0, receivers(), "꺼질 때 화면·충전 감시를 모두 푼다")
     }
 
+    @Test fun sleepsWithThePhone() {
+        app.settings.napPhase = eve.core.power.NapPhase.WAITING
+        val c = Robolectric.buildService(WakeService::class.java).create().startCommand(0, 1).also { svc = it }
+        shadowOf(app.getSystemService(android.os.PowerManager::class.java)).setIsPowerSaveMode(true)
+        app.sendBroadcast(Intent(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+        waitUntil("잠") { app.nap.asleep.value }
+        assertNotNull(c.get())
+        app.settings.napPhase = eve.core.power.NapPhase.AWAKE
+    }
+
     @Test fun survivesSignalsAndMicHolders() {
         val c = Robolectric.buildService(WakeService::class.java).create().startCommand(0, 1).also { svc = it }
         for (a in listOf(Intent.ACTION_SCREEN_OFF, Intent.ACTION_POWER_CONNECTED, Intent.ACTION_SCREEN_ON, Intent.ACTION_POWER_DISCONNECTED)) {

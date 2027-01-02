@@ -158,6 +158,15 @@ class SecureSettings(context: Context) {
         get() = prefs.getBoolean("silver_watch", false)
         set(v) = prefs.edit().putBoolean("silver_watch", v).apply()
 
+    /** 배터리가 적을 때 절전을 물을지. */
+    var batteryNapEnabled: Boolean
+        get() = prefs.getBoolean("battery_nap", true)
+        set(v) = prefs.edit().putBoolean("battery_nap", v).apply()
+
+    var napPhase: eve.core.power.NapPhase
+        get() = prefs.getString("nap_phase", null)?.let { v -> eve.core.power.NapPhase.entries.firstOrNull { it.name == v } } ?: eve.core.power.NapPhase.AWAKE
+        set(v) = prefs.edit().putString("nap_phase", v.name).apply()
+
     /** 마지막으로 본 기력([eve.core.game.SilverState]). */
     var silverEnergy: String?
         get() = prefs.getString("silver_energy", null)

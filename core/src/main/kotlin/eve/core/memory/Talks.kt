@@ -79,6 +79,19 @@ object Talks {
         "$who: ${Redactor.redact(text).trim().take(MAX_TURN)}"
     }
 
+    /** 알람·앱 열기 같은 명령뿐이면 요약할 게 없다. 도구 없이 나눈 말이 하나라도 있으면 AI가 정한다. */
+    fun worthKeeping(history: List<ChatMessage>): Boolean {
+        val starts = history.indices.filter { history[it].role == "user" }
+        return starts.withIndex().any { (i, from) ->
+            val turn = history.subList(from, starts.getOrElse(i + 1) { history.size })
+            val tools = turn.flatMap { it.toolCalls.orEmpty() }.map { it.function.name }
+            tools.isEmpty() || tools.any { it !in COMMANDS } || turn.first().content.orEmpty().length > MAX_COMMAND
+        }
+    }
+
+    private const val MAX_COMMAND = 30
+    private val COMMANDS = setOf("set_alarm", "set_timer", "device_control", "open_app", "calculate", "daily_brief", "genshin_status", "silver_energy")
+
     fun request(turns: List<String>, previous: String?): List<ChatMessage> = listOf(
         ChatMessage("system", """
             아래는 사용자와 비서가 나눈 대화 기록이야. 나중에 이어서 말할 때 필요한 것만 한국어 두세 줄, ${MAX_LEN}자 이내로 요약해.

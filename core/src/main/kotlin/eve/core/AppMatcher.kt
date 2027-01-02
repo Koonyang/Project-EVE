@@ -59,6 +59,12 @@ private val ALIASES: List<Set<String>> = listOf(
 /** query의 별칭들(자기 자신 포함). 오타는 별칭 비교가 아닌 마지막 편집거리 단계에서 본다. */
 private fun aliasesOf(q: String): Set<String> = (ALIASES.firstOrNull { q in it } ?: emptySet()) + q
 
+/** 이름이나 별칭이 똑같은 앱. 없거나 여럿이면 null. AI를 거치지 않고 열 때 쓴다. */
+fun exactApp(query: String, apps: List<AppEntry>): AppEntry? {
+    val qs = aliasesOf(norm(query))
+    return apps.filter { norm(it.label) in qs }.singleOrNull()
+}
+
 /**
  * 정확 일치 > 접두 > 포함 > 패키지명 조각 > 편집거리 ≤ 2. 별칭(유튜브↔YouTube)도 같은 규칙으로 본다.
  * 같은 등급이면 라벨이 짧은 쪽, 그다음 목록 순.

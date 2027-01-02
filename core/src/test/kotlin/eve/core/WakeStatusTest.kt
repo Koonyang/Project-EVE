@@ -10,6 +10,9 @@ class WakeStatusTest {
         ssid = null, wifiConnected = false, screenOn = false,
     )
 
+    @Test fun `절전 중이면 자는 중`() =
+        assertEquals("절전 중이라 자는 중", wakeStatusText(base.copy(asleep = true)))
+
     @Test fun `등록 안 됐으면 무조건 등록 안내`() =
         assertEquals("목소리 등록이 필요해요", wakeStatusText(base.copy(ready = false, paused = true, listening = true)))
 

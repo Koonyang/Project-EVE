@@ -29,6 +29,7 @@ open class EveApp : Application() {
     val genshin by lazy { dev.eve.assistant.game.Genshin(this) }
     val food by lazy { dev.eve.assistant.food.Food(this) }
     val silver by lazy { dev.eve.assistant.game.Silver(this) }
+    val nap by lazy { dev.eve.assistant.power.BatteryNap(this) }
     val tickets by lazy { dev.eve.assistant.ticket.TicketWatcher(this, settings) }
     val compare by lazy { dev.eve.assistant.compare.CompareReports(this, settings) }
     val ticketProbe by lazy { dev.eve.assistant.ticket.TicketProbe(this) }
@@ -55,6 +56,7 @@ open class EveApp : Application() {
         if (settings.briefEnabled) brief.schedule()
         genshin.reschedule()
         tickets.schedule()
+        nap.start()
         dev.eve.assistant.widget.VilleWidget.refresh(this) // 늘어난 채 앱이 죽었으면 숨긴 위성을 되돌린다
     }
 }

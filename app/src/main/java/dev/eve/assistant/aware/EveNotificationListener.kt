@@ -88,7 +88,7 @@ class EveNotificationListener : NotificationListenerService() {
         if (payment(sbn)) return
         val app = applicationContext as EveApp
         val s = app.settings
-        if (!s.noticeAwareEnabled || !s.isConfigured) return
+        if (!s.noticeAwareEnabled || app.nap.asleep.value) return
         val pkg = sbn.packageName
         if (pkg !in ScreenGuard.MESSAGING) return
         val n = sbn.notification
@@ -106,6 +106,11 @@ class EveNotificationListener : NotificationListenerService() {
         if (known && !AwarePatterns.hasSchedule(body)) return
         val allowSpam = !known && pkg in BlockSequence.SUPPORTED
         val open = n.contentIntent
+        if (allowSpam && AwarePatterns.isMarkedAd(body)) {
+            open?.takeIf { !dedup.seenSpamSender(pkg, title) }?.let { suggest(app, NoticeSuggestion.Block(pkg, it)) }
+            return
+        }
+        if (!s.isConfigured) return
         // 보낸 사람, 방 이름, 단톡방 참여자 이름은 모두 뺀다.
         val names = buildList {
             add(title)
@@ -125,7 +130,7 @@ class EveNotificationListener : NotificationListenerService() {
                     NoticeVerdict.None -> null
                 } ?: return@launch
                 if (!s.noticeAwareEnabled) return@launch
-                NoticeNotifier.show(app, app.noticeSuggestions.add(suggestion), suggestion)
+                suggest(app, suggestion)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -133,6 +138,8 @@ class EveNotificationListener : NotificationListenerService() {
             }
         }
     }
+
+    private fun suggest(app: EveApp, s: NoticeSuggestion) = NoticeNotifier.show(app, app.noticeSuggestions.add(s), s)
 
     private fun CoroutineScope.isActiveScope() = coroutineContext[kotlinx.coroutines.Job]?.isActive == true
 }

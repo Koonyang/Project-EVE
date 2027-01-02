@@ -67,6 +67,25 @@ class ChatControllerTest {
         assertEquals(7 to 30, i.getIntExtra(AlarmClock.EXTRA_HOUR, -1) to i.getIntExtra(AlarmClock.EXTRA_MINUTES, -1))
     }
 
+    /** 모양이 뻔한 명령은 AI 없이 하고, 도구를 부른 기록은 남겨 다음 말을 잇게 한다. */
+    @Test fun plainCommandNeedsNoAi() {
+        say("오전 7시 30분 알람 맞춰줘")
+        assertTrue("오전 7시 30분 알람 맞췄어요" in heard.single(), heard.toString())
+        assertEquals(0, server.requestCount)
+        assertEquals(AlarmClock.ACTION_SET_ALARM, shadowOf(app).nextStartedActivity.action)
+        server.enqueue(answer(text("네")))
+        say("고마워")
+        assertTrue("알람을 07:30에 맞춤" in server.takeRequest().body.readUtf8())
+    }
+
+    @Test fun unknownAppIsLeftToTheAi() {
+        server.enqueue(answer(text("그런 앱이 없어요")))
+        say("와이파이 켜줘")
+        assertEquals("답:그런 앱이 없어요", heard.last())
+        assertEquals(1, server.requestCount)
+        assertEquals(2, c.messages.value.size)
+    }
+
     @Test fun volumeAnswerUsesTheRealLevel() {
         server.enqueue(answer(call("device_control", """{"action":"volume_set","value":0}""")))
         say("소리 0으로")

@@ -84,6 +84,7 @@ class WakeService : Service() {
             }
         }
         sig.start()
+        scope.launch { app.nap.asleep.collect { reevaluate() } }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -108,9 +109,11 @@ class WakeService : Service() {
         val rules = s.listenRules
         val home = s.homeSsid
         val state = sig.state()
-        sig.watchDrop(s.wakeEnabled && rules.drop)
-        scheduleTick(if (s.wakeEnabled) nextListenCheck(rules, state, sig.timeline) else null)
-        val reasons: Set<ListenReason> = if (s.wakeEnabled) listenReasons(rules, home, state, sig.timeline) else emptySet()
+        val asleep = app.nap.asleep.value
+        val on = s.wakeEnabled && !asleep
+        sig.watchDrop(on && rules.drop)
+        scheduleTick(if (on) nextListenCheck(rules, state, sig.timeline) else null)
+        val reasons: Set<ListenReason> = if (on) listenReasons(rules, home, state, sig.timeline) else emptySet()
         val ready = Enrollment.isComplete(this) &&
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         // 앱 화면이나 어시스턴트 창을 보고 있을 땐 음성입력과 마이크가 겹치지 않게 쉰다.
@@ -123,6 +126,7 @@ class WakeService : Service() {
                 ready = ready, paused = paused, micError = micError, listening = listen, appInFront = inFront,
                 assistantName = s.assistantName, reasons = reasons, awayRule = rules.away, homeSsid = home,
                 ssid = state.ssid, wifiConnected = state.wifiConnected, screenOn = state.screenOn,
+                asleep = asleep,
             )
         )
         if (text != lastStatus) {

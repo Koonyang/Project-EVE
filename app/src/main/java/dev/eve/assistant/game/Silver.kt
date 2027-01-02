@@ -100,6 +100,7 @@ class SilverWatch(
     private val gapMs: Long = 5_000L,
     private val againMs: Long = 1_000L,
 ) {
+    private val asleep = (svc.applicationContext as EveApp).nap.asleep
     private val settings = (svc.applicationContext as EveApp).settings
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val games = HashMap<String, Boolean>()
@@ -109,7 +110,7 @@ class SilverWatch(
     /** 앞에 뜬 창이 바뀔 때(메인). */
     fun onWindow(pkg: CharSequence?) {
         val p = pkg?.toString() ?: return
-        if (!settings.silverWatchEnabled) { end(); return }
+        if (!settings.silverWatchEnabled || asleep.value) { end(); return }
         if (p == svc.packageName || p == "com.android.systemui" || p == keyboard()) return // 게임 위에 잠깐 뜨는 것
         if (!isGame(p)) { end(); return }
         if (front == p) return
@@ -127,12 +128,13 @@ class SilverWatch(
         val session = SilverSession()
         try {
             delay(firstMs)
-            while (settings.silverWatchEnabled) {
+            while (settings.silverWatchEnabled && !asleep.value) {
                 // 카드가 떠 있으면 찍을 때마다 치워야 해 깜빡이므로 쉰다
                 val again = visible(pkg) && !VilleCards.covering && session.saw(look())
                 if (session.finished) return
                 delay(if (again) againMs else gapMs)
             }
+            front = null // 깬 뒤 같은 게임 창이 다시 뜨면 이어 본다
         } finally { ScreenText.close() }
     }
 

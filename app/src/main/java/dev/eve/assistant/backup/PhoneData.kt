@@ -42,7 +42,7 @@ class PhoneData(private val app: EveApp) : BackupSource {
                 payLogSenders = s.payLogSenders.sorted(), perkAwareEnabled = s.perkAwareEnabled,
                 bargeInEnabled = s.bargeInEnabled, briefParts = s.briefParts.map { it.name },
                 spareUrl = s.spareUrl, spareModel = s.spareModel, genshinDailyHour = s.genshinDailyHour,
-                foodMarts = s.foodMarts.map { it.name },
+                foodMarts = s.foodMarts.map { it.name }, batteryNap = s.batteryNapEnabled,
             ),
             relay = BackupRelay(relay.watched, relay.emergency, relay.tellEmergency, relay.siren),
             enabled = AutoFeature.entries.filterTo(sortedSetOf(), ::isOn),
@@ -73,6 +73,7 @@ class PhoneData(private val app: EveApp) : BackupSource {
             b.spareUrl?.let { s.spareUrl = it }
             b.genshinDailyHour?.let { s.genshinDailyHour = it }
             b.foodMarts?.let { names -> s.foodMarts = FoodMart.entries.filterTo(HashSet()) { it.name in names } }
+            b.batteryNap?.let(app.nap::setEnabled)
             b.spareModel?.let { s.spareModel = it }
             b.briefParts?.let { names -> s.briefParts = BriefPart.entries.filterTo(HashSet()) { it.name in names } }
         }
