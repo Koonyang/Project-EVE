@@ -40,6 +40,14 @@ class FoodTest {
 
     @Test fun cheapSortsByKnownPrice() = assertEquals(listOf("햄볶음", "두부김치", "부대찌개"), names(FoodAsk(cheap = true)))
 
+    @Test fun cheapPutsMealsBeforeSides() {
+        val d = FoodData(1, null, mapOf("topmart" to MartMenus("탑마트", listOf(m("두부샐러드", 9.0, "두부", 190).copy(cat = "반찬"), m("어묵탕", 8.0, "어묵", 1110, miss = listOf("무", "파", "쑥갓", "다시마", "곤약"))))))
+        val got = FoodPick.pick(d, both, FoodAsk(cheap = true), emptySet(), today)
+        assertEquals(listOf("어묵탕", "두부샐러드"), got.map { it.menu.name })
+        val text = FoodText.write(d, both, got, today)
+        assertTrue("두부샐러드(반찬) ·" in text && "따로 살 것 무, 파, 쑥갓, 다시마 외 1개" in text, text)
+    }
+
     @Test fun easyOnly() = assertEquals(listOf("두부김치"), names(FoodAsk(easy = true)))
 
     @Test fun recentGoesBackButIsNotLost() {
