@@ -28,12 +28,14 @@ object BarCards {
     private val ROUTE = Regex("^(.+?)까지 대중교통 (\\d+)분, (환승 없음|환승 \\d+번)(?:\\((.+?)\\))?(?:\\. (.+?))?(?: · 오늘 조회 \\d+번 남음)?$")
     private val LEAVE = Regex("^(.+)까지 가려면 (.+)에 출발")
     private val RESERVED = Regex("^(.+?)까지 (.+), 나갈 때 알려줄게$")
+    private val STOPS = Regex("^(.+?)까지 ((?:약 )?\\d+정거장)")
     private val WATCHING = Regex("^감시 시작함: (.+?)\\. (.+)$", RegexOption.DOT_MATCHES_ALL)
 
     fun of(action: Action, result: String, life: () -> LifeBook?, today: LocalDate): BarCard? = when (action) {
         is Action.CalendarList -> calendar(result)
         is Action.TravelTime -> route(result)
         is Action.DepartureAlert -> RESERVED.find(result)?.destructured?.let { (at, place) -> BarCard("출발 알림", place, listOf(BarRow("도착할 시각", at))) }
+        is Action.RideWake, Action.RideLeft -> STOPS.find(result)?.destructured?.let { (place, left) -> BarCard("내릴 곳", left, listOf(BarRow("${place}까지"))) }
         is Action.TicketWatchStart -> WATCHING.find(result)?.destructured?.let { (line, rest) -> BarCard("표 감시 시작", rows = listOf(BarRow(line), BarRow(rest))) }
         Action.TicketWatchList -> result.takeIf { "→" in it }?.let { BarCard("표 감시", rows = it.lines().map(::BarRow)) }
         is Action.CompareReport -> if ("비교를 시작했어요" in result) BarCard("비교 레포트", "조사 시작", listOf(BarRow(action.a), BarRow(action.b))) else null

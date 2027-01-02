@@ -20,6 +20,7 @@ import dev.eve.assistant.data.SecureSettings
 import eve.core.Action
 import eve.core.calendar.CalEvent
 import eve.core.calendar.parseWhen
+import eve.core.ride.RideStart
 import eve.core.travel.DepartureBook
 import eve.core.travel.DepartureEngine
 import eve.core.travel.DepartureNotice
@@ -85,6 +86,15 @@ class DepartureAlerts(private val app: EveApp, private val settings: SecureSetti
                 if (!settings.departureEnabled) "설정 > 출발 알림을 먼저 켜 줘"
                 else ms(a.arriveBy)?.let { engine.reserve(a.to, it) }.also { wake() } ?: "시각을 못 알아들었어"
             else -> "지원하지 않는 동작"
+        }
+    }
+
+    /** 내릴 곳까지의 길. 출발 알림을 꺼 둬도 된다. */
+    suspend fun planRide(to: String): RideStart = withContext(Dispatchers.IO) {
+        when {
+            settings.tmapKey.isBlank() -> RideStart.Missed("설정 > 출발 알림에서 TMAP 키를 넣어 줘")
+            !hasLocation(app) -> RideStart.Missed("설정 > 내릴 역 깨우기에서 위치 권한을 허용해 줘")
+            else -> engine.planRide(to)
         }
     }
 

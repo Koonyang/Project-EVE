@@ -9,6 +9,7 @@ import android.net.Uri
 import dev.eve.assistant.card.VilleChannel
 import dev.eve.assistant.card.VilleNotices
 import eve.core.travel.DepartureNotice
+import eve.core.travel.GeoPoint
 import eve.core.travel.directionsAppUrl
 import eve.core.travel.directionsWebUrl
 
@@ -35,6 +36,10 @@ object DepartureNotices {
         }
         runCatching { VilleNotices.post(context, VilleChannel.DEPARTURE, TAG, id, b, n.title, n.text, buttons) }
     }
+
+    /** 대중교통 길찾기를 여는 버튼. */
+    fun directionsTo(context: Context, to: GeoPoint, name: String): PendingIntent =
+        PendingIntent.getActivity(context, name.hashCode(), directions(context, directionsAppUrl(to, name), name), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     private fun directions(context: Context, appUrl: String, name: String): Intent {
         val app = Intent(Intent.ACTION_VIEW, Uri.parse(appUrl))

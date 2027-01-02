@@ -157,6 +157,10 @@ val EVAL_CASES: List<EvalCase> = listOf(
     case("이동/알림끄기", "강남역 출발 알림 꺼줘") { want<Action.DepartureCancel>("강남역") { "강남역" in it.to } },
     case("이동/주변", "근처 약국 어디 있어?") { want<Action.NearbyPlace>("약국") { "약국" in it.query } },
     case("이동/정류장", "여기서 제일 가까운 버스 정류장") { want<Action.NearbyPlace>("정류장") { "정류장" in it.query } },
+    case("이동/내릴역", "나 잘 거니까 강남역에서 깨워줘") { want<Action.RideWake>("강남역") { "강남" in it.to } },
+    case("이동/내릴역끄기", "내릴 때 깨우는 거 꺼줘") { want<Action.RideStop>() },
+    case("이동/남은역", "몇 정거장 남았어?") { want<Action.RideLeft>(); reply("4") { "4" in it || "네" in it } },
+    case("영상/어디까지", "어젯밤에 영상 어디까지 봤지?") { want<Action.LastWatched>() },
 
     // ---- 표 감시 ----
     case("표/감시", "내일 저녁 6시에서 8시 사이 동서울에서 속초 가는 시외버스 자리 나면 알려줘") {

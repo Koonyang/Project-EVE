@@ -8,6 +8,8 @@ OpenAI 호환 클라우드 AI를 안드로이드 기본 비서로 쓰는 개인�
 - `app/wake/`: `WakeService`(언제 들을지) → `WakeListener`(호출어) → `WakeConversation`(목소리 대화). 폰 상황은 `WakeSignals`, 알림은 `WakeNotices`, 마이크 나눠 쓰기는 `MicShare`.
 - `app/widget/`: 홈 위젯. `VilleWidget`(1x1 위성) → `VilleBarActivity`(위젯 자리에 겹치는 투명 창) → `VilleBar`(그리기). `BarPanel`은 4x2 안의 내용. 모양 계산은 `core/widget/StretchBar`, 도구 결과 → 카드는 `core/card/BarCards`(보여 줄 만한 결과를 내는 도구를 만들면 여기에도. 게이지·날씨 그림이 붙는 줄은 `BriefRows`가 글에서 뽑고 `RowMark`가 그리므로, 브리핑·게임 글 모양을 바꾸면 같이 고친다).
 - 아침 브리핑: `core/brief/`(글·때·날씨) + `app/brief/MorningBrief`(재료 모으기·띄우기). 항목을 늘리면 `BriefPart`에 넣는다.
+- 내릴 역 깨우기: `core/ride/`의 `RideTracker`(언제 깨울지) + `StationCounter`(흔들림으로 역 세기) + `app/ride/RideService`. 역 세기는 깨우는 때를 앞당기는 데만 쓴다. 늦게 깨우는 쪽으로 바꾸지 않는다. 가는 동안의 위치는 저장·전송하지 않는다.
+- 잠들면 끄기: `core/doze/Doze`(언제 줄이고 끌지) + `app/doze/DozeWatch`. 터치는 했는지만 알고 위치는 받지 않는다.
 - 원신: `core/game/`(`HoyoLab` 조회, `Genshin` 셈·알림·글) + `app/game/Genshin`(저장·예약·카드). HoYoLAB 쿠키는 다른 주소·AI·백업·기록으로 보내지 않고, 조회만 한다. 못 읽은 값을 0이나 "안 함"으로 치지 않는다.
 - 실버 팰리스: `core/game/Silver`(셈·숫자 고르기·한 판) + `app/game/Silver`(`SilverWatch`가 게임이 앞일 때만 찍고 ML Kit으로 읽음). 찍은 사진은 저장·전송하지 않는다.
 - 메뉴 추천: `core/food/`(받기·고르기·글) + `app/food/Food`. 할인·순위 계산은 마르테스트로 저장소(`scripts/build_ville.js` → `data/ville.json`)에서 하고 여기서는 고르기만 한다. 파일 모양을 바꾸면 `version`을 올리고 양쪽을 같이 고친다.

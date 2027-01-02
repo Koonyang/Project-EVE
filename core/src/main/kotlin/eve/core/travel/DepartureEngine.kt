@@ -1,6 +1,9 @@
 package eve.core.travel
 
 import eve.core.calendar.CalEvent
+import eve.core.ride.RidePlan
+import eve.core.ride.RideStart
+import eve.core.ride.ridePlan
 import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
@@ -17,6 +20,8 @@ private const val PLACE_RETRY_MS = 30 * MIN_MS
 /** TMAP에서 받은 좌표는 24시간 넘게 쓰지 않는다(약관). 계산할 시간을 빼고 23시간. */
 private const val PLACE_KEEP_MS = 23 * HOUR_MS
 private const val LOW_QUOTA = 2
+/** 말한 역에서 내리는 경로를 고르려고 여러 개를 받는다. */
+private const val RIDE_CHOICES = 5
 private const val MAX_OPTIONS = 3
 private const val MAX_CANCEL_OPTIONS = 5
 
@@ -183,9 +188,30 @@ class DepartureEngine(private val ports: DeparturePorts, private val now: () -> 
     }
 
     private suspend fun lookUp(from: GeoPoint, to: GeoPoint, departAt: Long?): TransitRoute {
+        spend()
+        return ports.router.route(from, to, departAt?.coerceAtLeast(now()))
+    }
+
+    private fun spend() {
         if (book.used(today()) >= ports.dailyLimit) throw TravelException(TravelError.QUOTA)
         update(book.spend(today()))
-        return ports.router.route(from, to, departAt?.coerceAtLeast(now()))
+    }
+
+    /** 지금부터 타고 갈 길. 경로를 못 구해도 목적지를 알면 거리로 깨울 수 있어 [RidePlan]을 준다. */
+    suspend fun planRide(to: String): RideStart = withBook {
+        var plan: RidePlan? = null
+        val reason = resolveFor(to) { place ->
+            val from = ports.location() ?: return@resolveFor NO_LOCATION
+            if (distanceMeters(from, place.point) <= NEAR_M) return@resolveFor "이미 근처야"
+            plan = try {
+                spend()
+                ridePlan(to, place, ports.router.routes(from, place.point, null, RIDE_CHOICES))
+            } catch (e: TravelException) {
+                RidePlan(place.name, place.point, why = routeReason(e.error))
+            }
+            ""
+        }
+        plan?.let { RideStart.Ready(it) } ?: RideStart.Missed(reason)
     }
 
     suspend fun travelTime(to: String, arriveBy: Long?): String = withBook {

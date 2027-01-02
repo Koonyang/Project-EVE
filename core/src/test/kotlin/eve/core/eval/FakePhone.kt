@@ -92,6 +92,10 @@ class FakePhone : ActionExecutor {
             is Action.TicketWatchList -> "동서울→속초 12월 26일 18:00~20:00"
             is Action.TicketWatchStop -> "껐음: 동서울→속초 12월 26일 18:00~20:00"
             is Action.CompareReport -> "${action.a}, ${action.b} 비교를 시작했어요. 찾아보고 알려줄게요."
+            is Action.RideWake -> "${action.to}까지 12정거장, 30분쯤(수도권2호선). 한 정거장 전에 깨울게"
+            Action.RideStop -> "내릴 곳에서 깨우기를 껐어"
+            Action.RideLeft -> "강남역까지 4정거장"
+            Action.LastWatched -> "1/3 1:21에 껐어요. 앱 유튜브, 멈춘 곳 '우주 다큐' 1:02:05.\n마지막으로 만진 때 0:40, 보던 것 '우주 다큐' 21:05. 잠든 건 그 뒤예요."
             is Action.NearbyPlace -> "튼튼약국 210m, 걸어서 3분"
             is Action.Calculate -> Calc.eval(Calc.normalizeKoreanNumbers(action.expr))?.let(Calc::format) ?: "계산할 수 없는 식"
         }

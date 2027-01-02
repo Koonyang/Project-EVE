@@ -32,7 +32,7 @@ class AndroidActionExecutor(
     private val phone = PhoneHandler(context, launcher, contacts)
     private val apps = AppHandler(context, launcher, settings)
     private val web = WebHandler(launcher, settings)
-    private val travel = TravelHandler(launcher) { app.departures }
+    private val travel = TravelHandler(launcher, { app.departures }, { app.rides })
     private val memories = MemoryHandler(memory, talks)
     private val life = LifeHandler { app.lifeLog }
     private val perks = PerkHandler { app.perks }
@@ -69,6 +69,7 @@ class AndroidActionExecutor(
             Action.GenshinStatus -> app.genshin.answer()
             Action.SilverStatus -> app.silver.answer()
             is Action.SetSilverEnergy -> app.silver.fix(action.energy)
+            Action.LastWatched -> eve.core.doze.DozeText.answer(app.settings.dozeRecord, java.time.ZoneId.systemDefault())
             Action.DailyBrief -> app.brief.answer()
             is Action.Calculate -> Calc.eval(Calc.normalizeKoreanNumbers(action.expr))?.let(Calc::format)
                 ?: "계산할 수 없는 식: ${action.expr}"

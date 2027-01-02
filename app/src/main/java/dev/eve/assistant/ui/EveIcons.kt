@@ -112,7 +112,10 @@ object EveIcons {
     val Calendar = icon("calendar", box(4.5, 5.5, 19.5, 20.0), "M4.5 10.5H19.5M8.5 3.5V7M15.5 3.5V7")
     val Bus = icon("bus", box(5.0, 4.0, 19.0, 17.5), "M5 11.5H19M7.5 17.5V20M16.5 17.5V20", dot(8.5, 14.5), dot(15.5, 14.5))
     val Train = icon("train", box(6.0, 3.5, 18.0, 16.5), "M6 10H18M9 16.5L6.5 20.5M15 16.5L17.5 20.5", dot(9.0, 13.3), dot(15.0, 13.3))
+    /** 내릴 곳 표시와 길. */
+    val Arrive = icon("arrive", "M12 15.5C8.8 12 7 10 7 8A5 5 0 0 1 17 8C17 10 15.2 12 12 15.5Z", dot(12.0, 8.0), "M4 20H20")
     val Battery = icon("battery", box(3.0, 7.5, 18.5, 16.5), "M21 10.5V13.5M6.5 10.5V13.5")
+    val Moon = icon("moon", "M19.5 14.5A8 8 0 1 1 9.5 4.5A6.5 6.5 0 0 0 19.5 14.5Z")
     val Flag = icon("flag", "M6 20.5V4.5H18L15.2 8.8L18 13H6")
     val Download = icon("download", "M12 4V15.5M7 10.5L12 15.5L17 10.5M5 20H19")
 }

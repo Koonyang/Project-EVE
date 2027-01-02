@@ -25,6 +25,7 @@ open class EveApp : Application() {
     val calendarJournal by lazy { dev.eve.assistant.calendar.CalendarJournalStore(this, settings) }
     val calendarActions by lazy { dev.eve.assistant.calendar.CalendarActions(this, calendar, calendarJournal, gate) }
     val departures by lazy { dev.eve.assistant.travel.DepartureAlerts(this, settings) }
+    val rides by lazy { dev.eve.assistant.ride.Rides(this) }
     val brief by lazy { dev.eve.assistant.brief.MorningBrief(this) }
     val genshin by lazy { dev.eve.assistant.game.Genshin(this) }
     val food by lazy { dev.eve.assistant.food.Food(this) }
@@ -57,6 +58,7 @@ open class EveApp : Application() {
         genshin.reschedule()
         tickets.schedule()
         nap.start()
+        rides.forgetOld()
         dev.eve.assistant.widget.VilleWidget.refresh(this) // 늘어난 채 앱이 죽었으면 숨긴 위성을 되돌린다
     }
 }

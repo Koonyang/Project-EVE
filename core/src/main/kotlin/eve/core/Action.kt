@@ -100,6 +100,11 @@ sealed interface Action {
     /** 지금 있는 곳에서 가까운 곳을 찾는다. */
     data class NearbyPlace(val query: String) : Travel
 
+    /** 지금 타고 가는 차에서 내릴 곳에 다 오면 깨운다. */
+    data class RideWake(val to: String) : Travel
+    data object RideStop : Travel
+    data object RideLeft : Travel
+
     /** 시외버스 빈자리 감시. date: YYYY-MM-DD, start/end: HH:mm */
     data class TicketWatchStart(val from: String, val to: String, val date: String, val start: String, val end: String, val seats: Int = 1) : Tickets
     data object TicketWatchList : Tickets
@@ -107,6 +112,8 @@ sealed interface Action {
 
     /** 오늘 날씨·일정·끝나가는 혜택·지출을 한 번에. */
     data object DailyBrief : Action
+    /** 잠들어서 끈 영상을 어디까지 봤는지. */
+    data object LastWatched : Action
     /** 마트 할인 재료로 메뉴 추천. */
     data class SuggestMeal(val ask: eve.core.food.FoodAsk) : Action
     data object GenshinStatus : Action

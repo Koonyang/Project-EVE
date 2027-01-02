@@ -26,6 +26,7 @@ import eve.core.card.CardKind
  */
 enum class VilleChannel(val id: String, val old: String, val label: String, val kind: CardKind) {
     DEPARTURE("ville_departure", "departure", "출발 알림", CardKind.ALARM),
+    RIDE("ville_ride", "ride", "내릴 역 깨우기", CardKind.ALARM),
     TICKET("ville_ticket", "ticket_info", "표 감시", CardKind.ALARM),
     TICKET_TEST("ville_ticket_test", "ticket_probe", "표 조회 시험", CardKind.ASK),
     CALENDAR("ville_calendar", "calendar", "캘린더 변경", CardKind.ASK),

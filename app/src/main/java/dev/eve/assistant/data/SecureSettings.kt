@@ -163,6 +163,31 @@ class SecureSettings(context: Context) {
         get() = prefs.getBoolean("battery_nap", true)
         set(v) = prefs.edit().putBoolean("battery_nap", v).apply()
 
+    /** 영상 보다 잠들면 끄기. */
+    var dozeEnabled: Boolean
+        get() = prefs.getBoolean("doze_off", false)
+        set(v) = prefs.edit().putBoolean("doze_off", v).apply()
+
+    /** 잠들어서 끈 마지막 한 건. 영상 제목이 들어 있어 암호화한다. */
+    var dozeRecord: eve.core.doze.DozeRecord?
+        get() = eve.core.doze.DozeRecord.decode(prefs.getString("doze_record", null)?.let(::unseal))
+        set(v) = prefs.edit().putString("doze_record", v?.encode()?.let(::seal)).apply()
+
+    /** 소리를 줄이기 전 볼륨. 되돌리면 -1. */
+    var dozeVolume: Int
+        get() = prefs.getInt("doze_volume", -1)
+        set(v) = prefs.edit().putInt("doze_volume", v).apply()
+
+    /** 지금 타고 가는 길. 앱이 죽어도 이어 깨우려고 적고, 끝나면 지운다. */
+    var rideSave: eve.core.ride.RideSave?
+        get() = eve.core.ride.RideSave.decode(prefs.getString("ride", null)?.let(::unseal))
+        set(v) = prefs.edit().putString("ride", v?.encode()?.let(::seal)).apply()
+
+    /** 지난번에 흔들림으로 센 역 수와 위치로 본 수("9,10"). */
+    var rideCount: String?
+        get() = prefs.getString("ride_count", null)
+        set(v) = prefs.edit().putString("ride_count", v).apply()
+
     var napPhase: eve.core.power.NapPhase
         get() = prefs.getString("nap_phase", null)?.let { v -> eve.core.power.NapPhase.entries.firstOrNull { it.name == v } } ?: eve.core.power.NapPhase.AWAKE
         set(v) = prefs.edit().putString("nap_phase", v.name).apply()
