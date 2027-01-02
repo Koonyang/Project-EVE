@@ -8,6 +8,8 @@ import eve.core.backup.AutoFeature
 import eve.core.backup.BackupData
 import eve.core.backup.BackupRelay
 import eve.core.backup.BackupSettings
+import eve.core.brief.BriefPart
+import eve.core.food.FoodMart
 import eve.core.interpret.InterpretLang
 import java.io.IOException
 
@@ -38,7 +40,9 @@ class PhoneData(private val app: EveApp) : BackupSource {
                 departureBufferMin = s.departureBufferMin, tmapDailyLimit = s.tmapDailyLimit,
                 awareExcludedApps = s.awareExcludedApps.sorted(), talkMemoryEnabled = s.talkMemoryEnabled,
                 payLogSenders = s.payLogSenders.sorted(), perkAwareEnabled = s.perkAwareEnabled,
-                bargeInEnabled = s.bargeInEnabled,
+                bargeInEnabled = s.bargeInEnabled, briefParts = s.briefParts.map { it.name },
+                spareUrl = s.spareUrl, spareModel = s.spareModel, genshinDailyHour = s.genshinDailyHour,
+                foodMarts = s.foodMarts.map { it.name },
             ),
             relay = BackupRelay(relay.watched, relay.emergency, relay.tellEmergency, relay.siren),
             enabled = AutoFeature.entries.filterTo(sortedSetOf(), ::isOn),
@@ -66,6 +70,11 @@ class PhoneData(private val app: EveApp) : BackupSource {
             b.payLogSenders?.let { s.payLogSenders = it.toSet() }
             b.perkAwareEnabled?.let { s.perkAwareEnabled = it }
             b.bargeInEnabled?.let { s.bargeInEnabled = it }
+            b.spareUrl?.let { s.spareUrl = it }
+            b.genshinDailyHour?.let { s.genshinDailyHour = it }
+            b.foodMarts?.let { names -> s.foodMarts = FoodMart.entries.filterTo(HashSet()) { it.name in names } }
+            b.spareModel?.let { s.spareModel = it }
+            b.briefParts?.let { names -> s.briefParts = BriefPart.entries.filterTo(HashSet()) { it.name in names } }
         }
         app.missedRelay.update {
             it.copy(watched = data.relay.watched, emergency = data.relay.emergency,
@@ -87,6 +96,10 @@ class PhoneData(private val app: EveApp) : BackupSource {
         AutoFeature.DEPARTURE -> s.departureEnabled
         AutoFeature.USAGE_LOG -> s.usageLogEnabled
         AutoFeature.PAY_LOG -> app.payLog.enabled
+        AutoFeature.BRIEF -> s.briefEnabled
+        AutoFeature.GENSHIN_DAILY -> s.genshinDaily
+        AutoFeature.GENSHIN_TRANSFORMER -> s.genshinTransformer
+        AutoFeature.SILVER_WATCH -> s.silverWatchEnabled
     }
 
     /** 다시 켤 때는 지금부터 본다. 꺼져 있던 사이의 통화·부재중에 뒤늦게 반응하지 않게. */
@@ -104,6 +117,10 @@ class PhoneData(private val app: EveApp) : BackupSource {
             AutoFeature.DEPARTURE -> app.departures.setEnabled(on)
             AutoFeature.USAGE_LOG -> s.usageLogEnabled = on
             AutoFeature.PAY_LOG -> app.payLog.enabled = on
+            AutoFeature.BRIEF -> app.brief.setEnabled(on)
+            AutoFeature.GENSHIN_DAILY -> { s.genshinDaily = on; app.genshin.reschedule() }
+            AutoFeature.GENSHIN_TRANSFORMER -> { s.genshinTransformer = on; app.genshin.reschedule() }
+            AutoFeature.SILVER_WATCH -> s.silverWatchEnabled = on
         }
     }
 }

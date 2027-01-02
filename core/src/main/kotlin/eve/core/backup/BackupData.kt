@@ -24,6 +24,10 @@ enum class AutoFeature(val label: String) {
     DEPARTURE("출발 알림"),
     USAGE_LOG("사용 기록 보내기"),
     PAY_LOG("결제 문자 자동 기록"),
+    BRIEF("아침 브리핑"),
+    GENSHIN_DAILY("원신 일퀘 알림"),
+    GENSHIN_TRANSFORMER("원신 변환기 알림"),
+    SILVER_WATCH("실버 팰리스 화면 읽기"),
 }
 
 /**
@@ -62,6 +66,15 @@ data class BackupSettings(
     val perkAwareEnabled: Boolean? = null,
     /** 말하는 중에 끊기. null이면 이 칸이 없던 백업. */
     val bargeInEnabled: Boolean? = null,
+    /** 아침 브리핑에 넣을 항목. null이면 이 칸이 없던 백업. */
+    val briefParts: List<String>? = null,
+    /** 예비 서비스의 주소와 모델(키는 안 담는다). null이면 이 칸이 없던 백업. */
+    val spareUrl: String? = null,
+    val spareModel: String? = null,
+    /** 원신 일퀘를 확인할 시각. 로그인은 담지 않는다. */
+    val genshinDailyHour: Int? = null,
+    /** 장 보는 마트. null이면 이 칸이 없던 백업. */
+    val foodMarts: List<String>? = null,
 ) {
     val listenRules get() = ListenRules(away, sleepHours, heavyUseHours, drop, charging, headset)
 }
@@ -110,8 +123,8 @@ data class BackupData(
         (perks?.let { ", 혜택 ${it.perks.size}개" } ?: "") + (reports?.let { ", 비교 레포트 ${it.reports.size}개" } ?: "")
 
     companion object {
-        /** 2: 생활 기록. 3: 결제 문자 기록. 4: 혜택 지갑. 5: 비교 레포트. 옛 앱이 기록을 조용히 빠뜨리고 되돌리지 않게 올렸다. */
-        const val SCHEMA = 5
+        /** 2: 생활 기록. 3: 결제 문자 기록. 4: 혜택 지갑. 5: 비교 레포트. 6: 아침 브리핑. 옛 앱이 기록을 조용히 빠뜨리고 되돌리지 않게 올렸다. */
+        const val SCHEMA = 6
 
         fun decode(json: String): BackupData {
             val schema = runCatching { EveJson.decodeFromString(Head.serializer(), json).schema }.getOrNull() ?: throw BackupUnreadable()

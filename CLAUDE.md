@@ -7,11 +7,16 @@ OpenAI 호환 클라우드 AI를 안드로이드 기본 비서로 쓰는 개인�
 - `app/` — 안드로이드(Compose) 셸: 서비스·UI·실행기. 패키지 `dev.eve.assistant`. 안드로이드에 붙는 흐름(대화·읽기·이름 호출·화면)은 `app/src/test`에 Robolectric + JUnit4로 테스트한다. 앱은 `TestApp`, 기다릴 땐 `waitUntil`.
 - `app/wake/`: `WakeService`(언제 들을지) → `WakeListener`(호출어) → `WakeConversation`(목소리 대화). 폰 상황은 `WakeSignals`, 알림은 `WakeNotices`, 마이크 나눠 쓰기는 `MicShare`.
 - `app/widget/`: 홈 위젯. `VilleWidget`(1x1 위성) → `VilleBarActivity`(위젯 자리에 겹치는 투명 창) → `VilleBar`(그리기). `BarPanel`은 4x2 안의 내용. 모양 계산은 `core/widget/StretchBar`, 도구 결과 → 카드는 `core/card/BarCards`(보여 줄 만한 결과를 내는 도구를 만들면 여기에도).
+- 아침 브리핑: `core/brief/`(글·때·날씨) + `app/brief/MorningBrief`(재료 모으기·띄우기). 항목을 늘리면 `BriefPart`에 넣는다.
+- 원신: `core/game/`(`HoyoLab` 조회, `Genshin` 셈·알림·글) + `app/game/Genshin`(저장·예약·카드). HoYoLAB 쿠키는 다른 주소·AI·백업·기록으로 보내지 않고, 조회만 한다. 못 읽은 값을 0이나 "안 함"으로 치지 않는다.
+- 실버 팰리스: `core/game/Silver`(셈·숫자 고르기·한 판) + `app/game/Silver`(`SilverWatch`가 게임이 앞일 때만 찍고 ML Kit으로 읽음). 찍은 사진은 저장·전송하지 않는다.
+- 메뉴 추천: `core/food/`(받기·고르기·글) + `app/food/Food`. 할인·순위 계산은 마르테스트로 저장소(`scripts/build_ville.js` → `data/ville.json`)에서 하고 여기서는 고르기만 한다. 파일 모양을 바꾸면 `version`을 올리고 양쪽을 같이 고친다.
 - 비교 레포트: `core/compare/`의 `CompareResearch`(검색 → 읽기 → 뽑기) → `FactCheck`(원문에 없는 값 버리기) → `CompareWriter`(결론·문단). `app/compare/CompareReports`가 뒤에서 돌리고 알린다. AI가 준 값은 `FactCheck`를 거치지 않고 레포트에 넣지 않는다.
 - AI 도구 추가: ① `core/Action.kt`에 동작 한 줄 ② `core/tools/XxxTools.kt`에 정의(설명·인자·잠금 규칙·확인 문구·사용 기록) ③ `app/exec/XxxHandler.kt`에 실행. 새 묶음·단독 정의만 `ToolCatalog.tools`에도 넣는다. 빠뜨리면 `ToolCatalogTest`나 컴파일이 잡는다.
 - 답을 앱이 만드는 곳: `QuickReply`(알람·타이머·기기·앱 열기 하나만 시키면 AI를 다시 안 부르고 답함. 실행 결과 글은 `QuickReply.Result`에서만 만든다), `ClaimCheck`(도구 없이 "했어요"라고 하면 한 번 다시 시킴). 애매하면 AI에 넘기는 쪽으로 둔다. 찾기만 하는 도구를 새로 만들면 `ClaimCheck.LOOKUPS`에도 넣는다.
 - 이름으로 찾는 도구가 못 찾으면 "없음"만 돌려주지 말고 `Near`로 가진 것을 보여 줘 AI가 뜻으로 고르게 한다. 지우거나 고치는 도구면 `Near.askFirst`를 쓰고 `GuessGuard.target`에도 넣는다. 줄임말을 규칙이나 프롬프트 예문으로 하나씩 늘리지 않는다.
 - 알림과 앱 밖에서 뜨는 말은 모두 `app/card/`를 거친다: 알림은 `VilleNotices.builder`+`post`(종류는 `VilleChannel`에 추가), 결과 한 줄은 `VilleCards.result`(토스트 대신). 손짓을 보내거나 화면을 찍는 코드는 `VilleCards.held`로 감싼다.
+- 앱에서 AI를 부를 때는 `SecureSettings.chatClient()`·`lightClient()`만 쓴다. 평소 모델 → 예비 모델 → 예비 서비스(다른 회사) 순서를 여기서 맞춘다.
 - AI 평가: 프롬프트·도구 설명·모델을 바꾸면 `./gradlew -q :core:eval`로 전후 점수 비교(`docs/eval.md`, API 키 필요). 도구를 새로 만들면 `EvalCases.kt`에 문제도 추가(안 하면 테스트 실패).
 - `docs/superpowers/{specs,plans}` — 기능별 설계·계획. 해당 기능을 손댈 때만 그 파일을 읽는다(전부 읽지 말 것).
 

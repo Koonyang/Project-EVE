@@ -110,6 +110,64 @@ class SecureSettings(context: Context) {
         get() = prefs.getBoolean("departure", false)
         set(v) = prefs.edit().putBoolean("departure", v).apply()
 
+    /** 아침 브리핑. 기본 꺼짐. */
+    var briefEnabled: Boolean
+        get() = prefs.getBoolean("brief", false)
+        set(v) = prefs.edit().putBoolean("brief", v).apply()
+
+    /** 아침 브리핑에 넣을 항목. 끈 것을 적어 두어, 나중에 생긴 항목은 켜진 채로 시작한다. */
+    var briefParts: Set<eve.core.brief.BriefPart>
+        get() = prefs.getStringSet("brief_off", emptySet())!!.let { off -> eve.core.brief.BriefPart.entries.filterTo(linkedSetOf()) { it.name !in off } }
+        set(v) = prefs.edit().putStringSet("brief_off", eve.core.brief.BriefPart.entries.filter { it !in v }.mapTo(HashSet()) { it.name }).apply()
+
+    /** 아침 브리핑을 마지막으로 보여 준 날(YYYY-MM-DD). */
+    var briefShown: String?
+        get() = prefs.getString("brief_shown", null)
+        set(v) = prefs.edit().putString("brief_shown", v).apply()
+
+    /** 원신 연결과 마지막으로 본 값([eve.core.game.GenshinBook]). 로그인 쿠키가 들어 있어 암호화한다. */
+    var genshin: String?
+        get() = prefs.getString("genshin", null)?.let { decrypt(it) }
+        set(v) = prefs.edit().putString("genshin", v?.let { encrypt(it) }).apply()
+
+    /** 원신 알림 둘. 연결했을 때만 움직이므로 기본 켜짐. */
+    var genshinDaily: Boolean
+        get() = prefs.getBoolean("genshin_daily", true)
+        set(v) = prefs.edit().putBoolean("genshin_daily", v).apply()
+
+    var genshinDailyHour: Int
+        get() = prefs.getInt("genshin_daily_hour", 21)
+        set(v) = prefs.edit().putInt("genshin_daily_hour", v.coerceIn(18, 23)).apply()
+
+    var genshinTransformer: Boolean
+        get() = prefs.getBoolean("genshin_transformer", true)
+        set(v) = prefs.edit().putBoolean("genshin_transformer", v).apply()
+
+    /** 장 보는 마트(메뉴 추천). */
+    var foodMarts: Set<eve.core.food.FoodMart>
+        get() = prefs.getStringSet("food_marts", null)?.let { on -> eve.core.food.FoodMart.entries.filterTo(linkedSetOf()) { it.name in on } } ?: eve.core.food.FoodMart.DEFAULT
+        set(v) = prefs.edit().putStringSet("food_marts", v.mapTo(HashSet()) { it.name }).apply()
+
+    /** 요즘 추천한 메뉴([eve.core.food.FoodRecent]). */
+    var foodRecent: String?
+        get() = prefs.getString("food_recent", null)
+        set(v) = prefs.edit().putString("food_recent", v).apply()
+
+    /** 실버 팰리스 화면에서 기력 읽기. 화면을 찍으므로 기본 꺼짐. */
+    var silverWatchEnabled: Boolean
+        get() = prefs.getBoolean("silver_watch", false)
+        set(v) = prefs.edit().putBoolean("silver_watch", v).apply()
+
+    /** 마지막으로 본 기력([eve.core.game.SilverState]). */
+    var silverEnergy: String?
+        get() = prefs.getString("silver_energy", null)
+        set(v) = prefs.edit().putString("silver_energy", v).apply()
+
+    /** 이 폰에서 본 실버 팰리스의 패키지 이름. */
+    var silverPackage: String?
+        get() = prefs.getString("silver_package", null)
+        set(v) = prefs.edit().putString("silver_package", v).apply()
+
     /** 약속에 몇 분 일찍 도착할지. */
     var departureBufferMin: Int
         get() = prefs.getInt("departure_buffer", 10)
@@ -286,6 +344,29 @@ class SecureSettings(context: Context) {
     fun unseal(stored: String): String? = decrypt(stored)
 
     val isConfigured: Boolean get() = apiKey.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank()
+
+    /** 예비 서비스(다른 회사)의 주소·모델·키. 셋 다 있어야 쓴다. */
+    var spareUrl: String
+        get() = prefs.getString("spare_url", null).orEmpty()
+        set(v) = prefs.edit().putString("spare_url", v.trim()).apply()
+
+    var spareModel: String
+        get() = prefs.getString("spare_model", null).orEmpty()
+        set(v) = prefs.edit().putString("spare_model", v.trim()).apply()
+
+    var spareKey: String
+        get() = prefs.getString("spare_key", null)?.let { decrypt(it) }.orEmpty()
+        set(v) = prefs.edit().putString("spare_key", encrypt(v.trim())).apply()
+
+    private val spareService get() = eve.core.BackupService.of(spareUrl, spareKey, spareModel)
+
+    /** 요청 하나용 AI. 앱에서 AI를 부를 때는 이것과 [lightClient]만 쓴다(예비로 넘기는 것을 빠뜨리지 않게). */
+    fun chatClient(effort: eve.core.ThinkingEffort = eve.core.ThinkingEffort.AUTO): eve.core.FallbackChatClient =
+        eve.core.chatClientFor(baseUrl, apiKey, model, fallbackModel, effort = effort, service = spareService)
+
+    /** 뒤에서 하는 가벼운 일용 AI. */
+    fun lightClient(): eve.core.ChatClient =
+        eve.core.lightClientFor(baseUrl, apiKey, model, fallbackModel, service = spareService)
 
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance(KEYSTORE).apply { load(null) }

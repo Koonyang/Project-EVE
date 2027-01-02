@@ -42,7 +42,11 @@ class Card(
     val buttons: List<CardButton> = emptyList(),
     val holdMs: Long? = kind.holdMs,
     val onTap: (() -> Unit)? = null,
-)
+    /** 본문을 몇 줄까지 보일지. */
+    val lines: Int = LINES,
+) {
+    companion object { const val LINES = 8 }
+}
 
 /** 카드를 그리는 접근성 창. 메인 스레드에서 쓸 것. */
 internal class CardWindow(private val context: Context) {
@@ -106,7 +110,7 @@ internal class CardWindow(private val context: Context) {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             addView(line("$name · ${card.label}", 12f, CORE, bold = true, lines = 1).glowing().apply { setPadding(px(8), px(8), px(8), px(6)) }, wide(-px(8), -px(8), -px(6)))
             card.title?.let { addView(line(it, 16f, TEXT, bold = true, lines = 4)) }
-            card.text?.let { if (card.title == null) addView(line(it, 15f, TEXT, bold = false, lines = 8)) else addView(line(it, 13f, SUB, bold = false, lines = 8)) }
+            card.text?.let { if (card.title == null) addView(line(it, 15f, TEXT, bold = false, lines = card.lines)) else addView(line(it, 13f, SUB, bold = false, lines = card.lines)) }
             if (card.buttons.isNotEmpty()) addView(buttons(card.buttons), wide(-px(BUTTON_GLOW), 0, -px(BUTTON_GLOW)))
             card.onTap?.let { setOnClickListener(guarded(it)) }
         }

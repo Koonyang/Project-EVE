@@ -30,6 +30,8 @@ import eve.core.travel.PlaceFinder
 import eve.core.travel.TmapPlaces
 import eve.core.travel.TmapTransit
 import eve.core.travel.TransitRouter
+import eve.core.travel.TripStage
+import eve.core.travel.leaveAt
 import eve.core.travel.nearbyPlaces
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
@@ -94,6 +96,10 @@ class DepartureAlerts(private val app: EveApp, private val settings: SecureSetti
             else -> nearbyPlaces(TmapPlaces(http, settings.tmapKey), currentLocation(app, NEARBY_FRESH_MS), query)
         }
     }
+
+    /** 이미 계산해 둔 나갈 시각(일정 ref → epoch ms). 새로 조회하지 않는다. */
+    fun leaveTimes(): Map<String, Long> = if (!settings.departureEnabled) emptyMap() else
+        store.load().trips.filter { it.stage != TripStage.DONE }.mapNotNull { t -> leaveAt(t, settings.departureBufferMin)?.let { t.key to it } }.toMap()
 
     suspend fun mute(key: String) {
         DepartureNotices.cancel(app, key)

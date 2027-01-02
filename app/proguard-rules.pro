@@ -6,6 +6,8 @@
 # 네이티브(JNI) 코드가 이름으로 찾는 클래스와 필드. 빼면 음성 기능을 쓸 때 앱이 꺼진다.
 -keep class com.k2fsa.sherpa.onnx.** { *; }
 -keep class ai.onnxruntime.** { *; }
+# 글자 인식기(ML Kit)의 네이티브 코드가 결과를 돌려줄 때 부르는 메서드들
+-keep class com.google.android.libraries.vision.visionkit.pipeline.** { *; }
 
 # commons-compress가 있으면 쓰는 선택 라이브러리(bzip2/tar만 쓰므로 필요 없음)
 -dontwarn org.tukaani.xz.**

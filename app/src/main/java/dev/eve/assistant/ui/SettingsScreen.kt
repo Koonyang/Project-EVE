@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.eve.assistant.data.SecureSettings
 import eve.core.ListenRules
+import eve.core.BACKUP_PRESET
 import eve.core.PRESETS
 import androidx.compose.material3.Slider
 import androidx.compose.material3.MaterialTheme
@@ -159,6 +160,9 @@ fun PresetSettings(settings: SecureSettings, modifier: Modifier = Modifier) {
     val fallbackModel = rememberTextEdit(settings.fallbackModel)
     val strongModel = rememberTextEdit(settings.strongModel)
     val apiKey = rememberTextEdit(settings.apiKey)
+    val spareUrl = rememberTextEdit(settings.spareUrl)
+    val spareModel = rememberTextEdit(settings.spareModel)
+    val spareKey = rememberTextEdit(settings.spareKey)
     var effort by remember { mutableStateOf(settings.thinkingEffort) }
 
     SectionColumn(modifier) {
@@ -182,10 +186,28 @@ fun PresetSettings(settings: SecureSettings, modifier: Modifier = Modifier) {
         OutlinedTextField(apiKey.text, { apiKey.text = it }, Modifier.fillMaxWidth(),
             label = { Text("API 키") }, singleLine = true,
             visualTransformation = PasswordVisualTransformation())
-        SaveButton(baseUrl, model, fallbackModel, strongModel, apiKey) {
+        Text("예비 서비스 (다른 회사)")
+        Text("위의 모델이 모두 바쁘거나 한도를 다 쓰면 여기로 보내요. 그때는 대화 내용이 이 회사로도 가요. 셋 다 채워야 켜지고, 키를 지우면 꺼져요.",
+            style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = {
+            spareUrl.text = BACKUP_PRESET.baseUrl
+            spareModel.text = BACKUP_PRESET.defaultModel
+        }) { Text("${BACKUP_PRESET.name}로 채우기") }
+        OutlinedTextField(spareUrl.text, { spareUrl.text = it }, Modifier.fillMaxWidth(),
+            label = { Text("예비 서비스 주소") }, singleLine = true)
+        OutlinedTextField(spareModel.text, { spareModel.text = it }, Modifier.fillMaxWidth(),
+            label = { Text("예비 서비스 모델") }, singleLine = true)
+        OutlinedTextField(spareKey.text, { spareKey.text = it }, Modifier.fillMaxWidth(),
+            label = { Text("예비 서비스 API 키") }, singleLine = true,
+            visualTransformation = PasswordVisualTransformation())
+        SaveButton(baseUrl, model, fallbackModel, strongModel, apiKey, spareUrl, spareModel, spareKey) {
             settings.baseUrl = baseUrl.text; settings.model = model.text; settings.apiKey = apiKey.text
             settings.fallbackModel = fallbackModel.text; settings.strongModel = strongModel.text
-            eve.core.FallbackHold.shared.reset() // 모델을 바꿨으면 원래 모델부터 다시 시도
+            settings.spareUrl = spareUrl.text; settings.spareModel = spareModel.text; settings.spareKey = spareKey.text
+            // 모델을 바꿨으면 원래 모델부터 다시 시도
+            eve.core.FallbackHold.shared.reset()
+            eve.core.FallbackHold.forModel(settings.fallbackModel).reset()
+            spareUrl.saved(settings.spareUrl); spareModel.saved(settings.spareModel); spareKey.saved(settings.spareKey)
             baseUrl.saved(settings.baseUrl); model.saved(settings.model); apiKey.saved(settings.apiKey)
             fallbackModel.saved(settings.fallbackModel); strongModel.saved(settings.strongModel)
         }

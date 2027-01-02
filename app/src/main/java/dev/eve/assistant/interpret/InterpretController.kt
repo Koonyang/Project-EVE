@@ -5,7 +5,6 @@ import dev.eve.assistant.data.SecureSettings
 import dev.eve.assistant.voice.Speaker
 import dev.eve.assistant.voice.SpeechInput
 import dev.eve.assistant.wake.MicShare
-import eve.core.chatClientFor
 import eve.core.interpret.InterpretLang
 import eve.core.interpret.InterpretState
 import eve.core.interpret.Phase
@@ -102,7 +101,7 @@ class InterpretController(context: Context, private val settings: SecureSettings
         val s = _state.value
         work = scope.launch {
             val out = try {
-                val client = chatClientFor(settings.baseUrl, settings.apiKey, settings.model, settings.fallbackModel)
+                val client = settings.chatClient()
                 translate(client, heard, s.from, s.to, s.context)
             } catch (e: CancellationException) {
                 throw e

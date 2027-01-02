@@ -140,6 +140,8 @@ dependencies {
     // baseline-prof.txt를 스토어 없이 깐 앱에도 적용해 준다(자주 쓰는 코드를 미리 컴파일).
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("androidx.savedstate:savedstate-ktx:1.2.1")
+    // 게임 화면의 숫자 읽기(모델을 앱에 담아 폰 안에서만 돈다)
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 
     // 폰 없이 도는 안드로이드 테스트(Robolectric). 안드로이드 이미지는 처음 한 번 메이븐에서 받는다.

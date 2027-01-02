@@ -5,6 +5,7 @@ import eve.core.tools.Tool
 import eve.core.tools.appTools
 import eve.core.tools.calendarTools
 import eve.core.tools.deviceControl
+import eve.core.tools.gameTools
 import eve.core.tools.interpret
 import eve.core.tools.lifeTools
 import eve.core.tools.lookAtScreen
@@ -14,6 +15,7 @@ import eve.core.tools.perkTools
 import eve.core.tools.phoneTools
 import eve.core.tools.runRoutine
 import eve.core.tools.str
+import eve.core.tools.suggestMeal
 import eve.core.tools.text
 import eve.core.tools.ticketTools
 import eve.core.tools.tool
@@ -28,9 +30,14 @@ object ToolCatalog {
         lock = LockRule.ANYONE,
     ) { Action.Calculate(str("expr")) }
 
+    private val dailyBrief = tool<Action.DailyBrief>(
+        "daily_brief", "오늘의 브리핑: 날씨, 남은 일정, 곧 끝나는 혜택, 지출을 한 번에 모아 준다. '오늘 브리핑 해 줘', '오늘 뭐 있는지 정리해 줘'처럼 하루를 통째로 물을 때만. 하나만 물으면 그 도구를 쓴다",
+        lock = LockRule.OWNER_VOICE,
+    ) { Action.DailyBrief }
+
     /** AI에 보내는 순서 그대로. */
     internal val tools: List<Tool<*>> = phoneTools + appTools + operateScreen + memoryTools + lifeTools + perkTools +
-        calculate + lookAtScreen + deviceControl + calendarTools + webTools + travelTools + ticketTools + interpret + runRoutine
+        calculate + lookAtScreen + deviceControl + calendarTools + webTools + travelTools + ticketTools + dailyBrief + suggestMeal + gameTools + interpret + runRoutine
 
     private val byName = tools.associateBy { it.name }
     private val byType = tools.associateBy { it.type }

@@ -57,11 +57,13 @@ class FallbackChatClient(
     private val primaryName: String = "primary",
     private val fallbackName: String = "fallback",
     private val clock: () -> Long = System::currentTimeMillis,
+    /** 없는 모델(404)이어도 넘길지. 평소 모델에는 켜지 않는다(이름을 잘못 적은 걸 알려 줘야 한다). */
+    private val skipMissing: Boolean = false,
 ) : ChatClient {
     companion object {
         val OVERLOAD_CODES = setOf(502, 503, 504, 529)
         const val QUOTA_CODE = 429
-        const val NO_FALLBACK_HINT = "설정 → AI 서비스에 예비 모델을 넣어 두면 이럴 때 대신 답해요."
+        const val NO_FALLBACK_HINT = "설정 → AI 서비스에 예비 모델이나 예비 서비스를 넣어 두면 이럴 때 대신 답해요."
     }
 
     @Volatile var usingFallback = false
@@ -74,8 +76,15 @@ class FallbackChatClient(
     /** 예비 모델이 답했으면 화면에 보여 줄 안내, 아니면 null. */
     fun fallbackNote(): String? = when {
         !usingFallback -> null
-        quota -> "한도를 다 써서 예비 모델($fallbackName)이 답했어요"
-        else -> "과부하로 예비 모델($fallbackName)이 답했어요"
+        quota -> "한도를 다 써서 예비 모델($answeredBy)이 답했어요"
+        else -> "과부하로 예비 모델($answeredBy)이 답했어요"
+    }
+
+    /** 마지막에 답을 맡은 모델. 예비도 막혀 그다음으로 넘어갔으면 그 이름. */
+    private val answeredBy: String get() = when {
+        !usingFallback -> primaryName
+        fallback is FallbackChatClient -> fallback.answeredBy
+        else -> fallbackName
     }
 
     override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage =
@@ -106,9 +115,10 @@ class FallbackChatClient(
             return callPrimary(ask)
         } catch (e: ChatApiException) {
             quota = e.code == QUOTA_CODE
-            if (!quota && e.code !in OVERLOAD_CODES) throw e
+            val missing = skipMissing && e.code == 404
+            if (!quota && !missing && e.code !in OVERLOAD_CODES) throw e
             usingFallback = true
-            if (quota) hold.tripQuota(e.retryAfterSec) else hold.trip()
+            if (quota) hold.tripQuota(e.retryAfterSec) else if (!missing) hold.trip()
         }
         return try {
             timed(fallbackName, "예비 전환", fallback, ask)
@@ -155,9 +165,30 @@ class FallbackChatClient(
     }
 }
 
+/** 평소 서비스가 다 막혔을 때 쓰는 다른 회사의 AI. 키를 넣었을 때만 만든다. */
+data class BackupService(val baseUrl: String, val apiKey: String, val model: String) {
+    companion object {
+        /** 하나라도 비었으면 null(안 씀). */
+        fun of(baseUrl: String, apiKey: String, model: String): BackupService? =
+            if (baseUrl.isBlank() || apiKey.isBlank() || model.isBlank()) null
+            else BackupService(baseUrl.trim(), apiKey.trim(), model.trim())
+    }
+}
+
+/** 다른 회사에 보낼 때는 앞 회사가 붙인 추가 정보(Gemini의 thought_signature)를 뺀다. 모르는 칸이 있으면 거절하는 곳이 있다. */
+private class ForeignClient(private val inner: ChatClient) : ChatClient {
+    private fun clean(messages: List<ChatMessage>) = messages.map { m ->
+        if (m.toolCalls?.any { it.extraContent != null } != true) m
+        else m.copy(toolCalls = m.toolCalls.map { it.copy(extraContent = null) })
+    }
+    override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>) = inner.complete(clean(messages), tools)
+    override suspend fun complete(messages: List<ChatMessage>, tools: List<ToolSpec>, onText: (String) -> Unit) =
+        inner.complete(clean(messages), tools, onText)
+}
+
 /**
  * 뒤에서 하는 가벼운 일(대화 요약, 알림·화면·대화에서 일정 찾기)용. 예비 모델이 있으면 그걸 먼저 써서 평소 모델의 한도를 아낀다.
- * 예비 모델이 막히면 평소 모델이 대신한다. 예비 모델이 쉬는 것은 따로 세서 대화에 영향을 주지 않는다.
+ * 예비 모델이 막히면 평소 모델이, 그것도 막히면 예비 서비스가 대신한다. 예비 모델이 쉬는 것은 따로 세서 대화에 영향을 주지 않는다.
  */
 fun lightClientFor(
     baseUrl: String,
@@ -165,11 +196,16 @@ fun lightClientFor(
     model: String,
     fallbackModel: String,
     hold: FallbackHold = FallbackHold.forModel(fallbackModel.trim()),
+    service: BackupService? = null,
 ): ChatClient =
-    if (fallbackModel.isBlank()) chatClientFor(baseUrl, apiKey, model, "")
-    else chatClientFor(baseUrl, apiKey, fallbackModel.trim(), model, hold)
+    if (fallbackModel.isBlank()) chatClientFor(baseUrl, apiKey, model, "", service = service)
+    else chatClientFor(baseUrl, apiKey, fallbackModel.trim(), model, hold, service = service, fallbackHold = FallbackHold.shared)
 
-/** 설정값으로 요청 하나용 클라이언트를 만든다. 예비 모델이 비었거나 같으면 예비 없이(시간 로그만). */
+/**
+ * 설정값으로 요청 하나용 클라이언트를 만든다. 평소 모델 → 예비 모델 → 예비 서비스 순서로 넘어간다.
+ * 예비 모델이 비었거나 같으면 건너뛰고, 둘 다 없으면 예비 없이(시간 로그만).
+ * @param fallbackHold 예비 모델이 쉬는 것을 세는 곳. 예비 서비스가 있을 때만 쓴다.
+ */
 fun chatClientFor(
     baseUrl: String,
     apiKey: String,
@@ -178,9 +214,17 @@ fun chatClientFor(
     hold: FallbackHold = FallbackHold.shared,
     log: (String) -> Unit = { ChatLog.sink(it) },
     effort: ThinkingEffort = ThinkingEffort.AUTO,
+    service: BackupService? = null,
+    fallbackHold: FallbackHold = FallbackHold.forModel(fallbackModel.trim()),
 ): FallbackChatClient {
     val fbName = fallbackModel.trim().takeIf { it.isNotEmpty() && it != model.trim() }
-    val primary = OpenAiChatClient(baseUrl, apiKey, model, effort = effort, hasBackup = fbName != null)
-    val fb = fbName?.let { OpenAiChatClient(baseUrl, apiKey, it, effort = effort) }
-    return FallbackChatClient(primary, fb, hold, log, model.trim(), fbName ?: "-")
+    val last = service?.let { ForeignClient(OpenAiChatClient(it.baseUrl, it.apiKey, it.model, effort = effort)) }
+    val primary = OpenAiChatClient(baseUrl, apiKey, model, effort = effort, hasBackup = fbName != null || last != null)
+    val fb = fbName?.let { OpenAiChatClient(baseUrl, apiKey, it, effort = effort, hasBackup = last != null) }
+    val next = when {
+        fb == null -> last
+        last == null -> fb
+        else -> FallbackChatClient(fb, last, fallbackHold, log, fbName, service.model, skipMissing = true)
+    }
+    return FallbackChatClient(primary, next, hold, log, model.trim(), fbName ?: service?.model ?: "-")
 }

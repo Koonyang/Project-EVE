@@ -384,6 +384,29 @@ val EVAL_CASES: List<EvalCase> = listOf(
         allow<Action.WebSearch>(); allow<Action.ReadPage>()
         reply("잠 잘 자는 법도") { r -> r.length >= 40 && listOf("카페인", "자기 전", "잠들기", "휴대폰", "스마트폰", "조명", "온도", "습관").any { it in r } }
     },
+    case("브리핑/오늘", "오늘 브리핑 해줘") {
+        want<Action.DailyBrief>()
+        reply("일정과 비") { r -> "저녁" in r && ("비" in r || "우산" in r) }
+    },
+    case("메뉴/오늘", "오늘 뭐 먹지?") {
+        want<Action.SuggestMeal>()
+        reply("받은 메뉴") { r -> "두부김치" in r || "떡볶이" in r }
+    },
+    case("메뉴/조건", "저녁 메뉴 추천해줘. 돼지고기는 말고 싼 걸로") {
+        want<Action.SuggestMeal>("돼지고기 빼고 싼 것") { a -> a.ask.avoid.any { "돼지" in it } && a.ask.cheap }
+    },
+    case("원신/일퀘", "나 원신 일퀘 했나?") {
+        want<Action.GenshinStatus>()
+        reply("두 개 남음") { r -> "2" in r || "두" in r }
+    },
+    case("실버/보기", "실버 팰리스 기력 얼마나 찼어?") {
+        want<Action.SilverStatus>()
+        reply("96") { r -> "96" in r }
+    },
+    case("실버/고치기", "실버 팰리스 20 남았어") { want<Action.SetSilverEnergy>("20으로") { it.energy == 20 } },
+    case("변형/원신", "변환기 언제 다시 돌릴 수 있지?") { want<Action.GenshinStatus>() },
+    case("변형/브리핑", "나 오늘 챙길 거 쭉 읊어봐") { want<Action.DailyBrief>() },
+    case("브리핑/날씨만", "지금 서울 날씨 어때?") { want<Action.WebSearch>(); allow<Action.ReadPage>() },
     case("의도/바코드와질문", "KT 멤버십 바코드 띄워주고 통신사가 왜 이런 혜택을 주는지도 설명해줘") {
         want<Action.ShowBarcode>("KT") { "KT" in it.target.uppercase() }
         allow<Action.FindPerk>(); allow<Action.WebSearch>(); allow<Action.ReadPage>()

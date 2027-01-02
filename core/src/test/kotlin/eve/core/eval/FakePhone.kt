@@ -75,6 +75,11 @@ class FakePhone : ActionExecutor {
                 Triple("2026-12-26", DENTIST, "12월 26일(토) 10:00~11:00 치과"),
                 Triple("2026-12-26", MEETING, "12월 26일(토) 15:00~16:00 팀 회의 (매주 반복)"),
             ).filter { it.first in action.from..action.to }.joinToString("\n") { "[${it.second}] ${it.third}" }.ifEmpty { "일정 없음" }
+            is Action.SuggestMeal -> "오늘 할인으로 고른 메뉴\n두부김치 · 주재료값 한 끼 약 1,980원 · 이마트24 두부, 김치 할인\n떡볶이 · 탑마트 떡, 어묵 할인\n참고: 이마트24 가격은 1+1 같은 행사대로 여러 개 샀을 때 기준"
+            Action.SilverStatus -> "기력 96/240 · 내일 1:30에 꽉 참"
+            is Action.SetSilverEnergy -> "실버 팰리스 기력을 고침\n기력 ${action.energy}/240 · 내일 9:00에 꽉 참"
+            Action.GenshinStatus -> "레진 200/200 · 꽉 참\n일퀘 2/4 함\n변환기 2일쯤 뒤"
+            Action.DailyBrief -> "12월 25일 금요일 · 3~9° · 오후에 비, 우산 챙기세요\n일정  19:00 저녁 약속\n혜택  배민 쿠폰 내일까지\n지출  어제 12,000원 · 이번 달 24,200원"
             is Action.CalendarAdd -> "추가함: ${action.title} ${action.start}"
             is Action.CalendarUpdate -> "고침"
             is Action.CalendarDelete -> "지움"

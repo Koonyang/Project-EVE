@@ -35,6 +35,8 @@ enum class VilleChannel(val id: String, val old: String, val label: String, val 
     PERK("ville_perk", "perks", "혜택 지갑", CardKind.ASK),
     RELAY("ville_relay", "missed_relay", "부재중 비상 안내", CardKind.ASK),
     ROUTINE("ville_routine", "routine", "루틴", CardKind.ASK),
+    BRIEF("ville_brief", "brief", "아침 브리핑", CardKind.ASK),
+    GENSHIN("ville_genshin", "genshin", "원신", CardKind.ASK),
     COMPARE("ville_compare", "compare", "비교 레포트", CardKind.ASK),
 }
 
@@ -80,11 +82,11 @@ object VilleNotices {
     /**
      * 알림을 넣고 카드도 띄운다. 카드가 바로 보이면 알림은 팝업 없이 조용히 넣고 소리는 여기서 낸다.
      * @param kind [CardKind.RESULT]면 소리 없이 잠깐만.
-     * @param quiet 다른 알림이 이미 울리고 있을 때.
+     * @param quiet 소리와 진동 없이. 다른 알림이 이미 울리고 있을 때도 쓴다.
      */
     fun post(
         c: Context, ch: VilleChannel, tag: String?, id: Int, b: Notification.Builder,
-        title: String, text: String?, buttons: List<CardButton>, kind: CardKind = ch.kind, quiet: Boolean = false,
+        title: String, text: String?, buttons: List<CardButton>, kind: CardKind = ch.kind, quiet: Boolean = false, lines: Int = Card.LINES,
     ) {
         val nm = c.getSystemService(NotificationManager::class.java)
         val allowed = nm.areNotificationsEnabled() && nm.getNotificationChannel(ch.id)?.importance != NotificationManager.IMPORTANCE_NONE
@@ -94,7 +96,7 @@ object VilleNotices {
         nm.notify(tag, id, b.build())
         // 사용자가 끈 종류는 카드도 띄우지 않는다. 결과는 나중에 보여 봐야 뒷북이라 지금 못 보이면 알림으로만 남긴다.
         if (!allowed || kind == CardKind.RESULT && !now) return
-        VilleCards.post(Card(key(tag, id), kind, ch.label, title, text, buttons), VilleCards.Backing(tag, id))
+        VilleCards.post(Card(key(tag, id), kind, ch.label, title, text, buttons, lines = lines), VilleCards.Backing(tag, id))
         if (now && !silent) signal(c, kind)
     }
 
