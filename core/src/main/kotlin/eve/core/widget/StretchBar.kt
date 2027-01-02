@@ -18,7 +18,7 @@ data class Ball(val x: Float, val y: Float, val r: Float)
  */
 data class StretchShape(val head: Ball, val tail: Ball, val neck: Float)
 
-/** 1x1 위젯의 위성에서 튀어나온 빌레가 4x1 바로 늘어나는 모양. 진행([shapeAt]의 p)은 0이 위성 자리의 작은 공, 1이 바. */
+/** 1x1 위젯의 빌레가 4x1 바로 늘어나는 모양. 진행([shapeAt]의 p)은 0이 위젯 속 얼굴과 똑같은 공, 1이 바. */
 class StretchBar private constructor(private val from: Ball, private val head: Ball, private val tail: Ball) {
     /** 다 늘어났을 때의 자리. */
     val box = Box(minOf(head.x, tail.x) - head.r, head.y - head.r, maxOf(head.x, tail.x) + head.r, head.y + head.r)
@@ -27,7 +27,7 @@ class StretchBar private constructor(private val from: Ball, private val head: B
 
     /**
      * [velocity]는 p가 1초에 변하는 양. 빠를수록 허리가 가늘어진다.
-     * [swell]은 작은 공이 바의 굵기까지 커진 정도(0~1). 닫을 때는 -1까지 가며 아주 사라진다.
+     * [swell]은 작은 공이 바의 굵기까지 커진 정도(0~1).
      */
     fun shapeAt(p: Float, velocity: Float, swell: Float = 0f): StretchShape {
         val t = when {
@@ -35,7 +35,7 @@ class StretchBar private constructor(private val from: Ball, private val head: B
             p > 1 -> 1 + (p - 1) * OVERSHOOT // 화면 밖으로 튀어 나가지 않게 덜 출렁인다
             else -> p
         }
-        val h = mix(from, head, t.coerceAtMost(1f)).copy(r = mix(from.r, head.r, maxOf(swell, t).coerceIn(0f, 1f)) * (1 + swell.coerceIn(-1f, 0f)))
+        val h = mix(from, head, t.coerceAtMost(1f)).copy(r = mix(from.r, head.r, maxOf(swell, t).coerceIn(0f, 1f)))
         // 아직 공 모양일 때 가늘어지면 작아지는 것처럼 보인다.
         val pinch = (abs(velocity) * PINCH_PER_SPEED).coerceAtMost(MAX_PINCH) * (t / PINCH_FROM).coerceAtMost(1f)
         val end = mix(from, tail, t)
@@ -79,8 +79,8 @@ class StretchBar private constructor(private val from: Ball, private val head: B
         /** 화면이 똑바로 서는 때. */
         private const val UPRIGHT_AT = 0.5f
         private const val PINCH_FROM = 0.3f
-        /** 튀어나오기 시작하는 공의 크기(바의 굵기에 대한 비율). */
-        private const val SEED = 0.25f
+        /** 위젯 그림 속 얼굴의 반지름(dp). tools/face/satellite.py의 FACE에서 나온다. 같아야 얼굴이 둘로 보이지 않는다. */
+        private const val WIDGET_R = 15.9f
         private const val MAX_WAIST = 12f
         private const val OVERSHOOT = 0.3f
         private const val PINCH_PER_SPEED = 0.07f
@@ -94,7 +94,7 @@ class StretchBar private constructor(private val from: Ball, private val head: B
         fun of(cell: Box, safe: Box, dp: Float): StretchBar {
             val margin = MARGIN * dp
             val r = HEIGHT * dp / 2
-            val ball = Ball(cell.centerX, (cell.top + cell.bottom) / 2, r * SEED)
+            val ball = Ball(cell.centerX, (cell.top + cell.bottom) / 2, WIDGET_R * dp)
             // 가운데에 놓아도 위성 자리를 덮을 만큼.
             val reach = 2 * (abs(ball.x - safe.centerX) + r)
             val width = maxOf(cell.width * 4, reach).coerceIn(MIN_WIDTH * dp, MAX_WIDTH * dp).coerceAtMost(safe.width - 2 * margin)

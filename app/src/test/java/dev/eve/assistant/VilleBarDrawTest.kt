@@ -49,7 +49,7 @@ class VilleBarDrawTest {
             }
             assertTrue("다 늘어남: $grown", grown > 500)
 
-            // 닫으면 멈칫하지 않고 계속 작아져, 다 사라진 뒤에 창이 닫힌다.
+            // 닫으면 멈칫하지 않고 계속 작아져, 위젯 속 얼굴과 같은 크기가 되면 창이 닫힌다.
             s.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             val sizes = mutableListOf<Int>()
             var closed = false
@@ -61,9 +61,11 @@ class VilleBarDrawTest {
                 sizes += (0 until 400 step 2).sumOf { y -> (0 until 720 step 2).count { x -> Color.alpha(image[x, y]) > 0 } }
             }
             assertTrue("닫힘: $sizes", closed)
-            assertTrue("남은 크기: $sizes", sizes.last() < 30)
-            val shrinking = sizes.dropWhile { it > sizes.first() * 0.9 }.dropLastWhile { it == 0 }
+            // 반지름 15.9dp(약 32px)인 원과 귀. 두 칸에 하나씩 셌다.
+            assertTrue("남은 크기: $sizes", sizes.last() in 780..960)
+            val shrinking = sizes.dropWhile { it > sizes.first() * 0.9 }.dropLastWhile { it == sizes.last() }
             assertTrue("멈칫: $sizes", shrinking.zipWithNext().all { (a, b) -> b < a })
+            assertTrue("다 줄고도 남음: $sizes", sizes.takeLastWhile { it == sizes.last() }.size <= 3)
         }
     }
 

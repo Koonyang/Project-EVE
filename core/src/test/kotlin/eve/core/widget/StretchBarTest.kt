@@ -10,18 +10,12 @@ class StretchBarTest {
     private fun bar(col: Int, top: Float = 400f) =
         Box(20f + col * 80, top, 100f + col * 80, top + 80).let { StretchBar.of(it, safe, 1f) }
 
-    @Test fun popsOutOfTheMiddleOfTheWidget() {
+    /** 위젯 그림 속 얼굴과 자리·크기가 같아야 얼굴이 둘로 보이지 않는다. */
+    @Test fun startsExactlyOverTheWidgetFace() {
         val s = bar(2).shapeAt(0f, 0f)
-        assertEquals(Ball(220f, 440f, 7f), s.head)
+        assertEquals(Ball(220f, 440f, 15.9f), s.head)
         assertEquals(s.head, s.tail)
         assertEquals(Ball(220f, 440f, 28f), bar(2).shapeAt(0f, 0f, 1f).head)
-    }
-
-    /** 닫을 때는 멈칫하지 않게 0까지 이어서 작아진다. */
-    @Test fun sinksAllTheWayIntoTheWidget() {
-        val sizes = (10 downTo -10).map { bar(2).shapeAt(0f, 0f, it / 10f).head.r }
-        assertTrue(sizes.zipWithNext().all { (a, b) -> b < a }, "$sizes")
-        assertEquals(0f, sizes.last())
     }
 
     @Test fun growsTowardTheRoomierSide() {
