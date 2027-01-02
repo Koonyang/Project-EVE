@@ -108,6 +108,8 @@ sealed interface Action {
     /** 오늘 날씨·일정·끝나가는 혜택·지출을 한 번에. */
     data object DailyBrief : Action
     data object GenshinStatus : Action
+    data object SilverStatus : Action
+    data class SetSilverEnergy(val energy: Int) : Action
 
     data class Calculate(val expr: String) : Action
 }

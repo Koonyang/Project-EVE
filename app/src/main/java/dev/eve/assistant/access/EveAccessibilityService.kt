@@ -62,11 +62,13 @@ class EveAccessibilityService : AccessibilityService() {
 
     private var watcher: dev.eve.assistant.aware.ScreenWatcher? = null
     private var adSkipper: dev.eve.assistant.aware.AdSkipper? = null
+    private var silver: dev.eve.assistant.game.SilverWatch? = null
 
     override fun onServiceConnected() {
         instance = this
         watcher = dev.eve.assistant.aware.ScreenWatcher(this)
         adSkipper = dev.eve.assistant.aware.AdSkipper(this)
+        silver = dev.eve.assistant.game.SilverWatch(this)
         VilleCards.attach(this)
         (applicationContext as EveApp).brief.attach(this)
     }
@@ -75,6 +77,7 @@ class EveAccessibilityService : AccessibilityService() {
         finishRecording(save = false)
         watcher?.stop(); watcher = null
         adSkipper?.stop(); adSkipper = null
+        silver?.stop(); silver = null
         VilleCards.detach(this)
         (applicationContext as EveApp).brief.detach(this)
         if (instance === this) instance = null
@@ -90,6 +93,7 @@ class EveAccessibilityService : AccessibilityService() {
             watcher?.onChange()
             adSkipper?.onChange(event.packageName)
         }
+        if (t == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) silver?.onWindow(event.packageName)
     }
 
     /**

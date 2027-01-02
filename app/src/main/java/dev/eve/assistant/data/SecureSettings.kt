@@ -143,6 +143,21 @@ class SecureSettings(context: Context) {
         get() = prefs.getBoolean("genshin_transformer", true)
         set(v) = prefs.edit().putBoolean("genshin_transformer", v).apply()
 
+    /** 실버 팰리스 화면에서 기력 읽기. 화면을 찍으므로 기본 꺼짐. */
+    var silverWatchEnabled: Boolean
+        get() = prefs.getBoolean("silver_watch", false)
+        set(v) = prefs.edit().putBoolean("silver_watch", v).apply()
+
+    /** 마지막으로 본 기력([eve.core.game.SilverState]). */
+    var silverEnergy: String?
+        get() = prefs.getString("silver_energy", null)
+        set(v) = prefs.edit().putString("silver_energy", v).apply()
+
+    /** 이 폰에서 본 실버 팰리스의 패키지 이름. */
+    var silverPackage: String?
+        get() = prefs.getString("silver_package", null)
+        set(v) = prefs.edit().putString("silver_package", v).apply()
+
     /** 약속에 몇 분 일찍 도착할지. */
     var departureBufferMin: Int
         get() = prefs.getInt("departure_buffer", 10)

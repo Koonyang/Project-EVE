@@ -60,8 +60,9 @@ internal val MENU = listOf(
         MenuItem(9, EveIcons.Bell, "알림·화면 인식", "문자 광고 차단, 일정 등록 제안"),
     )),
     MenuGroup("일정·이동", listOf(
-        MenuItem(19, EveIcons.Sun, "아침 브리핑", "원신·날씨·일정·혜택·지출을 아침에 카드 한 장으로"),
+        MenuItem(19, EveIcons.Sun, "아침 브리핑", "게임·날씨·일정·혜택·지출을 아침에 카드 한 장으로"),
         MenuItem(20, EveIcons.Star, "원신", "레진·일퀘·변환기, HoYoLAB 연결"),
+        MenuItem(21, EveIcons.Palace, "실버 팰리스", "게임 화면에서 기력 읽기"),
         MenuItem(10, EveIcons.Calendar, "캘린더", "권한, 일정을 넣을 기본 캘린더"),
         MenuItem(12, EveIcons.Bus, "출발 알림", "대중교통으로 나갈 시각 알려주기"),
         MenuItem(17, EveIcons.Train, "표 조회 시험", "시외버스·KTX 조회가 되는지 확인(시험용)"),
@@ -128,6 +129,7 @@ fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit
             18 -> CompareScreen(app, content)
             19 -> BriefSettings(app, content)
             20 -> GenshinSettings(app, content)
+            21 -> SilverSettings(app, content)
             14 -> MistakesScreen(app.controller.mistakes, content)
             else -> UpdateScreen(app, content)
         } }

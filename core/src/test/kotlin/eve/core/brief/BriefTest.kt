@@ -58,10 +58,18 @@ class BriefTest {
     }
 
     @Test fun gameComesFirst() {
-        val b = assertNotNull(write(BriefData(Weather(3, 9, "맑음", false), game = GameBrief("원신 레진 96/200 · 21:30에 꽉 참", listOf("변환기 쓸 수 있음")))))
+        val b = assertNotNull(write(BriefData(Weather(3, 9, "맑음", false), games = listOf(GameBrief("원신", "원신 레진 96/200 · 21:30에 꽉 참", listOf("변환기 쓸 수 있음"), 0.4f)))))
         assertEquals("원신 레진 96/200 · 21:30에 꽉 참", b.title)
         assertEquals(listOf("변환기 쓸 수 있음", "1월 2일 토요일 · 3~9° · 맑음"), b.lines)
         assertTrue("원신 레진 96, 21:30에 꽉 참. 변환기 쓸 수 있음." in b.spoken, b.spoken)
+    }
+
+    @Test fun fullerGameComesFirst() {
+        val b = assertNotNull(write(BriefData(games = listOf(GameBrief("원신", "원신 레진 1/200 · 꽉", listOf("가"), 0.1f), GameBrief("실버 팰리스", "실버 팰리스 기력 240/240 · 꽉 참", emptyList(), 1f)))))
+        assertEquals("실버 팰리스 기력 240/240 · 꽉 참", b.title)
+        assertEquals("실버 팰리스", b.topGame)
+        assertEquals(listOf("원신 레진 1/200 · 꽉", "가", "1월 2일 토요일"), b.lines)
+        assertTrue("기력 240, 꽉 참. 원신 레진 1, 꽉. 가." in b.spoken, b.spoken)
     }
 
     @Test fun leavesOutWhatIsMissing() {

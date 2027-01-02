@@ -35,6 +35,7 @@ object BarCards {
         is Action.QueryLog -> life()?.let { LifeText.card(it, action.query, today) }
         Action.DailyBrief -> result.lines().takeIf { it.size > 1 }?.let { l -> BarCard("브리핑", rows = l.map { BarRow(it) }) }
         Action.GenshinStatus -> result.takeIf { it.startsWith("레진") }?.let { BarCard("원신", rows = it.lines().map(::BarRow)) }
+        Action.SilverStatus, is Action.SetSilverEnergy -> result.lines().dropWhile { !it.startsWith("기력") }.ifEmpty { null }?.let { BarCard("실버 팰리스", rows = it.map(::BarRow)) }
         else -> null
     }
 

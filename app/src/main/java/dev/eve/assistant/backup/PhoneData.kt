@@ -96,6 +96,7 @@ class PhoneData(private val app: EveApp) : BackupSource {
         AutoFeature.BRIEF -> s.briefEnabled
         AutoFeature.GENSHIN_DAILY -> s.genshinDaily
         AutoFeature.GENSHIN_TRANSFORMER -> s.genshinTransformer
+        AutoFeature.SILVER_WATCH -> s.silverWatchEnabled
     }
 
     /** 다시 켤 때는 지금부터 본다. 꺼져 있던 사이의 통화·부재중에 뒤늦게 반응하지 않게. */
@@ -116,6 +117,7 @@ class PhoneData(private val app: EveApp) : BackupSource {
             AutoFeature.BRIEF -> app.brief.setEnabled(on)
             AutoFeature.GENSHIN_DAILY -> { s.genshinDaily = on; app.genshin.reschedule() }
             AutoFeature.GENSHIN_TRANSFORMER -> { s.genshinTransformer = on; app.genshin.reschedule() }
+            AutoFeature.SILVER_WATCH -> s.silverWatchEnabled = on
         }
     }
 }

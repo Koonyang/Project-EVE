@@ -59,6 +59,11 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
+        <!-- 글자 인식기(ML Kit)가 사용 통계를 구글로 보내는 길을 뺀다. 인식은 폰 안에서만 해서 없어도 된다. -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

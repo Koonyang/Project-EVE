@@ -19,7 +19,7 @@ object ClaimCheck {
     /** 찾아보기만 하는 도구. 이것만 불렀으면 "보냈어요"라고 할 수 없다. */
     internal val LOOKUPS = setOf(
         "find_contact", "recall_memory", "calendar_list", "web_search", "read_page", "calculate", "look_at_screen", "travel_time", "nearby_place",
-        "query_log", "find_perk", "compare_barcode", "ticket_list", "daily_brief", "genshin_status",
+        "query_log", "find_perk", "compare_barcode", "ticket_list", "daily_brief", "genshin_status", "silver_energy",
     )
 
     private val FAILED = listOf("오류", CANCELLED, NEED_UNLOCK, "권한 없음", "처리할 수 있는 앱 없음")

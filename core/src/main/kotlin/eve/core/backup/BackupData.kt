@@ -27,6 +27,7 @@ enum class AutoFeature(val label: String) {
     BRIEF("아침 브리핑"),
     GENSHIN_DAILY("원신 일퀘 알림"),
     GENSHIN_TRANSFORMER("원신 변환기 알림"),
+    SILVER_WATCH("실버 팰리스 화면 읽기"),
 }
 
 /**

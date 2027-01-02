@@ -26,6 +26,7 @@ import eve.core.brief.BriefTime
 import eve.core.brief.OpenMeteo
 import eve.core.brief.Weather
 import eve.core.game.GenshinText
+import eve.core.game.SilverText
 import eve.core.perk.PerkAlerts
 import java.time.Duration
 import java.time.LocalDateTime
@@ -106,7 +107,10 @@ class MorningBrief(
             life = if (BriefPart.SPEND in parts) app.lifeLog.book.value else null,
             weather = withTimeoutOrNull(WEATHER_WAIT_MS) { sky?.await() },
             // 늦거나 실패하면 마지막으로 본 값에 흐른 시간을 더해 보여 준다.
-            game = game?.let { withTimeoutOrNull(GAME_WAIT_MS) { it.await() }; GenshinText.brief(app.genshin.book.value, at.atZone(zone).toInstant().toEpochMilli(), zone) },
+            games = listOfNotNull(
+                game?.let { withTimeoutOrNull(GAME_WAIT_MS) { it.await() }; GenshinText.brief(app.genshin.book.value, at.atZone(zone).toInstant().toEpochMilli(), zone) },
+                if (BriefPart.SILVER in parts) SilverText.brief(app.silver.state.value, at.atZone(zone).toInstant().toEpochMilli(), zone) else null,
+            ),
         )
     }
 
@@ -122,11 +126,11 @@ class MorningBrief(
     private fun post(b: Brief) {
         val open = VilleNotices.openApp(app)
         val text = b.text.ifEmpty { null }
-        val game = if (b.title.startsWith("원신")) app.genshin.openGame() else null
+        val game = when (b.topGame) { null -> null; SilverText.NAME -> app.silver.openGame(); else -> app.genshin.openGame() }
         VilleNotices.post(app, VilleChannel.BRIEF, TAG, ID,
             VilleNotices.builder(app, VilleChannel.BRIEF, b.title, b.text, "아침 브리핑이 있어요").setContentIntent(open),
             b.title, text,
-            listOfNotNull(VilleNotices.close(TAG, ID) { speaker.stop() }, game?.let { VilleNotices.press("원신 열기", TAG, ID, it) { speaker.stop() } }, CardButton("읽어 줘") { speaker.speak(b.spoken, force = true) }),
+            listOfNotNull(VilleNotices.close(TAG, ID) { speaker.stop() }, game?.let { VilleNotices.press("게임 열기", TAG, ID, it) { speaker.stop() } }, CardButton("읽어 줘") { speaker.speak(b.spoken, force = true) }),
             quiet = true, lines = MAX_LINES)
     }
 

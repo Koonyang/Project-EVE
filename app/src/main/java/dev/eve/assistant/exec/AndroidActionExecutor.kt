@@ -66,6 +66,8 @@ class AndroidActionExecutor(
             is Action.Travel -> travel.run(action)
             is Action.Tickets -> app.tickets.run(action)
             Action.GenshinStatus -> app.genshin.answer()
+            Action.SilverStatus -> app.silver.answer()
+            is Action.SetSilverEnergy -> app.silver.fix(action.energy)
             Action.DailyBrief -> app.brief.answer()
             is Action.Calculate -> Calc.eval(Calc.normalizeKoreanNumbers(action.expr))?.let(Calc::format)
                 ?: "계산할 수 없는 식: ${action.expr}"

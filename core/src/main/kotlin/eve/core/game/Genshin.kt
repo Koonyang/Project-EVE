@@ -6,8 +6,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 import kotlinx.serialization.Serializable
 
 /** 마지막으로 본 원신 메모. 시각은 모두 epoch ms. [transformerAt]이 [at]보다 늦지 않으면 쓸 수 있는 것, 변환기가 없으면 null. */
@@ -139,23 +137,13 @@ object GenshinAlerts {
     }
 }
 
-/** 브리핑 맨 위에 놓이는 게임 한 덩이. */
-data class GameBrief(val head: String, val lines: List<String>)
-
 object GenshinText {
-    private val TIME = DateTimeFormatter.ofPattern("H:mm")
-    private val DATE = DateTimeFormatter.ofPattern("M/d")
     const val LOST = "HoYoLAB 로그인이 풀렸어요. 설정 → 원신에서 다시 로그인해 주세요"
     const val OFF = "원신이 연결돼 있지 않아요. 설정 → 원신에서 HoYoLAB에 로그인해 주세요."
 
-    private fun clock(ms: Long, now: Long, zone: ZoneId): String {
-        val t = Instant.ofEpochMilli(ms).atZone(zone); val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-        return when (ChronoUnit.DAYS.between(today, t.toLocalDate())) { 0L -> ""; 1L -> "내일 "; -1L -> "어제 "; else -> t.format(DATE) + " " } + t.format(TIME)
-    }
-
     private fun resin(s: GenshinState, now: Long, zone: ZoneId): String {
         val n = s.resinAt(now)
-        return "레진 $n/${s.maxResin} · " + if (n >= s.maxResin) "꽉 참" else "${clock(s.fullAt, now, zone)}에 꽉 참"
+        return "레진 $n/${s.maxResin} · " + if (n >= s.maxResin) "꽉 참" else "${GameClock.say(s.fullAt, now, zone)}에 꽉 참"
     }
 
     /** 하루 넘게 남으면 HoYoLAB이 날짜만 주므로 시각을 적지 않는다. */
@@ -163,19 +151,16 @@ object GenshinText {
         when {
             at <= now -> "변환기 쓸 수 있음"
             at - now >= 86_400_000L -> "변환기 ${(at - now) / 86_400_000L}일쯤 뒤"
-            else -> "변환기 ${clock(at, now, zone)}쯤"
+            else -> "변환기 ${GameClock.say(at, now, zone)}쯤"
         }
     }
-
-    /** 방금 본 값이 아니면 언제 본 값인지 적는다. */
-    private fun old(s: GenshinState, now: Long, zone: ZoneId) = if (now - s.at > 5 * 60_000L) "${clock(s.at, now, zone)}에 본 값 기준" else null
 
     /** 연결하지 않았거나 본 적이 없으면 null. 일퀘는 아침에 늘 0이라 넣지 않는다. */
     fun brief(b: GenshinBook, now: Long, zone: ZoneId): GameBrief? {
         val s = b.state?.takeIf { b.login != null } ?: return null
-        return GameBrief("원신 " + resin(s, now, zone), listOfNotNull(
-            transformer(s, now, zone)?.takeIf { s.transformerReady(now) }, old(s, now, zone), LOST.takeIf { b.lost },
-        ))
+        return GameBrief("원신", "원신 " + resin(s, now, zone), listOfNotNull(
+            transformer(s, now, zone)?.takeIf { s.transformerReady(now) }, GameClock.seen(s.at, now, zone), LOST.takeIf { b.lost },
+        ), s.resinAt(now) / s.maxResin.toFloat())
     }
 
     /** 말로 물었을 때와 설정 화면. */
@@ -188,7 +173,7 @@ object GenshinText {
             s.done < s.total -> "일퀘 ${s.done}/${s.total} 함"
             else -> "일퀘 ${s.done}/${s.total} 함, 추가 보상은 안 받음"
         }
-        return listOfNotNull(resin(s, now, zone), daily, transformer(s, now, zone) ?: "변환기 없음", old(s, now, zone), LOST.takeIf { b.lost }).joinToString("\n")
+        return listOfNotNull(resin(s, now, zone), daily, transformer(s, now, zone) ?: "변환기 없음", GameClock.seen(s.at, now, zone), LOST.takeIf { b.lost }).joinToString("\n")
     }
 
     fun why(r: HoyoResult<*>): String = when (r) {

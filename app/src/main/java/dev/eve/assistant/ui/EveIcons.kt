@@ -72,6 +72,8 @@ object EveIcons {
     )
     /** 네 갈래 별. */
     val Star = icon("star", "M12 3L14.2 9.8L21 12L14.2 14.2L12 21L9.8 14.2L3 12L9.8 9.8Z")
+    /** 성벽과 문. */
+    val Palace = icon("palace", "M4 20V7H7V10H10V7H14V10H17V7H20V20Z", "M10 20V16A2 2 0 0 1 14 16V20")
     val Sun = icon("sun", circle(12.0, 12.0, 4.0), "M12 3V5M12 19V21M3 12H5M19 12H21M5.6 5.6L7 7M17 17L18.4 18.4M5.6 18.4L7 17M17 7L18.4 5.6")
     val Shield = icon(
         "shield",

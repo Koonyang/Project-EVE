@@ -111,7 +111,7 @@ class GenshinTest {
     @Test fun briefText() {
         val now = at(2, 7, 30)
         assertNull(GenshinText.brief(GenshinBook(login), now, zone))
-        assertEquals(GameBrief("원신 레진 96/200 · 21:22에 꽉 참", emptyList()), GenshinText.brief(GenshinBook(login, state(now, transformer = at(5, 1))), now, zone))
+        assertEquals(GameBrief("원신", "원신 레진 96/200 · 21:22에 꽉 참", emptyList(), 0.48f), GenshinText.brief(GenshinBook(login, state(now, transformer = at(5, 1))), now, zone))
         val old = assertNotNull(GenshinText.brief(GenshinBook(login, state(at(1, 9), transformer = at(2, 1)), lost = true), now, zone))
         assertEquals("원신 레진 200/200 · 꽉 참", old.head)
         assertEquals(listOf("변환기 쓸 수 있음", "어제 9:00에 본 값 기준", GenshinText.LOST), old.lines)
