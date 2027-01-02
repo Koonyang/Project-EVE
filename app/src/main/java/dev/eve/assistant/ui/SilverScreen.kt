@@ -53,12 +53,12 @@ fun SilverSettings(app: EveApp, modifier: Modifier = Modifier) {
                 val image = withContext(Dispatchers.IO) {
                     ImageDecoder.decodeBitmap(ImageDecoder.createSource(ctx.contentResolver, uri)) { d, _, _ -> d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE }
                 }
-                try { Silver.describe(ScreenText.lines(image)) } finally { image.recycle() }
+                try { Silver.describe(ScreenText.lines(image)) } finally { image.recycle(); ScreenText.close() }
             }.getOrElse { "사진을 읽지 못했어요(${it.javaClass.simpleName})" }
         }
     }
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ToggleRow("화면에서 기력 읽기", "이 폰에서 실버 팰리스를 하는 동안만 30초마다 화면을 찍어 기력 숫자를 읽어요. 20 아래로 쓴 걸 보면 게임을 다시 열 때까지 쉬어요.", on) { on = it; app.settings.silverWatchEnabled = it }
+        ToggleRow("화면에서 기력 읽기", "이 폰에서 실버 팰리스를 하는 동안만 5초마다 화면을 찍어 기력 숫자를 읽어요. 한 번 쓸 양인 60보다 적게 남은 걸 보면 게임을 다시 열 때까지 쉬어요.", on) { on = it; app.settings.silverWatchEnabled = it }
         Text("사진은 폰 안에서 읽고 바로 버려요. 저장하거나 AI로 보내지 않아요.", style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
         if (on && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) Text("• 안드로이드 11부터 쓸 수 있어요.", color = MaterialTheme.colorScheme.error)
         else if (on && !access) Text("• 접근성에서 빌레를 켜야 읽을 수 있어요.", color = MaterialTheme.colorScheme.error)

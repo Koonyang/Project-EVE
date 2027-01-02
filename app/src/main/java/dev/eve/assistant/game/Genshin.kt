@@ -126,7 +126,7 @@ class Genshin(
 
     companion object {
         const val TAG = "genshin"
-        private const val PACKAGE = "com.miHoYo.GenshinImpact"
+        const val PACKAGE = "com.miHoYo.GenshinImpact"
 
         /** 로그인 창이 폰에 남긴 쿠키와 저장소를 지운다. 필요한 것만 암호화해 따로 둔다. */
         fun forgetWebLogin() {

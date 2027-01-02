@@ -42,12 +42,14 @@ class SilverTest {
 
     @Test fun sessionEndsAfterTwoLowReadings() {
         val s = SilverSession()
-        assertFalse(s.finished(118))
-        assertFalse(s.finished(18)) // 118을 잘못 읽었을 수 있다
-        assertFalse(s.finished(118))
-        assertFalse(s.finished(19))
-        assertFalse(s.finished(null))
-        assertTrue(s.finished(19))
+        assertFalse(s.saw(60)) // 한 번 더 쓸 수 있다
+        assertTrue(s.saw(59)) // 159를 잘못 읽었을 수 있어 바로 다시 본다
+        assertFalse(s.saw(159))
+        assertTrue(s.saw(59))
+        assertFalse(s.saw(null)) // 안 보이면 서두르지 않는다
+        assertFalse(s.finished)
+        assertFalse(s.saw(59))
+        assertTrue(s.finished)
     }
 
     @Test fun text() {
