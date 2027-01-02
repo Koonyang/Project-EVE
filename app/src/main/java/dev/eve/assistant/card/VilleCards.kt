@@ -132,6 +132,9 @@ object VilleCards {
         if (buttons) listOf(CardButton("아니요") { onAnswer(false) }, CardButton("네") { onAnswer(true) }) else emptyList(),
     )
 
+    /** 카드가 화면을 덮고 있는지(메인). */
+    val covering: Boolean get() = shown != null
+
     /** 손짓을 보내거나 화면을 찍는 동안 카드를 치운다(실행 확인은 빼고). */
     suspend fun <T> held(block: suspend () -> T): T {
         withContext(Dispatchers.Main) {

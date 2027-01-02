@@ -68,7 +68,7 @@ class AndroidActionExecutor(
             is Action.SuggestMeal -> app.food.answer(action.ask)
             Action.GenshinStatus -> app.genshin.answer()
             Action.SilverStatus -> app.silver.answer()
-            is Action.SetSilverEnergy -> app.silver.fix(action.energy)
+            is Action.SetSilverEnergy -> app.silver.fix(action.energy, action.free)
             Action.DailyBrief -> app.brief.answer()
             is Action.Calculate -> Calc.eval(Calc.normalizeKoreanNumbers(action.expr))?.let(Calc::format)
                 ?: "계산할 수 없는 식: ${action.expr}"
