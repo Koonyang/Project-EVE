@@ -125,6 +125,10 @@ class SecureSettings(context: Context) {
         get() = prefs.getString("brief_shown", null)
         set(v) = prefs.edit().putString("brief_shown", v).apply()
 
+    /** 정한 시각의 루틴을 마지막으로 물어본 때(epoch ms). */
+    fun routineAsked(id: String): Long = prefs.getLong("routine_asked_$id", 0)
+    fun setRoutineAsked(id: String, at: Long) = prefs.edit().putLong("routine_asked_$id", at).apply()
+
     /** 원신 연결과 마지막으로 본 값([eve.core.game.GenshinBook]). 로그인 쿠키가 들어 있어 암호화한다. */
     var genshin: String?
         get() = prefs.getString("genshin", null)?.let { decrypt(it) }

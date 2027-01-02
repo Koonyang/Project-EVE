@@ -73,6 +73,7 @@ class EveAccessibilityService : AccessibilityService() {
         VilleCards.attach(this)
         doze = dev.eve.assistant.doze.DozeWatch(this)
         (applicationContext as EveApp).brief.attach(this)
+        (applicationContext as EveApp).routineTimer.attach(this)
     }
 
     override fun onDestroy() {
@@ -83,6 +84,7 @@ class EveAccessibilityService : AccessibilityService() {
         doze?.stop(); doze = null
         VilleCards.detach(this)
         (applicationContext as EveApp).brief.detach(this)
+        (applicationContext as EveApp).routineTimer.detach(this)
         if (instance === this) instance = null
         super.onDestroy()
     }

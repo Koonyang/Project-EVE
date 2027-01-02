@@ -45,6 +45,8 @@ sealed interface Action {
     data class Interpret(val language: String?) : Apps
 
     data class RunRoutine(val name: String) : Screen
+    /** 정한 시각에 루틴을 할지 물어보기. time이 null이면 끈다. */
+    data class ScheduleRoutine(val name: String, val time: eve.core.routine.RoutineTime?) : Screen
     data class OperateScreen(val goal: String, val app: String?) : Screen
     /** 지금 보고 있는 화면의 글자를 읽는다("이거 봐줘"). */
     data class LookAtScreen(val question: String?) : Screen

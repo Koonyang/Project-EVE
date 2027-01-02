@@ -44,6 +44,7 @@ internal class GuessGuard(userText: String) {
         is Action.DepartureCancel -> a.to
         is Action.TicketWatchStop -> a.target
         is Action.Forget -> a.fact
+        is Action.ScheduleRoutine -> a.name
         else -> null
     }
 

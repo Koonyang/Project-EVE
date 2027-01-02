@@ -7,6 +7,7 @@ OpenAI 호환 클라우드 AI를 안드로이드 기본 비서로 쓰는 개인�
 - `app/` — 안드로이드(Compose) 셸: 서비스·UI·실행기. 패키지 `dev.eve.assistant`. 안드로이드에 붙는 흐름(대화·읽기·이름 호출·화면)은 `app/src/test`에 Robolectric + JUnit4로 테스트한다. 앱은 `TestApp`, 기다릴 땐 `waitUntil`.
 - `app/wake/`: `WakeService`(언제 들을지) → `WakeListener`(호출어) → `WakeConversation`(목소리 대화). 폰 상황은 `WakeSignals`, 알림은 `WakeNotices`, 마이크 나눠 쓰기는 `MicShare`.
 - `app/widget/`: 홈 위젯. `VilleWidget`(1x1 위성) → `VilleBarActivity`(위젯 자리에 겹치는 투명 창) → `VilleBar`(그리기). `BarPanel`은 4x2 안의 내용. 모양 계산은 `core/widget/StretchBar`, 도구 결과 → 카드는 `core/card/BarCards`(보여 줄 만한 결과를 내는 도구를 만들면 여기에도. 게이지·날씨 그림이 붙는 줄은 `BriefRows`가 글에서 뽑고 `RowMark`가 그리므로, 브리핑·게임 글 모양을 바꾸면 같이 고친다).
+- 루틴 정한 시각: `core/routine/RoutineTime`(물을 때인지·글) + `app/routine/RoutineTimer`(잠금을 풀 때 카드). 묻지 않고 실행하지 않는다.
 - 아침 브리핑: `core/brief/`(글·때·날씨) + `app/brief/MorningBrief`(재료 모으기·띄우기). 항목을 늘리면 `BriefPart`에 넣는다.
 - 내릴 역 깨우기: `core/ride/`의 `RideTracker`(언제 깨울지) + `StationCounter`(흔들림으로 역 세기) + `app/ride/RideService`. 역 세기는 깨우는 때를 앞당기는 데만 쓴다. 늦게 깨우는 쪽으로 바꾸지 않는다. 가는 동안의 위치는 저장·전송하지 않는다.
 - 잠들면 끄기: `core/doze/Doze`(언제 줄이고 끌지) + `app/doze/DozeWatch`. 터치는 했는지만 알고 위치는 받지 않는다.

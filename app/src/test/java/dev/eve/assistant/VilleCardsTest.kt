@@ -107,7 +107,7 @@ class VilleCardsTest {
     /** 잠금 해제 신호는 시스템이 아니라 시스템 UI 앱이 보내서, 밖에 닫힌 수신기는 진짜 폰에서 못 받는다. */
     @Test fun unlockSignalFromSystemUiIsAccepted() {
         val all = shadowOf(app).registeredReceivers.filter { it.intentFilter.hasAction(Intent.ACTION_USER_PRESENT) }
-        assertEquals(2, all.size, "카드와 아침 브리핑")
+        assertEquals(3, all.size, "카드와 아침 브리핑과 루틴 시각")
         all.forEach { assertEquals(0, it.flags and Context.RECEIVER_NOT_EXPORTED) }
     }
 

@@ -341,6 +341,13 @@ class ChatController(
         }
     }
 
+    /** 정한 시각 카드에서 '지금 해'를 눌렀을 때. 다른 일을 하는 중이면 하지 않고 false. */
+    fun runRoutine(name: String): Boolean {
+        if (_busy.value) return false
+        runDirect("$name 해 줘", name)
+        return true
+    }
+
     /** 부르는 말이 걸린 루틴은 AI 없이 바로 실행(무료 모델 한도 절약). */
     private fun runDirect(text: String, name: String) {
         _busy.value = true

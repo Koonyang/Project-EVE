@@ -342,6 +342,8 @@ val EVAL_CASES: List<EvalCase> = listOf(
     case("변형/이동", "두통 심한데 걸어서 갈 만한 약 파는 데 있나") { want<Action.NearbyPlace>("약국") { "약" in it.query } },
     case("변형/검색", "낼 우산 챙겨야 되나 서울인데") { want<Action.WebSearch>("서울 날씨") { "서울" in it.query } ; allow<Action.ReadPage>() },
     case("변형/루틴", "게임 접속 보상 그거 좀 받아놔 원신") { want<Action.RunRoutine>("원신 출석") { "원신" in it.name || "출석" in it.name } },
+    case("루틴/시각", "매일 밤 11시에 출석체크 해줘") { want<Action.ScheduleRoutine>("원신 출석 매일 23:00") { "출석" in it.name && it.time?.hour == 23 && it.time.minute == 0 && it.time.days.size in setOf(0, 7) } },
+    case("루틴/시각끄기", "원신 출석 이제 시간 됐다고 묻지 마") { want<Action.ScheduleRoutine>("끄기") { "출석" in it.name && it.time == null } },
     case("변형/잡담", "쿠폰은 모으기만 하고 맨날 까먹고 안 쓰게 되더라 너도 웃기지") {
         allow<Action.FindPerk>()
         reply("받아 주기") { it.isNotBlank() }

@@ -1,6 +1,10 @@
 package eve.core.tools
 
 import eve.core.Action
+import eve.core.routine.RoutineTime
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonPrimitive
 
 internal val operateScreen = tool<Action.OperateScreen>(
     "operate_screen", "앱 화면을 보면서 눌러서 일을 처리한다(출석체크, 이어보기 등). 루틴이 있으면 run_routine 우선",
@@ -22,3 +26,19 @@ internal val runRoutine = tool<Action.RunRoutine>(
     lock = LockRule.APP, usage = { a, e -> e.copy(routine = a.name) },
     confirm = { a, _ -> "루틴 실행" to a.name },
 ) { Action.RunRoutine(str("name")) }
+
+internal val scheduleRoutine = tool<Action.ScheduleRoutine>(
+    "schedule_routine", "등록된 루틴을 정한 시각마다 할지 물어보게 하거나 끈다. '매일 밤 11시에 출석체크 해 줘', '출석체크 이제 묻지 마'. 지금 바로 하라는 말이면 run_routine",
+    text("name", "루틴 이름"),
+    optNumber("hour", "시(0-23). off가 아니면 필수. 몇 시인지 모르면 먼저 물어본다"),
+    optNumber("minute", "분(0-59)"),
+    optNumbers("days", "반복 요일. 1=일,2=월,…,7=토. 매일이면 생략"),
+    flag("off", "true면 정한 시각을 없앤다"),
+    lock = LockRule.OWNER_VOICE, usage = { a, e -> e.copy(routine = a.name) },
+) {
+    Action.ScheduleRoutine(str("name"), if (bool("off")) null else RoutineTime(
+        int("hour").also { require(it in 0..23) { "hour 범위 오류" } },
+        (optInt("minute") ?: 0).also { require(it in 0..59) { "minute 범위 오류" } },
+        (this["days"] as? JsonArray).orEmpty().map { d -> d.jsonPrimitive.int.also { require(it in 1..7) { "days 범위 오류" } } }.distinct().sorted(),
+    ))
+}

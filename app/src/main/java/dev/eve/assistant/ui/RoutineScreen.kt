@@ -1,5 +1,6 @@
 package dev.eve.assistant.ui
 
+import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -19,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -41,6 +45,8 @@ import dev.eve.assistant.access.PlayResult
 import dev.eve.assistant.access.RoutinePlayer
 import dev.eve.assistant.routine.RoutineRepository
 import eve.core.routine.Routine
+import eve.core.routine.RoutineTime
+import eve.core.routine.RoutineTimes
 import eve.core.routine.label
 import java.util.UUID
 import kotlinx.coroutines.launch
@@ -130,6 +136,7 @@ private fun RoutineEditor(repo: RoutineRepository, draft: Routine, enabled: Bool
     var name by remember(draft.id) { mutableStateOf(draft.name) }
     var triggers by remember(draft.id) { mutableStateOf(draft.triggers.joinToString(", ")) }
     var pkg by remember(draft.id) { mutableStateOf(draft.packageName) }
+    var time by remember(draft.id) { mutableStateOf(draft.time) }
     var menu by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Int?>(null) }
     val apps = remember { launcherApps(ctx) }
@@ -139,6 +146,7 @@ private fun RoutineEditor(repo: RoutineRepository, draft: Routine, enabled: Bool
         name = name.trim(),
         triggers = triggers.split(',').map { it.trim() }.filter { it.isNotEmpty() },
         packageName = pkg,
+        time = time,
     )
 
     OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("이름 (예: 인강)") }, singleLine = true)
@@ -151,6 +159,8 @@ private fun RoutineEditor(repo: RoutineRepository, draft: Routine, enabled: Bool
             apps.forEach { a -> DropdownMenuItem(text = { Text(a.label) }, onClick = { pkg = a.packageName; menu = false }) }
         }
     }
+
+    RoutineTimeRow(time) { time = it }
 
     Text("단계", style = MaterialTheme.typography.titleMedium)
     if (draft.steps.isEmpty()) Text("녹화를 시작하면 앱이 처음 화면부터 열려요. 가고 싶은 화면까지 눌러 가다가 위쪽의 '■ 완료'를 누르세요.")
@@ -212,6 +222,33 @@ private fun RoutineEditor(repo: RoutineRepository, draft: Routine, enabled: Bool
         TextButton({ RoutineDraft.draft = null; onDone() }) { Text("나가기", color = EveColors.SubText) }
         if (routines.any { it.id == draft.id }) {
             TextButton({ repo.delete(draft.id); RoutineDraft.draft = null; onDone() }) { Text("루틴 삭제", color = EveColors.Error) }
+        }
+    }
+}
+
+/** 정한 시각에 할지 물어보기. 고칠 때마다 지금부터 세어, 이미 지난 시각으로는 묻지 않는다. */
+@Composable
+private fun RoutineTimeRow(time: RoutineTime?, onChange: (RoutineTime?) -> Unit) {
+    val ctx = LocalContext.current
+    fun put(t: RoutineTime) = onChange(t.copy(since = System.currentTimeMillis()))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("정한 시각에 물어보기", style = MaterialTheme.typography.titleMedium)
+            Text("그 시각이 지나고 처음 잠금을 풀 때 할지 물어봐요.", color = EveColors.SubText, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(time != null, { on -> if (on) put(RoutineTime(21, 0)) else onChange(null) })
+    }
+    if (time == null) return
+    OutlinedButton({
+        TimePickerDialog(ctx, { _, h, m -> put(time.copy(hour = h, minute = m)) }, time.hour, time.minute, false).show()
+    }, Modifier.fillMaxWidth()) { Text(RoutineTimes.label(time)) }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val days = time.days.ifEmpty { (1..7).toList() }
+        listOf(2, 3, 4, 5, 6, 7, 1).forEach { d ->
+            FilterChip(d in days, {
+                val next = if (d in days) days - d else days + d
+                if (next.isNotEmpty()) put(time.copy(days = if (next.size == 7) emptyList() else next.sorted()))
+            }, { Text("일월화수목금토"[d - 1].toString()) })
         }
     }
 }

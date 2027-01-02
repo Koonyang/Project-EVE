@@ -64,6 +64,8 @@ data class Routine(
     val triggers: List<String>,
     val packageName: String,
     val steps: List<RoutineStep>,
+    /** 할지 물어볼 때. null이면 부를 때만 한다. */
+    val time: RoutineTime? = null,
 )
 
 private val listSerializer = ListSerializer(Routine.serializer())

@@ -3,6 +3,7 @@ package dev.eve.assistant.exec
 import android.app.KeyguardManager
 import android.content.Context
 import android.widget.Toast
+import dev.eve.assistant.EveApp
 import dev.eve.assistant.access.AndroidScreenDevice
 import dev.eve.assistant.access.EveAccessibilityService
 import dev.eve.assistant.access.PlayResult
@@ -27,8 +28,10 @@ import eve.core.call.Redactor
 import eve.core.matchApp
 import eve.core.routine.Routine
 import eve.core.routine.RoutineStep
+import eve.core.routine.RoutineTimes
 import eve.core.routine.fallbackGoal
 import eve.core.routine.noRoutine
+import eve.core.routine.noRoutineToChange
 import eve.core.routine.routineNamed
 import eve.core.screen.LearnedRoutines
 import eve.core.screen.SCREEN_STOPPED
@@ -93,6 +96,7 @@ class ScreenHandler(
 
     suspend fun run(action: Action.Screen): String = when (action) {
         is Action.RunRoutine -> runRoutine(action.name)
+        is Action.ScheduleRoutine -> schedule(action)
         is Action.OperateScreen -> operateScreen(action)
         is Action.LookAtScreen -> lookAtScreen()
     }
@@ -109,6 +113,12 @@ class ScreenHandler(
             if (text.isBlank()) "오류: 이 화면에는 읽을 글자가 없음(그림으로만 된 화면). 내용을 말로 알려 달라고 안내해"
             else ScreenGuard.toolResult(Redactor.redact(text))
         }
+    }
+
+    private fun schedule(a: Action.ScheduleRoutine): String {
+        val r = routineNamed(a.name, hooks.routines()) ?: return noRoutineToChange(a.name, hooks.routines())
+        val done = RoutineTimes.set((context.applicationContext as EveApp).routineTimer.set(r, a.time))
+        return if (a.time != null && !EveAccessibilityService.isEnabled(context)) "$done. 다만 접근성이 꺼져 있어 켜기 전에는 묻지 못한다고 안내해" else done
     }
 
     private suspend fun runRoutine(name: String): String {

@@ -18,6 +18,7 @@ import eve.core.perk.PerkDesk
 import eve.core.perk.PerkKind
 import eve.core.routine.Routine
 import eve.core.routine.noRoutine
+import eve.core.routine.noRoutineToChange
 import eve.core.routine.routineNamed
 import java.time.ZonedDateTime
 
@@ -56,6 +57,8 @@ class FakePhone : ActionExecutor {
             is Action.OpenUrl -> "열었음: ${action.url}"
             is Action.Interpret -> "${action.language ?: "영어"} 통역 화면을 열었어요"
             is Action.RunRoutine -> if (routineNamed(action.name, ROUTINES) != null) "원신 출석 화면 열었어요" else noRoutine(action.name, ROUTINES)
+            is Action.ScheduleRoutine -> routineNamed(action.name, ROUTINES)?.let { eve.core.routine.RoutineTimes.set(it.copy(time = action.time)) }
+                ?: noRoutineToChange(action.name, ROUTINES)
             is Action.OperateScreen -> "주문 내역 화면을 열었어요"
             is Action.LookAtScreen -> "화면 글자:\n배송 안내\n택배가 12월 27일 도착 예정입니다"
             is Action.Remember -> "기억함: ${action.fact}"
