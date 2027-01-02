@@ -1,6 +1,7 @@
 package eve.core.card
 
 import eve.core.Action
+import eve.core.calendar.ref
 import eve.core.calendar.CalEvent
 import eve.core.calendar.formatEvents
 import eve.core.life.LifeBook
@@ -100,11 +101,40 @@ class BarCardsTest {
         assertNull(card(a, eve.core.food.FoodText.FAILED))
     }
 
-    @Test fun briefAndGenshinShowEveryLine() {
-        assertEquals(BarCard("원신", rows = listOf(BarRow("레진 1/200 · 내일 1:00에 꽉 참"), BarRow("일퀘 2/4 함"))), card(Action.GenshinStatus, "레진 1/200 · 내일 1:00에 꽉 참\n일퀘 2/4 함"))
-        assertEquals(listOf(BarRow("기력 20/240 · 내일 1:00에 꽉 참")), card(Action.SetSilverEnergy(20), "실버 팰리스 기력을 고침\n기력 20/240 · 내일 1:00에 꽉 참")?.rows)
+    @Test fun gamesBecomeGauges() {
+        assertEquals(
+            BarCard("원신", rows = listOf(
+                BarRow("원신 레진", "50/200", 0.25f, "내일 1:00에 꽉 참", BarMark.GENSHIN), BarRow("일퀘", "2/4", 0.5f, "추가 보상은 안 받음"), BarRow("변환기 없음"),
+            )),
+            card(Action.GenshinStatus, "레진 50/200 · 내일 1:00에 꽉 참\n일퀘 2/4 함, 추가 보상은 안 받음\n변환기 없음"))
+        assertEquals(listOf(BarRow("실버 팰리스 기력", "300/240", 1f, "꽉 참", BarMark.SILVER)), card(Action.SetSilverEnergy(300), "실버 팰리스 기력을 고침\n기력 300/240 · 꽉 참")?.rows)
         assertNull(card(Action.SilverStatus, eve.core.game.SilverText.NONE))
         assertNull(card(Action.GenshinStatus, eve.core.game.GenshinText.OFF))
-        assertEquals(2, assertNotNull(card(Action.DailyBrief, "1월 2일\n일정  10:00 치과")).rows.size)
+    }
+
+    /** 브리핑이 실제로 쓰는 글에서 만든다. 글 모양이 바뀌면 여기서 걸린다. */
+    @Test fun briefIsDrawnNotListed() {
+        val zone = java.time.ZoneId.of("Asia/Seoul")
+        val day = LocalDate.of(2027, 1, 2)
+        fun ms(h: Int, m: Int = 0) = day.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+        fun event(id: Long, h: Int, title: String) = eve.core.calendar.CalEvent(id, ms(h), ms(h + 1), title, false)
+        fun perk(name: String, d: Int) = eve.core.perk.Perk(name, eve.core.perk.PerkKind.COUPON, name, "할인", until = day.plusDays(d.toLong()).toString())
+        val dentist = event(1, 15, "치과")
+        fun rows(sky: String) = eve.core.brief.BriefText.write(eve.core.brief.BriefData(
+            eve.core.brief.Weather(-6, 3, sky, "비" in sky), listOf(dentist, event(2, 19, "지수랑 저녁")),
+            mapOf(dentist.ref to ms(14, 20)),
+            eve.core.perk.PerkBook(listOf(perk("CU 쿠폰", 0), perk("무비 데이", 2))),
+            games = listOf(assertNotNull(eve.core.game.SilverText.brief(eve.core.game.SilverState(94, ms(11, 31)), ms(12, 56), zone))),
+        ), day.atTime(12, 56), zone)!!.let { b -> assertNotNull(card(Action.DailyBrief, (listOf(b.title) + b.lines).joinToString("\n"))).rows }
+        assertEquals(listOf(
+            BarRow("실버 팰리스 기력", "108/240", 108 / 240f, "내일 2:07에 꽉 참 · 11:31에 본 값 기준", BarMark.SILVER),
+            BarRow("-6~3°", "1월 2일 토요일", note = "맑음", mark = BarMark.SUN),
+            BarRow("치과", "15:00", note = "14:20 출발", mark = BarMark.EVENT), BarRow("지수랑 저녁", "19:00"),
+            BarRow("CU 쿠폰", "오늘까지", mark = BarMark.PERK), BarRow("무비 데이", "1월 4일까지"),
+        ), rows("맑음"))
+        listOf("오후에 비" to BarMark.RAIN, "지금 눈" to BarMark.SNOW, "흐림" to BarMark.CLOUD, "안개" to BarMark.FOG, "구름 조금" to BarMark.PARTLY)
+            .forEach { (sky, mark) -> assertEquals(mark, rows(sky)[1].mark, sky) }
+        assertEquals(listOf(BarRow("1월 2일 토요일"), BarRow("어제", "23,000원", mark = BarMark.SPEND), BarRow("이번 달", "28,000원")),
+            card(Action.DailyBrief, "1월 2일 토요일\n지출  어제 23,000원 · 이번 달 28,000원")?.rows)
     }
 }
