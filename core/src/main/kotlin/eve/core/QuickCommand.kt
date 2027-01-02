@@ -1,5 +1,6 @@
 package eve.core
 
+import eve.core.gauge.GaugeKind
 import java.time.LocalTime
 import java.time.ZonedDateTime
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -14,7 +15,7 @@ object QuickCommand {
     fun of(text: String, now: ZonedDateTime): FunctionCall? {
         val t = text.trim().trimEnd('.', '!', '~', ' ').replace(Regex("\\s+"), " ")
         if (t.isEmpty() || t.length > MAX) return null
-        return status(t) ?: timer(t) ?: alarm(t, now.toLocalTime()) ?: device(t) ?: app(t)
+        return status(t) ?: gauge(t) ?: timer(t) ?: alarm(t, now.toLocalTime()) ?: device(t) ?: app(t)
     }
 
     private fun call(name: String, args: JsonObjectBuilder.() -> Unit = {}) = FunctionCall(name, buildJsonObject(args).toString())
@@ -24,6 +25,16 @@ object QuickCommand {
         RESIN.matches(t) -> call("genshin_status")
         ENERGY.matches(t) -> call("silver_energy")
         else -> null
+    }
+
+    private fun gauge(t: String): FunctionCall? {
+        WHERE.matchEntire(t)?.let { m -> return call("compass") { put("to", m.groupValues[1]) } }
+        if (FACING.matches(t)) return call("compass")
+        COUNT_UP.matchEntire(t)?.let { return call("counter") { put("op", "add") } }
+        if (COUNT_RESET.matches(t)) return call("counter") { put("op", "reset") }
+        if (COUNT_SHOW.matches(t)) return call("counter") { put("op", "show") }
+        val kind = OPEN_GAUGE.matchEntire(t)?.groupValues?.get(1)?.let { n -> GaugeKind.entries.first { it.label == n } } ?: return null
+        return if (kind == GaugeKind.COMPASS) call("compass") else call("open_gauge") { put("kind", kind.wire) }
     }
 
     private fun timer(t: String): FunctionCall? {
@@ -115,6 +126,13 @@ object QuickCommand {
     private const val HOW_MUCH = " ?(?:지금 )?(?:얼마|몇)(?:야|예요|이야|나 있어|나 남았어| 남았어|있어)?\\??"
     private val RESIN = Regex("(?:지금 )?(?:원신 )?레진(?:이)?(?:$HOW_MUCH)?")
     private val ENERGY = Regex("(?:지금 )?실버 ?팰리스 기력(?:이)?(?:$HOW_MUCH)?")
+
+    private val WHERE = Regex("([동서남북]|북동|남동|남서|북서)쪽(?:이|은)? ?(?:지금 )?어디(?:야|예요|에요|지)?\\??")
+    private val FACING = Regex("(?:나 )?(?:지금 )?(?:나 )?(?:무슨|어느) ?(?:방향|쪽)(?:을)? ?(?:이야|이에요|보고 ?있어)\\??")
+    private val OPEN_GAUGE = Regex("(나침반|수평기|계수기|자)(?:을|를)? ?(?:좀 )?(?:켜|열어|띄워|보여)$GIVE")
+    private val COUNT_UP = Regex("계수기(?:에)? ?(?:하나|1)? ?(?:더 )?(?:추가|더해|올려)(?:해)?$GIVE")
+    private val COUNT_RESET = Regex("계수기(?:를)? ?(?:초기화|리셋)(?: ?해)?$GIVE")
+    private val COUNT_SHOW = Regex("계수기(?:가)? ?(?:지금 )?(?:몇|얼마)(?:이야|이에요|야|예요)?\\??")
 
     private val APP = Regex("([가-힣A-Za-z0-9 ]{1,20}?)(?: ?앱)?(?:을|를)? ?(?:좀 )?(?:켜|열어|실행해) ?(?:줘|줘요|주세요|줄래)?")
 }

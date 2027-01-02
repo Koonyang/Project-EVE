@@ -116,6 +116,7 @@ object EveIcons {
     val Arrive = icon("arrive", "M12 15.5C8.8 12 7 10 7 8A5 5 0 0 1 17 8C17 10 15.2 12 12 15.5Z", dot(12.0, 8.0), "M4 20H20")
     val Battery = icon("battery", box(3.0, 7.5, 18.5, 16.5), "M21 10.5V13.5M6.5 10.5V13.5")
     val Moon = icon("moon", "M19.5 14.5A8 8 0 1 1 9.5 4.5A6.5 6.5 0 0 0 19.5 14.5Z")
+    val Ruler = icon("ruler", box(3.0, 8.0, 21.0, 16.0), "M7 8V11M11 8V12.5M15 8V11M19 8V12.5")
     val Flag = icon("flag", "M6 20.5V4.5H18L15.2 8.8L18 13H6")
     val Download = icon("download", "M12 4V15.5M7 10.5L12 15.5L17 10.5M5 20H19")
 }

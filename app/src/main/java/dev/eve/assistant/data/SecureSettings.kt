@@ -163,6 +163,15 @@ class SecureSettings(context: Context) {
         get() = prefs.getBoolean("battery_nap", true)
         set(v) = prefs.edit().putBoolean("battery_nap", v).apply()
 
+    var counter: Int
+        get() = prefs.getInt("counter", 0)
+        set(v) = prefs.edit().putInt("counter", v).apply()
+
+    /** 화면 자를 카드로 맞춘 배율. */
+    var rulerScale: Float
+        get() = prefs.getFloat("ruler_scale", 1f)
+        set(v) = prefs.edit().putFloat("ruler_scale", v).apply()
+
     /** 영상 보다 잠들면 끄기. */
     var dozeEnabled: Boolean
         get() = prefs.getBoolean("doze_off", false)

@@ -23,7 +23,9 @@ object FakeKeyStore {
 
     fun install() {
         keys.clear()
-        if (Security.getProvider("AndroidKeyStore") == null) Security.addProvider(FakeProvider())
+        // 그리기 방식이 다른 테스트는 클래스를 따로 불러온다. 앞 테스트가 넣은 것이 남아 있으면 타입이 어긋난다.
+        Security.removeProvider("AndroidKeyStore")
+        Security.addProvider(FakeProvider())
     }
 
     class FakeProvider : Provider("AndroidKeyStore", 1.0, "test") {

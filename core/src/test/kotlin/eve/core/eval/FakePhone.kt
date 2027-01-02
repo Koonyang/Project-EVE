@@ -92,6 +92,9 @@ class FakePhone : ActionExecutor {
             is Action.TicketWatchList -> "동서울→속초 12월 26일 18:00~20:00"
             is Action.TicketWatchStop -> "껐음: 동서울→속초 12월 26일 18:00~20:00"
             is Action.CompareReport -> "${action.a}, ${action.b} 비교를 시작했어요. 찾아보고 알려줄게요."
+            is Action.FindDirection -> eve.core.gauge.Compass.answer(45.0, action.to, trueNorth = true, sure = true)
+            is Action.Count -> eve.core.gauge.Counter.answer(eve.core.gauge.Counter.next(7, action.op, action.amount))
+            is Action.OpenGauge -> eve.core.gauge.GaugeText.opened(action.kind)
             is Action.RideWake -> "${action.to}까지 12정거장, 30분쯤(수도권2호선). 한 정거장 전에 깨울게"
             Action.RideStop -> "내릴 곳에서 깨우기를 껐어"
             Action.RideLeft -> "강남역까지 4정거장"

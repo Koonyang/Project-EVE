@@ -48,7 +48,7 @@ class ToolsTest {
     }
 
     @Test fun catalogHasAllTools() = assertEquals(
-        setOf("save_perk", "find_perk", "remove_perk", "show_barcode", "save_barcode", "compare_barcode", "log_entry", "query_log", "edit_log", "set_alarm", "set_timer", "find_contact", "send_sms", "call", "open_app", "search_in_app", "open_url", "run_routine", "operate_screen", "remember", "forget", "calculate", "recall_memory", "look_at_screen", "device_control", "calendar_list", "calendar_add", "calendar_update", "calendar_delete", "web_search", "read_page", "travel_time", "nearby_place", "departure_alert", "departure_cancel", "ticket_watch", "ticket_list", "ticket_stop", "interpret", "compare_report", "daily_brief", "last_watched", "ride_wake", "ride_stop", "ride_left", "suggest_meal", "genshin_status", "silver_energy", "set_silver_energy"),
+        setOf("save_perk", "find_perk", "remove_perk", "show_barcode", "save_barcode", "compare_barcode", "log_entry", "query_log", "edit_log", "set_alarm", "set_timer", "find_contact", "send_sms", "call", "open_app", "search_in_app", "open_url", "run_routine", "operate_screen", "remember", "forget", "calculate", "recall_memory", "look_at_screen", "device_control", "calendar_list", "calendar_add", "calendar_update", "calendar_delete", "web_search", "read_page", "travel_time", "nearby_place", "departure_alert", "departure_cancel", "ticket_watch", "ticket_list", "ticket_stop", "interpret", "compare_report", "daily_brief", "last_watched", "compass", "counter", "open_gauge", "ride_wake", "ride_stop", "ride_left", "suggest_meal", "genshin_status", "silver_energy", "set_silver_energy"),
         ToolCatalog.specs.map { it.function.name }.toSet())
 
     @Test fun parsesMealWishes() = assertEquals(
@@ -89,6 +89,16 @@ class ToolsTest {
         assertEquals(Action.ReadPage("https://a.com/x"), ToolParser.parse("read_page", """{"url":"https://a.com/x"}""").getOrThrow())
 
     @Test fun readPageRejectsNonUrl() = assertTrue(ToolParser.parse("read_page", """{"url":"그 페이지"}""").isFailure)
+
+    @Test fun parsesGaugeTools() {
+        fun p(name: String, json: String) = ToolParser.parse(name, json)
+        assertEquals(Action.FindDirection(eve.core.gauge.Direction.N), p("compass", "{}").getOrThrow())
+        assertEquals(Action.FindDirection(eve.core.gauge.Direction.SW), p("compass", """{"to":"남서"}""").getOrThrow())
+        assertEquals(Action.Count(eve.core.gauge.CountOp.ADD, -2), p("counter", """{"op":"add","amount":-2}""").getOrThrow())
+        assertTrue(p("counter", """{"op":"set"}""").isFailure)
+        assertTrue(p("compass", """{"to":"위"}""").isFailure)
+        assertTrue(p("open_gauge", """{"kind":"저울"}""").isFailure)
+    }
 
     @Test fun parsesDepartureTools() {
         assertEquals(Action.RideWake("강남역"), ToolParser.parse("ride_wake", """{"to":"강남역"}""").getOrThrow())

@@ -72,6 +72,7 @@ internal val MENU = listOf(
     MenuGroup("앱", listOf(
         MenuItem(23, EveIcons.Battery, "배터리 절전", "배터리가 적으면 절전 모드를 묻고 빌레도 자기"),
         MenuItem(24, EveIcons.Moon, "잠들면 끄기", "영상 보다 잠들면 소리를 줄이고 화면 끄기"),
+        MenuItem(26, EveIcons.Ruler, "도구", "나침반, 수평기, 계수기, 자"),
         MenuItem(SETTINGS_ONBOARDING, EveIcons.Flag, "시작하기", "처음 쓰는 방법과 권한"),
         MenuItem(5, EveIcons.Download, "업데이트", "새 버전 확인"),
     )),
@@ -138,6 +139,7 @@ fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit
             23 -> BatterySettings(app, content)
             24 -> DozeSettings(app, content)
             25 -> RideSettings(app, content)
+            26 -> GaugeMenu(content)
             14 -> MistakesScreen(app.controller.mistakes, content)
             else -> UpdateScreen(app, content)
         } }

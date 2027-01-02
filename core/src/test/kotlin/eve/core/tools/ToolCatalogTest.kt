@@ -17,7 +17,7 @@ class ToolCatalogTest {
 
     /** 잠긴 폰에서 본인 목소리 없이 되는 도구가 실수로 늘지 않게 못 박는다. */
     @Test fun onlyTheseRunForAnyoneWhenLocked() = assertEquals(
-        setOf("set_alarm", "set_timer", "calculate", "device_control", "web_search", "read_page", "compare_report"),
+        setOf("set_alarm", "set_timer", "calculate", "device_control", "web_search", "read_page", "compare_report", "compass", "counter"),
         ToolCatalog.tools.filter { it.lock == LockRule.ANYONE }.map { it.name }.toSet(),
     )
 

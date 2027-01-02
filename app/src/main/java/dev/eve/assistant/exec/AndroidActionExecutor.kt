@@ -33,6 +33,7 @@ class AndroidActionExecutor(
     private val apps = AppHandler(context, launcher, settings)
     private val web = WebHandler(launcher, settings)
     private val travel = TravelHandler(launcher, { app.departures }, { app.rides })
+    private val gauges = GaugeHandler(context, launcher, settings)
     private val memories = MemoryHandler(memory, talks)
     private val life = LifeHandler { app.lifeLog }
     private val perks = PerkHandler { app.perks }
@@ -64,6 +65,7 @@ class AndroidActionExecutor(
             is Action.Web -> web.run(action)
             is Action.CompareReport -> app.compare.start(CompareAsk(action.a, action.b, action.focus, action.product))
             is Action.Travel -> travel.run(action)
+            is Action.Gauge -> gauges.run(action)
             is Action.Tickets -> app.tickets.run(action)
             is Action.SuggestMeal -> app.food.answer(action.ask)
             Action.GenshinStatus -> app.genshin.answer()

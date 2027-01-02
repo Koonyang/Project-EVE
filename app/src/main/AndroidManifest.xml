@@ -114,6 +114,14 @@
             android:taskAffinity="dev.eve.assistant.compare" />
 
         <activity
+            android:name=".gauge.GaugeActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:taskAffinity="dev.eve.assistant.gauge" />
+
+        <activity
             android:name=".perk.ShareBarcodeActivity"
             android:exported="true"
             android:excludeFromRecents="true"

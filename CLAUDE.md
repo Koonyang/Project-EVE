@@ -10,6 +10,7 @@ OpenAI 호환 클라우드 AI를 안드로이드 기본 비서로 쓰는 개인�
 - 아침 브리핑: `core/brief/`(글·때·날씨) + `app/brief/MorningBrief`(재료 모으기·띄우기). 항목을 늘리면 `BriefPart`에 넣는다.
 - 내릴 역 깨우기: `core/ride/`의 `RideTracker`(언제 깨울지) + `StationCounter`(흔들림으로 역 세기) + `app/ride/RideService`. 역 세기는 깨우는 때를 앞당기는 데만 쓴다. 늦게 깨우는 쪽으로 바꾸지 않는다. 가는 동안의 위치는 저장·전송하지 않는다.
 - 잠들면 끄기: `core/doze/Doze`(언제 줄이고 끌지) + `app/doze/DozeWatch`. 터치는 했는지만 알고 위치는 받지 않는다.
+- 도구(나침반·수평기·계수기·자): `core/gauge/`(계산·답) + `app/gauge/GaugeActivity`(화면)·`Sensors` + `app/exec/GaugeHandler`. 센서는 화면이 보이거나 물었을 때만 켠다.
 - 원신: `core/game/`(`HoyoLab` 조회, `Genshin` 셈·알림·글) + `app/game/Genshin`(저장·예약·카드). HoYoLAB 쿠키는 다른 주소·AI·백업·기록으로 보내지 않고, 조회만 한다. 못 읽은 값을 0이나 "안 함"으로 치지 않는다.
 - 실버 팰리스: `core/game/Silver`(셈·숫자 고르기·한 판) + `app/game/Silver`(`SilverWatch`가 게임이 앞일 때만 찍고 ML Kit으로 읽음). 찍은 사진은 저장·전송하지 않는다.
 - 메뉴 추천: `core/food/`(받기·고르기·글) + `app/food/Food`. 할인·순위 계산은 마르테스트로 저장소(`scripts/build_ville.js` → `data/ville.json`)에서 하고 여기서는 고르기만 한다. 파일 모양을 바꾸면 `version`을 올리고 양쪽을 같이 고친다.
