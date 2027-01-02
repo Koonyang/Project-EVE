@@ -4,5 +4,5 @@
     <string name="share_barcode">바코드 저장</string>
     <string name="tile_barcode">바코드</string>
     <string name="widget_ville">빌레에게 말하기</string>
-    <string name="widget_ville_desc">위성을 누르면 빌레가 튀어나와 바로 들어요.</string>
+    <string name="widget_ville_desc">위성을 누르면 빌레가 튀어나와 바로 들어요. 두 번 누르면 앱이 열려요.</string>
 </resources>

@@ -78,6 +78,40 @@ class VilleWidgetTest {
         }
     }
 
+    private fun ActivityScenario<VilleBarActivity>.tap(x: Float, y: Float) = onActivity {
+        val now = android.os.SystemClock.uptimeMillis()
+        for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP))
+            android.view.MotionEvent.obtain(now, now, action, x, y, 0).let { e -> it.dispatchTouchEvent(e); e.recycle() }
+    }
+
+    private fun ActivityScenario<VilleBarActivity>.openedApp(): Boolean {
+        var opened = false
+        onActivity { opened = it.isFinishing && shadowOf(it).nextStartedActivity?.component == ComponentName(app, MainActivity::class.java) }
+        return opened
+    }
+
+    @Test fun secondQuickTapOnTheFaceOpensTheApp() {
+        open().use { s -> s.tap(280f, 880f); assertTrue(s.openedApp()) }
+        assertTrue(MicShare.holders.value.isEmpty())
+    }
+
+    @Test fun secondTapThatReachesTheWidgetOpensTheApp() {
+        open().use { s ->
+            s.onActivity { androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, VilleBarActivity.intent(app, 0)) }
+            assertTrue(s.openedApp())
+        }
+    }
+
+    /** 늦게 누르면 듣기를 멈추려는 것이고, 얼굴 밖은 닫으려는 것이다. */
+    @Test fun lateOrOutsideTapDoesNotOpenTheApp() {
+        open().use { s -> s.tap(20f, 200f); assertFalse(s.openedApp()) }
+        open().use { s ->
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(600, java.util.concurrent.TimeUnit.MILLISECONDS)
+            s.tap(280f, 880f)
+            assertFalse(s.openedApp())
+        }
+    }
+
     @Test fun missingMicPermissionIsAskedRightAway() {
         shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO)
         open().use { s ->
