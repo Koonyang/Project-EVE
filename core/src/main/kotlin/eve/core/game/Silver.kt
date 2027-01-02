@@ -39,11 +39,12 @@ class SilverSession {
     /** 읽은 값을 넣는다. 방금 처음 낮아져 곧바로 다시 봐야 하면 true. */
     fun saw(energy: Int?): Boolean {
         if (energy == null) return false
-        lows = if (energy <= LOW) lows + 1 else 0
+        lows = if (energy < ONCE) lows + 1 else 0
         return lows == 1
     }
 
-    private companion object { const val LOW = 20 }
+    /** 한 번에 쓰는 기력. 이보다 적으면 더 쓸 수 없어 볼 것이 없다. */
+    private companion object { const val ONCE = 60 }
 }
 
 object SilverText {
