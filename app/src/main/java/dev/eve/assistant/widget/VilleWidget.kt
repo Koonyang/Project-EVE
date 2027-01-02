@@ -11,8 +11,8 @@ import android.widget.Toast
 import dev.eve.assistant.R
 
 /**
- * 홈 화면의 위성(1x1). 누르면 그 자리에서 빌레가 튀어나와 늘어난다([VilleBarActivity]).
- * 빌레 얼굴을 두지 않는 까닭: 창의 얼굴과 둘로 보이지 않게 맞추느라 반응이 늦어진다.
+ * 홈 화면의 위성(1x1): 전지판 날개를 단 빌레. 누르면 그 얼굴이 그대로 늘어난다([VilleBarActivity]).
+ * 창의 얼굴은 위젯 그림 속 얼굴과 똑같은 자리·크기에서 시작한다(StretchBar의 WIDGET_R). 그래서 기다리지 않고 겹쳐 그려도 둘로 보이지 않는다.
  */
 class VilleWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = draw(context, manager, ids)

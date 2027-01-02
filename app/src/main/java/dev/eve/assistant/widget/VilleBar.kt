@@ -9,7 +9,6 @@ import android.graphics.Shader
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloatAsState
@@ -84,9 +83,9 @@ import eve.core.widget.Box as Area
 
 /** 4x2로 늘어날 때 가장 큰 높이. 넘치는 내용은 안에서 넘겨 본다. */
 private const val PANEL_DP = 240
-/** 위성에서 튀어나오는 시간. */
+/** 위젯 속 얼굴이 바의 굵기까지 커지는 시간. */
 private const val POP_MS = 150
-/** 닫을 때 위성 속으로 빨려 들어가는 시간과, 그 시작(바가 이만큼 모였을 때). */
+/** 닫을 때 위젯 속 얼굴로 돌아가는 시간과, 그 시작(바가 이만큼 모였을 때). */
 private const val SINK_MS = 130
 private const val GATHERED = 0.15f
 /** 화면 둘레의 하얀 테두리. 글이 그 위로 넘치지 않게 한다. */
@@ -140,7 +139,7 @@ private fun Stretched(
     }
 
     val stretch = remember { Animatable(0f) }
-    /** 위성에서 튀어나온 정도. 작은 공이 바의 굵기까지 커진다. */
+    /** 위젯 속 얼굴(0)에서 바의 굵기(1)까지 커진 정도. */
     val swell = remember { Animatable(0f) }
     /** 4x1에서 더 늘어난 높이(px). */
     val drop = remember { Animatable(0f) }
@@ -148,9 +147,11 @@ private fun Stretched(
         if (closing) {
             launch { drop.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 420f)) }
             launch { stretch.animateTo(0f, spring(dampingRatio = 1f, stiffness = 420f)) }
-            // 스프링이 다 멎기를 기다리면 작은 공이 멈춰 보인다. 거의 모였을 때 이어서 위성 속으로 빨려 들어간다.
+            // 스프링이 다 멎기를 기다리면 멈춰 보인다. 거의 모였을 때 이어서 위젯 속 얼굴과 똑같은 크기로 줄고, 그대로 창만 걷는다.
             snapshotFlow { stretch.value < GATHERED && drop.value < 8 * dp }.first { it }
-            swell.animateTo(-1f, tween(SINK_MS, easing = FastOutLinearInEasing))
+            launch { stretch.animateTo(0f, tween(SINK_MS, easing = LinearOutSlowInEasing)) }
+            launch { drop.animateTo(0f, tween(SINK_MS, easing = LinearOutSlowInEasing)) }
+            swell.animateTo(0f, tween(SINK_MS, easing = LinearOutSlowInEasing))
             onClosed()
         } else {
             launch { swell.animateTo(1f, tween(POP_MS, easing = LinearOutSlowInEasing)) }
@@ -291,7 +292,6 @@ private fun Mochi(bar: StretchBar, stretch: Animatable<Float, AnimationVector1D>
     val whole = remember { Path() }
     Canvas(Modifier.fillMaxSize()) {
         val s = bar.shapeAt(stretch.value, stretch.velocity, swell.value)
-        if (s.head.r < 1f) return@Canvas
         path.trace(s)
         val more = drop.value.coerceAtLeast(0f)
         val waist = StretchBar.waist(more, drop.velocity, density)
@@ -328,7 +328,7 @@ private fun Mochi(bar: StretchBar, stretch: Animatable<Float, AnimationVector1D>
                 VilleFaceArt.body(this, RectF(left, top, right, top + 2 * s.head.r + more), s.head.r)
                 VilleFaceArt.screen(
                     this, bar.screenAt(s, stretch.value, more, down, waist), s.head.x, s.head.y, s.head.r, stretch.value,
-                    swap = maxOf(swell.value, stretch.value / 0.03f).coerceIn(0f, 1f), eyes, look.value,
+                    swap = maxOf(swell.value, stretch.value / 0.004f).coerceIn(0f, 1f), eyes, look.value,
                 )
             }
         }
