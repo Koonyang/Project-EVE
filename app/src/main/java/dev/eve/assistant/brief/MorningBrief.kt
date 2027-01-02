@@ -109,7 +109,7 @@ class MorningBrief(
             // 늦거나 실패하면 마지막으로 본 값에 흐른 시간을 더해 보여 준다.
             games = listOfNotNull(
                 game?.let { withTimeoutOrNull(GAME_WAIT_MS) { it.await() }; GenshinText.brief(app.genshin.book.value, at.atZone(zone).toInstant().toEpochMilli(), zone) },
-                if (BriefPart.SILVER in parts) SilverText.brief(app.silver.state.value.values.toList(), at.atZone(zone).toInstant().toEpochMilli(), zone) else null,
+                if (BriefPart.SILVER in parts) SilverText.brief(app.silver.state.value, at.atZone(zone).toInstant().toEpochMilli(), zone) else null,
             ),
         )
     }

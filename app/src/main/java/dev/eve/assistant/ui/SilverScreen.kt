@@ -58,16 +58,16 @@ fun SilverSettings(app: EveApp, modifier: Modifier = Modifier) {
         }
     }
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ToggleRow("화면에서 게이지 읽기", "이 폰에서 실버 팰리스를 하는 동안만 5초마다 화면을 찍어 기력과 자유 일정표를 읽어요. 둘 다 20 이하인 걸 보면 게임을 다시 열 때까지 쉬어요. 그동안 배터리를 조금 더 써요.", on) { on = it; app.settings.silverWatchEnabled = it }
+        ToggleRow("화면에서 기력 읽기", "이 폰에서 실버 팰리스를 하는 동안만 5초마다 화면을 찍어 기력 숫자를 읽어요. 20 이하로 쓴 걸 보면 게임을 다시 열 때까지 쉬어요.", on) { on = it; app.settings.silverWatchEnabled = it }
         Text("사진은 폰 안에서 읽고 바로 버려요. 저장하거나 AI로 보내지 않아요.", style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
         if (on && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) Text("• 안드로이드 11부터 쓸 수 있어요.", color = MaterialTheme.colorScheme.error)
         else if (on && !access) Text("• 접근성에서 빌레를 켜야 읽을 수 있어요.", color = MaterialTheme.colorScheme.error)
-        Text(SilverText.status(state.values.toList(), System.currentTimeMillis(), ZoneId.systemDefault()))
-        Text("틀렸으면 \"실버 팰리스 20 남았어\"라고 말해 주세요. 쓴 뒤 그 숫자가 보이는 화면을 안 거치고 끄면 실제보다 많게 나와요.",
+        Text(SilverText.status(state, System.currentTimeMillis(), ZoneId.systemDefault()))
+        Text("틀렸으면 \"실버 팰리스 20 남았어\"라고 말해 주세요. 기력을 쓴 뒤 그 숫자가 보이는 화면을 안 거치고 끄면 실제보다 많게 나와요.",
             style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
         log?.let { Text("마지막으로 읽은 결과: $it", style = MaterialTheme.typography.bodySmall) }
         EveOutlineButton({ pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.fillMaxWidth()) { Text("스크린샷으로 시험") }
-        Text("기력이나 자유 일정표가 보이는 게임 스크린샷을 고르면 제대로 읽는지 바로 볼 수 있어요. 저장된 값은 안 바뀌어요.", style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
+        Text("기력이 보이는 게임 스크린샷을 고르면 제대로 읽는지 바로 볼 수 있어요. 저장된 값은 안 바뀌어요.", style = MaterialTheme.typography.bodySmall, color = EveColors.SubText)
         if (test.isNotEmpty()) Text(test)
     }
 }

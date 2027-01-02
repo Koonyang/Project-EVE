@@ -403,8 +403,7 @@ val EVAL_CASES: List<EvalCase> = listOf(
         want<Action.SilverStatus>()
         reply("96") { r -> "96" in r }
     },
-    case("실버/고치기", "실버 팰리스 20 남았어") { want<Action.SetSilverEnergy>("20으로") { it.energy == 20 && it.free == null } },
-    case("실버/자유 일정표", "실버 팰리스 자유 일정표 45 남았어") { want<Action.SetSilverEnergy>("자유 일정표만 45로") { it.free == 45 && it.energy == null } },
+    case("실버/고치기", "실버 팰리스 20 남았어") { want<Action.SetSilverEnergy>("20으로") { it.energy == 20 } },
     case("변형/원신", "변환기 언제 다시 돌릴 수 있지?") { want<Action.GenshinStatus>() },
     case("변형/브리핑", "나 오늘 챙길 거 쭉 읊어봐") { want<Action.DailyBrief>() },
     case("브리핑/날씨만", "지금 서울 날씨 어때?") { want<Action.WebSearch>(); allow<Action.ReadPage>() },

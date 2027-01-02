@@ -3,7 +3,6 @@ package eve.core.card
 import eve.core.Action
 import eve.core.food.FoodText
 import eve.core.food.Martestro
-import eve.core.game.SilverGauge
 import eve.core.life.LifeBook
 import eve.core.life.LifeText
 import java.time.LocalDate
@@ -39,7 +38,7 @@ object BarCards {
         Action.DailyBrief -> result.lines().takeIf { it.size > 1 }?.let { l -> BarCard("브리핑", rows = l.map { BarRow(it) }) }
         is Action.SuggestMeal -> result.lines().takeIf { it.first() == FoodText.TITLE }?.let { l -> BarCard("오늘 뭐 먹지", rows = l.drop(1).map { BarRow(it) }, link = Martestro.SITE) }
         Action.GenshinStatus -> result.takeIf { it.startsWith("레진") }?.let { BarCard("원신", rows = it.lines().map(::BarRow)) }
-        Action.SilverStatus, is Action.SetSilverEnergy -> result.lines().dropWhile { l -> SilverGauge.entries.none { l.startsWith(it.label + " ") } }.ifEmpty { null }?.let { BarCard("실버 팰리스", rows = it.map(::BarRow)) }
+        Action.SilverStatus, is Action.SetSilverEnergy -> result.lines().dropWhile { !it.startsWith("기력") }.ifEmpty { null }?.let { BarCard("실버 팰리스", rows = it.map(::BarRow)) }
         else -> null
     }
 

@@ -163,11 +163,6 @@ class SecureSettings(context: Context) {
         get() = prefs.getString("silver_energy", null)
         set(v) = prefs.edit().putString("silver_energy", v).apply()
 
-    /** 마지막으로 본 자유 일정표([eve.core.game.SilverState]). */
-    var silverFree: String?
-        get() = prefs.getString("silver_free", null)
-        set(v) = prefs.edit().putString("silver_free", v).apply()
-
     /** 이 폰에서 본 실버 팰리스의 패키지 이름. */
     var silverPackage: String?
         get() = prefs.getString("silver_package", null)

@@ -103,7 +103,6 @@ class BarCardsTest {
     @Test fun briefAndGenshinShowEveryLine() {
         assertEquals(BarCard("원신", rows = listOf(BarRow("레진 1/200 · 내일 1:00에 꽉 참"), BarRow("일퀘 2/4 함"))), card(Action.GenshinStatus, "레진 1/200 · 내일 1:00에 꽉 참\n일퀘 2/4 함"))
         assertEquals(listOf(BarRow("기력 20/240 · 내일 1:00에 꽉 참")), card(Action.SetSilverEnergy(20), "실버 팰리스 기력을 고침\n기력 20/240 · 내일 1:00에 꽉 참")?.rows)
-        assertEquals(listOf(BarRow("자유 일정표 20/300 · 내일 1:00에 꽉 참")), card(Action.SetSilverEnergy(null, 20), "실버 팰리스 값을 고침\n자유 일정표 20/300 · 내일 1:00에 꽉 참")?.rows)
         assertNull(card(Action.SilverStatus, eve.core.game.SilverText.NONE))
         assertNull(card(Action.GenshinStatus, eve.core.game.GenshinText.OFF))
         assertEquals(2, assertNotNull(card(Action.DailyBrief, "1월 2일\n일정  10:00 치과")).rows.size)

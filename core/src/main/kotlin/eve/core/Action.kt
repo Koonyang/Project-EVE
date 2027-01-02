@@ -111,7 +111,7 @@ sealed interface Action {
     data class SuggestMeal(val ask: eve.core.food.FoodAsk) : Action
     data object GenshinStatus : Action
     data object SilverStatus : Action
-    data class SetSilverEnergy(val energy: Int?, val free: Int? = null) : Action
+    data class SetSilverEnergy(val energy: Int) : Action
 
     data class Calculate(val expr: String) : Action
 }
