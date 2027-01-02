@@ -22,7 +22,6 @@ import eve.core.call.CallRecording
 import eve.core.call.Counterpart
 import eve.core.call.PcmChunks
 import eve.core.call.Redactor
-import eve.core.chatClientFor
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -164,7 +163,7 @@ class CallProcessWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
         val redacted = Redactor.redact(text.toString()).replace(party, CallFollowUps.PARTY)
         text.setLength(0)
         val callTime = LocalDateTime.ofInstant(Instant.ofEpochSecond(row.added), ZoneId.systemDefault())
-        val reply = chatClientFor(s.baseUrl, s.apiKey, s.model, s.fallbackModel)
+        val reply = s.chatClient()
             .complete(CallFollowUps.messages(redacted, callTime), emptyList()).content
         val items = CallFollowUps.parse(reply, callTime.toLocalDate(), party)
         log("AI 답 ${reply?.length ?: 0}자, 원래 항목 종류=${Regex("\"type\"\\s*:\\s*\"(\\w+)\"").findAll(reply.orEmpty()).map { it.groupValues[1] }.toList()}, 통과 ${items.size}개")
@@ -200,7 +199,7 @@ class CallAnswerWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker
         if (!s.isConfigured) return Result.success()
         val now = LocalDateTime.now()
         val reply = try {
-            chatClientFor(s.baseUrl, s.apiKey, s.model, s.fallbackModel)
+            s.chatClient()
                 .complete(CallFollowUps.answerMessages(ask, answer, now), emptyList()).content
         } catch (e: ChatApiException) {
             log("답 처리 오류: ${e.code ?: "네트워크"}")

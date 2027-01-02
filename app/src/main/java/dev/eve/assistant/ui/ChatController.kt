@@ -97,7 +97,7 @@ class ChatController(
         dev.eve.assistant.data.TalkFile(appContext, settings), scope,
         enabled = { settings.talkMemoryEnabled },
         client = {
-            if (settings.isConfigured) eve.core.lightClientFor(settings.baseUrl, settings.apiKey, settings.model, settings.fallbackModel) else null
+            if (settings.isConfigured) settings.lightClient() else null
         },
     )
     /** 결과를 그 자리에서 그려 보여 주는 화면(홈 위젯에서 늘어난 바). 메인 스레드에서 불린다. */
@@ -174,7 +174,7 @@ class ChatController(
 
     /** 요청마다 새로 만든다. 과부하나 한도 초과로 예비 모델에 넘어가면 한동안(FallbackHold) 예비 모델을 바로 쓴다. */
     private fun newChatClient(effort: eve.core.ThinkingEffort = eve.core.ThinkingEffort.AUTO) =
-        eve.core.chatClientFor(settings.baseUrl, settings.apiKey, settings.model, settings.fallbackModel, effort = effort)
+        settings.chatClient(effort)
 
     /** 말을 듣기 시작할 때 부른다. 듣는 동안 AI 서버에 연결해 둔다. */
     fun warmUp() {

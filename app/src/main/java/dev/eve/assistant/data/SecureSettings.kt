@@ -302,6 +302,29 @@ class SecureSettings(context: Context) {
 
     val isConfigured: Boolean get() = apiKey.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank()
 
+    /** 예비 서비스(다른 회사)의 주소·모델·키. 셋 다 있어야 쓴다. */
+    var spareUrl: String
+        get() = prefs.getString("spare_url", null).orEmpty()
+        set(v) = prefs.edit().putString("spare_url", v.trim()).apply()
+
+    var spareModel: String
+        get() = prefs.getString("spare_model", null).orEmpty()
+        set(v) = prefs.edit().putString("spare_model", v.trim()).apply()
+
+    var spareKey: String
+        get() = prefs.getString("spare_key", null)?.let { decrypt(it) }.orEmpty()
+        set(v) = prefs.edit().putString("spare_key", encrypt(v.trim())).apply()
+
+    private val spareService get() = eve.core.BackupService.of(spareUrl, spareKey, spareModel)
+
+    /** 요청 하나용 AI. 앱에서 AI를 부를 때는 이것과 [lightClient]만 쓴다(예비로 넘기는 것을 빠뜨리지 않게). */
+    fun chatClient(effort: eve.core.ThinkingEffort = eve.core.ThinkingEffort.AUTO): eve.core.FallbackChatClient =
+        eve.core.chatClientFor(baseUrl, apiKey, model, fallbackModel, effort = effort, service = spareService)
+
+    /** 뒤에서 하는 가벼운 일용 AI. */
+    fun lightClient(): eve.core.ChatClient =
+        eve.core.lightClientFor(baseUrl, apiKey, model, fallbackModel, service = spareService)
+
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         (ks.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }

@@ -20,7 +20,6 @@ import eve.core.aware.ScreenThrottle
 import eve.core.call.FollowUp
 import eve.core.call.Redactor
 import eve.core.card.CardKind
-import eve.core.lightClientFor
 import eve.core.perk.Checkout
 import eve.core.perk.Order
 import eve.core.routine.flatten
@@ -96,7 +95,7 @@ class ScreenWatcher(private val svc: EveAccessibilityService) {
                 } ?: return@launch
                 val at = LocalDateTime.now()
                 val reply = withContext(Dispatchers.IO) {
-                    lightClientFor(s.baseUrl, s.apiKey, s.model, s.fallbackModel)
+                    s.lightClient()
                         .complete(AwareAi.screenMessages(prepared, at), emptyList()).content
                 }
                 val event = AwareAi.parseScreen(reply, at) ?: return@launch
@@ -179,7 +178,7 @@ class ScreenWatcher(private val svc: EveAccessibilityService) {
             try {
                 val at = LocalDateTime.now()
                 val reply = withContext(Dispatchers.IO) {
-                    lightClientFor(s.baseUrl, s.apiKey, s.model, s.fallbackModel)
+                    s.lightClient()
                         .complete(AwareAi.chatMessages(ask.transcript, at), emptyList()).content
                 }
                 chatThrottle.seen(ask.seenKey) // 답을 받은 뒤에 기록해, 실패하면 다음에 다시 묻는다

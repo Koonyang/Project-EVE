@@ -18,7 +18,6 @@ import dev.eve.assistant.card.VilleChannel
 import dev.eve.assistant.card.VilleNotices
 import dev.eve.assistant.data.CompareStore
 import dev.eve.assistant.data.SecureSettings
-import eve.core.chatClientFor
 import eve.core.compare.CompareAsk
 import eve.core.compare.CompareOutcome
 import eve.core.compare.CompareReport
@@ -51,7 +50,7 @@ class CompareReports(private val app: EveApp, private val settings: SecureSettin
 
     internal var research: () -> CompareResearch = {
         val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).build()
-        val client = chatClientFor(settings.baseUrl, settings.apiKey, settings.model, settings.fallbackModel)
+        val client = settings.chatClient()
         CompareResearch(
             TavilySearch(http, settings.tavilyKey), PageReader(http, mayRead = ::mayRead)::read, client, CompareWriter(client)::write,
             now = System::currentTimeMillis, id = { UUID.randomUUID().toString() },

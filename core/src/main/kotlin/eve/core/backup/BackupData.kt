@@ -65,6 +65,9 @@ data class BackupSettings(
     val bargeInEnabled: Boolean? = null,
     /** 아침 브리핑에 넣을 항목. null이면 이 칸이 없던 백업. */
     val briefParts: List<String>? = null,
+    /** 예비 서비스의 주소와 모델(키는 안 담는다). null이면 이 칸이 없던 백업. */
+    val spareUrl: String? = null,
+    val spareModel: String? = null,
 ) {
     val listenRules get() = ListenRules(away, sleepHours, heavyUseHours, drop, charging, headset)
 }
