@@ -65,6 +65,7 @@ class AndroidActionExecutor(
             is Action.CompareReport -> app.compare.start(CompareAsk(action.a, action.b, action.focus, action.product))
             is Action.Travel -> travel.run(action)
             is Action.Tickets -> app.tickets.run(action)
+            is Action.SuggestMeal -> app.food.answer(action.ask)
             Action.GenshinStatus -> app.genshin.answer()
             Action.SilverStatus -> app.silver.answer()
             is Action.SetSilverEnergy -> app.silver.fix(action.energy)

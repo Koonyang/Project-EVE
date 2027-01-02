@@ -143,6 +143,16 @@ class SecureSettings(context: Context) {
         get() = prefs.getBoolean("genshin_transformer", true)
         set(v) = prefs.edit().putBoolean("genshin_transformer", v).apply()
 
+    /** 장 보는 마트(메뉴 추천). */
+    var foodMarts: Set<eve.core.food.FoodMart>
+        get() = prefs.getStringSet("food_marts", null)?.let { on -> eve.core.food.FoodMart.entries.filterTo(linkedSetOf()) { it.name in on } } ?: eve.core.food.FoodMart.DEFAULT
+        set(v) = prefs.edit().putStringSet("food_marts", v.mapTo(HashSet()) { it.name }).apply()
+
+    /** 요즘 추천한 메뉴([eve.core.food.FoodRecent]). */
+    var foodRecent: String?
+        get() = prefs.getString("food_recent", null)
+        set(v) = prefs.edit().putString("food_recent", v).apply()
+
     /** 실버 팰리스 화면에서 기력 읽기. 화면을 찍으므로 기본 꺼짐. */
     var silverWatchEnabled: Boolean
         get() = prefs.getBoolean("silver_watch", false)

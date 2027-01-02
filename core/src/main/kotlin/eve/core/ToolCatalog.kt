@@ -15,6 +15,7 @@ import eve.core.tools.perkTools
 import eve.core.tools.phoneTools
 import eve.core.tools.runRoutine
 import eve.core.tools.str
+import eve.core.tools.suggestMeal
 import eve.core.tools.text
 import eve.core.tools.ticketTools
 import eve.core.tools.tool
@@ -36,7 +37,7 @@ object ToolCatalog {
 
     /** AI에 보내는 순서 그대로. */
     internal val tools: List<Tool<*>> = phoneTools + appTools + operateScreen + memoryTools + lifeTools + perkTools +
-        calculate + lookAtScreen + deviceControl + calendarTools + webTools + travelTools + ticketTools + dailyBrief + gameTools + interpret + runRoutine
+        calculate + lookAtScreen + deviceControl + calendarTools + webTools + travelTools + ticketTools + dailyBrief + suggestMeal + gameTools + interpret + runRoutine
 
     private val byName = tools.associateBy { it.name }
     private val byType = tools.associateBy { it.type }

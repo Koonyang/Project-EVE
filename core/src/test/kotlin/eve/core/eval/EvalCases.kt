@@ -388,6 +388,13 @@ val EVAL_CASES: List<EvalCase> = listOf(
         want<Action.DailyBrief>()
         reply("일정과 비") { r -> "저녁" in r && ("비" in r || "우산" in r) }
     },
+    case("메뉴/오늘", "오늘 뭐 먹지?") {
+        want<Action.SuggestMeal>()
+        reply("받은 메뉴") { r -> "두부김치" in r || "떡볶이" in r }
+    },
+    case("메뉴/조건", "저녁 메뉴 추천해줘. 돼지고기는 말고 싼 걸로") {
+        want<Action.SuggestMeal>("돼지고기 빼고 싼 것") { a -> a.ask.avoid.any { "돼지" in it } && a.ask.cheap }
+    },
     case("원신/일퀘", "나 원신 일퀘 했나?") {
         want<Action.GenshinStatus>()
         reply("두 개 남음") { r -> "2" in r || "두" in r }

@@ -1,5 +1,9 @@
 package dev.eve.assistant.widget
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -93,13 +97,21 @@ internal fun PanelContent(app: EveApp, panel: BarPanel, onBigBarcode: (String) -
             BarcodeImage(panel.code, Modifier.fillMaxWidth().height(if (panel.code.flat) 92.dp else 168.dp))
             Text(panel.code.label ?: "누르면 크게 보여요", Modifier.padding(top = 8.dp), color = Color.Black, style = MaterialTheme.typography.bodyMedium.copy(shadow = null))
         }
-        is BarPanel.Info -> Column(Modifier.padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        is BarPanel.Info -> Column(
+            (panel.card.link?.let { url -> Modifier.clickable(onClickLabel = "사이트 열기") { openLink(ctx, url) } } ?: Modifier).padding(horizontal = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             Text(panel.card.label, color = Faint, style = MaterialTheme.typography.bodyMedium)
             panel.card.big?.let { Text(it, color = Ink, style = MaterialTheme.typography.titleLarge) }
             panel.card.rows.forEach { InfoRow(it) }
         }
         is BarPanel.Long -> Text(panel.text, Modifier.padding(horizontal = 6.dp), color = Ink, style = MaterialTheme.typography.bodyMedium)
     }
+}
+
+private fun openLink(ctx: Context, url: String) {
+    try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    catch (e: ActivityNotFoundException) { VilleCards.result(ctx, "열 수 있는 앱이 없어요") }
 }
 
 @Composable

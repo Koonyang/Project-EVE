@@ -9,6 +9,7 @@ import eve.core.backup.BackupData
 import eve.core.backup.BackupRelay
 import eve.core.backup.BackupSettings
 import eve.core.brief.BriefPart
+import eve.core.food.FoodMart
 import eve.core.interpret.InterpretLang
 import java.io.IOException
 
@@ -41,6 +42,7 @@ class PhoneData(private val app: EveApp) : BackupSource {
                 payLogSenders = s.payLogSenders.sorted(), perkAwareEnabled = s.perkAwareEnabled,
                 bargeInEnabled = s.bargeInEnabled, briefParts = s.briefParts.map { it.name },
                 spareUrl = s.spareUrl, spareModel = s.spareModel, genshinDailyHour = s.genshinDailyHour,
+                foodMarts = s.foodMarts.map { it.name },
             ),
             relay = BackupRelay(relay.watched, relay.emergency, relay.tellEmergency, relay.siren),
             enabled = AutoFeature.entries.filterTo(sortedSetOf(), ::isOn),
@@ -70,6 +72,7 @@ class PhoneData(private val app: EveApp) : BackupSource {
             b.bargeInEnabled?.let { s.bargeInEnabled = it }
             b.spareUrl?.let { s.spareUrl = it }
             b.genshinDailyHour?.let { s.genshinDailyHour = it }
+            b.foodMarts?.let { names -> s.foodMarts = FoodMart.entries.filterTo(HashSet()) { it.name in names } }
             b.spareModel?.let { s.spareModel = it }
             b.briefParts?.let { names -> s.briefParts = BriefPart.entries.filterTo(HashSet()) { it.name in names } }
         }

@@ -27,6 +27,7 @@ open class EveApp : Application() {
     val departures by lazy { dev.eve.assistant.travel.DepartureAlerts(this, settings) }
     val brief by lazy { dev.eve.assistant.brief.MorningBrief(this) }
     val genshin by lazy { dev.eve.assistant.game.Genshin(this) }
+    val food by lazy { dev.eve.assistant.food.Food(this) }
     val silver by lazy { dev.eve.assistant.game.Silver(this) }
     val tickets by lazy { dev.eve.assistant.ticket.TicketWatcher(this, settings) }
     val compare by lazy { dev.eve.assistant.compare.CompareReports(this, settings) }

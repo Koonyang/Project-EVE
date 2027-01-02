@@ -61,6 +61,7 @@ internal val MENU = listOf(
     )),
     MenuGroup("일정·이동", listOf(
         MenuItem(19, EveIcons.Sun, "아침 브리핑", "게임·날씨·일정·혜택·지출을 아침에 카드 한 장으로"),
+        MenuItem(22, EveIcons.Bowl, "오늘 뭐 먹지", "장 보는 마트의 할인 재료로 메뉴 추천"),
         MenuItem(20, EveIcons.Star, "원신", "레진·일퀘·변환기, HoYoLAB 연결"),
         MenuItem(21, EveIcons.Palace, "실버 팰리스", "게임 화면에서 기력 읽기"),
         MenuItem(10, EveIcons.Calendar, "캘린더", "권한, 일정을 넣을 기본 캘린더"),
@@ -130,6 +131,7 @@ fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit
             19 -> BriefSettings(app, content)
             20 -> GenshinSettings(app, content)
             21 -> SilverSettings(app, content)
+            22 -> FoodSettings(app, content)
             14 -> MistakesScreen(app.controller.mistakes, content)
             else -> UpdateScreen(app, content)
         } }

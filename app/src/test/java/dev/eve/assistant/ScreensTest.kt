@@ -39,7 +39,7 @@ class ScreensTest {
     @Test fun everySettingsScreenOpens() {
         var tab by mutableIntStateOf(SETTINGS_MENU)
         compose.setContent { EveTheme { SettingsHost(app, tab, onTab = { tab = it }, onBack = {}) } }
-        for (t in 0..21) {
+        for (t in 0..22) {
             compose.runOnIdle { tab = t }
             compose.waitForIdle()
             compose.onRoot().assertExists()

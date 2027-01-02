@@ -73,6 +73,8 @@ data class BackupSettings(
     val spareModel: String? = null,
     /** 원신 일퀘를 확인할 시각. 로그인은 담지 않는다. */
     val genshinDailyHour: Int? = null,
+    /** 장 보는 마트. null이면 이 칸이 없던 백업. */
+    val foodMarts: List<String>? = null,
 ) {
     val listenRules get() = ListenRules(away, sleepHours, heavyUseHours, drop, charging, headset)
 }

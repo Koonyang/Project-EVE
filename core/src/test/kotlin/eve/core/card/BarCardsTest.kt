@@ -92,6 +92,14 @@ class BarCardsTest {
         assertNull(card(a, "오류: 검색 키가 없음"))
     }
 
+    @Test fun mealsOpenTheSite() {
+        val a = Action.SuggestMeal(eve.core.food.FoodAsk())
+        assertEquals(
+            BarCard("오늘 뭐 먹지", rows = listOf(BarRow("떡볶이 · 탑마트 떡 할인")), link = "https://koonyang.github.io/martestro/"),
+            card(a, "${eve.core.food.FoodText.TITLE}\n떡볶이 · 탑마트 떡 할인"))
+        assertNull(card(a, eve.core.food.FoodText.FAILED))
+    }
+
     @Test fun briefAndGenshinShowEveryLine() {
         assertEquals(BarCard("원신", rows = listOf(BarRow("레진 1/200 · 내일 1:00에 꽉 참"), BarRow("일퀘 2/4 함"))), card(Action.GenshinStatus, "레진 1/200 · 내일 1:00에 꽉 참\n일퀘 2/4 함"))
         assertEquals(listOf(BarRow("기력 20/240 · 내일 1:00에 꽉 참")), card(Action.SetSilverEnergy(20), "실버 팰리스 기력을 고침\n기력 20/240 · 내일 1:00에 꽉 참")?.rows)

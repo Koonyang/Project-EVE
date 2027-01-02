@@ -1,6 +1,8 @@
 package eve.core.card
 
 import eve.core.Action
+import eve.core.food.FoodText
+import eve.core.food.Martestro
 import eve.core.life.LifeBook
 import eve.core.life.LifeText
 import java.time.LocalDate
@@ -9,7 +11,7 @@ import java.time.LocalDate
 data class BarRow(val text: String, val side: String? = null, val share: Float? = null)
 
 /** 늘어난 홈 위젯 안에 보여 줄 내용. [big]은 한눈에 볼 값. */
-data class BarCard(val label: String, val big: String? = null, val rows: List<BarRow> = emptyList()) {
+data class BarCard(val label: String, val big: String? = null, val rows: List<BarRow> = emptyList(), /** 누르면 여는 웹 주소. */ val link: String? = null) {
     /** 읽는 데 걸리는 시간을 재는 글. */
     val text: String get() = (listOfNotNull(label, big) + rows.flatMap { listOfNotNull(it.text, it.side) }).joinToString(" ")
 }
@@ -34,6 +36,7 @@ object BarCards {
         is Action.CompareReport -> if ("비교를 시작했어요" in result) BarCard("비교 레포트", "조사 시작", listOf(BarRow(action.a), BarRow(action.b))) else null
         is Action.QueryLog -> life()?.let { LifeText.card(it, action.query, today) }
         Action.DailyBrief -> result.lines().takeIf { it.size > 1 }?.let { l -> BarCard("브리핑", rows = l.map { BarRow(it) }) }
+        is Action.SuggestMeal -> result.lines().takeIf { it.first() == FoodText.TITLE }?.let { l -> BarCard("오늘 뭐 먹지", rows = l.drop(1).map { BarRow(it) }, link = Martestro.SITE) }
         Action.GenshinStatus -> result.takeIf { it.startsWith("레진") }?.let { BarCard("원신", rows = it.lines().map(::BarRow)) }
         Action.SilverStatus, is Action.SetSilverEnergy -> result.lines().dropWhile { !it.startsWith("기력") }.ifEmpty { null }?.let { BarCard("실버 팰리스", rows = it.map(::BarRow)) }
         else -> null
