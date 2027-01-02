@@ -1,15 +1,17 @@
 package dev.eve.assistant.exec
 
+import dev.eve.assistant.ride.Rides
 import dev.eve.assistant.travel.DepartureAlerts
 import eve.core.Action
 import eve.core.searchUrl
 import eve.core.travel.NearbyResult
 import eve.core.travel.nearbyQuery
 
-/** 길찾기·출발 알림·주변 찾기. */
-class TravelHandler(private val launcher: Launcher, private val departures: () -> DepartureAlerts) {
+/** 길찾기·내릴 곳에서 깨우기·출발 알림·주변 찾기. */
+class TravelHandler(private val launcher: Launcher, private val departures: () -> DepartureAlerts, private val rides: () -> Rides) {
     suspend fun run(action: Action.Travel): String = when (action) {
         is Action.NearbyPlace -> nearby(action.query)
+        is Action.RideWake, Action.RideStop, Action.RideLeft -> rides().run(action)
         is Action.TravelTime, is Action.DepartureAlert, is Action.DepartureCancel -> departures().run(action)
     }
 

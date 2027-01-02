@@ -21,6 +21,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- 비상 사이렌 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
@@ -110,6 +112,14 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
             android:taskAffinity="dev.eve.assistant.compare" />
+
+        <activity
+            android:name=".gauge.GaugeActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:taskAffinity="dev.eve.assistant.gauge" />
 
         <activity
             android:name=".perk.ShareBarcodeActivity"
@@ -227,6 +237,13 @@
             android:name=".call.SirenService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <service
+            android:name=".ride.RideService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+        <receiver
+            android:name=".ride.RideStopReceiver"
+            android:exported="false" />
         <receiver
             android:name=".call.RelaySentReceiver"
             android:exported="false" />

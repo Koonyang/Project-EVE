@@ -56,6 +56,13 @@ class BarCardsTest {
     @Test fun departureAlert() =
         assertEquals(BarCard("출발 알림", "서울역", listOf(BarRow("도착할 시각", "1/11 15:00"))), card(Action.DepartureAlert("서울역", ""), "1/11 15:00까지 서울역, 나갈 때 알려줄게"))
 
+    @Test fun rideShowsStopsLeft() {
+        val plan = eve.core.ride.RidePlan("강남역", eve.core.travel.GeoPoint(37.0, 127.0))
+        assertEquals(BarCard("내릴 곳", "약 4정거장", listOf(BarRow("강남역까지"))), card(Action.RideLeft, eve.core.ride.RideText.progress(plan, 4, true)))
+        assertEquals("12정거장", card(Action.RideWake("강남역"), "강남역까지 12정거장, 30분쯤(수도권2호선). 한 정거장 전에 깨울게")?.big)
+        assertNull(card(Action.RideWake("강남역"), "이미 근처야"))
+    }
+
     @Test fun ticketWatches() {
         val w = TicketWatch("a", "서울", "속초", "2027-01-15", "09:00", "12:00", 1)
         val list = assertNotNull(card(Action.TicketWatchList, TicketDesk.list(TicketBook(listOf(w)))))

@@ -37,6 +37,7 @@ object QuickReply {
     fun of(userText: String, done: List<Pair<Action, String>>, now: ZonedDateTime, casual: Boolean = false): String? {
         life(userText, done, casual)?.let { return it }
         status(userText, done, casual)?.let { return it }
+        gauge(userText, done, casual)?.let { return it }
         if (done.isEmpty() || !isSingleRequest(userText)) return null
         val lines = done.map { (a, r) -> line(userText, a, r, now) ?: return null }.distinct()
         return lines.joinToString(" ") { (if (casual) it.removeSuffix("요") else it) + "." }
@@ -70,6 +71,14 @@ object QuickReply {
         if (t.length > MAX_LENGTH || !asked.containsMatchIn(t) || JUDGE.containsMatchIn(t) || LIFE_THINK.containsMatchIn(t) || MORE_TO_DO.containsMatchIn(t)) return null
         if (result.isBlank() || result.startsWith("오류") || result == CANCELLED || result == NEED_UNLOCK) return null
         return readable(result).let { if (casual) LifeText.casual(it) else it }
+    }
+
+    /** 나침반·계수기·도구 화면은 결과가 이미 답이다. 다른 일이 섞였으면 AI에 넘긴다. */
+    private fun gauge(text: String, done: List<Pair<Action, String>>, casual: Boolean): String? {
+        val (action, result) = done.singleOrNull() ?: return null
+        val t = text.trim()
+        if (action !is Action.Gauge || !result.endsWith("요.") || t.length > MAX_LENGTH || MORE_TO_DO.containsMatchIn(t) || JUDGE.containsMatchIn(t)) return null
+        return if (casual) LifeText.casual(result) else result
     }
 
     /** 화면용 줄글을 소리 내어 읽어도 되는 문장으로. */

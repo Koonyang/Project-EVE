@@ -47,6 +47,22 @@ class TmapTransitTest {
                 "count" to "1", "lang" to "0", "format" to "json", "searchDttm" to "202612231408"), b)
     }
 
+    @Test fun readsStopsForRideWake() = runTest {
+        fun body(key: String, stops: String) = """{"metaData":{"plan":{"itineraries":[{"totalTime":600,"legs":[{"mode":"WALK"},
+            {"mode":"SUBWAY","route":"수도권2호선","sectionTime":240,"passStopList":{"$key":[$stops]}}]}]}}}"""
+        val two = """{"index":0,"stationName":"역삼","lon":"127.0364","lat":"37.5006"},{"index":1,"stationName":"강남","lon":127.0276,"lat":37.4979}"""
+        for (key in listOf("stationList", "stations")) {
+            server.enqueue(MockResponse().setBody(body(key, two)))
+            val leg = tmap.routes(from, to, null, 5).single().legs.single()
+            assertEquals(listOf("역삼", "강남"), leg.stops.map { it.name })
+            assertEquals(GeoPoint(37.4979, 127.0276), leg.stops.last().point)
+            assertEquals(240, leg.pace)
+            assertEquals("5", EveJson.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["count"]!!.jsonPrimitive.content)
+        }
+        server.enqueue(MockResponse().setBody(body("stationList", """{"stationName":"강남"}""")))
+        assertEquals(emptyList(), tmap.route(from, to).legs, "좌표를 모르면 정거장을 세지 않는다")
+    }
+
     @Test fun noDepartTimeOmitsField() = runTest {
         server.enqueue(MockResponse().setBody(ok))
         tmap.route(from, to)

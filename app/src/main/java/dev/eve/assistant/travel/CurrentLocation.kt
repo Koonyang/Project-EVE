@@ -25,8 +25,11 @@ fun hasLocation(context: Context): Boolean =
         .any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
 /** 지금 위치. freshMs(기본 5분) 안에 잡힌 게 있으면 그걸 쓴다. 저장하거나 기록하지 않는다. */
+suspend fun currentLocation(context: Context, freshMs: Long = FRESH_MS): GeoPoint? =
+    currentFix(context, freshMs)?.let { GeoPoint(it.latitude, it.longitude) }
+
 @SuppressLint("MissingPermission") // 바로 아래에서 확인한다.
-suspend fun currentLocation(context: Context, freshMs: Long = FRESH_MS): GeoPoint? {
+suspend fun currentFix(context: Context, freshMs: Long): Location? {
     if (!hasLocation(context)) return null
     val lm = context.getSystemService(LocationManager::class.java) ?: return null
     return try {
@@ -34,8 +37,7 @@ suspend fun currentLocation(context: Context, freshMs: Long = FRESH_MS): GeoPoin
         val now = SystemClock.elapsedRealtimeNanos()
         val recent = providers.mapNotNull { lm.getLastKnownLocation(it) }.maxByOrNull { it.elapsedRealtimeNanos }
             ?.takeIf { (now - it.elapsedRealtimeNanos) / 1_000_000 <= freshMs }
-        val found = recent ?: preferred(providers)?.let { p -> withTimeoutOrNull(TIMEOUT_MS) { lm.awaitLocation(context, p) } }
-        found?.let { GeoPoint(it.latitude, it.longitude) }
+        recent ?: preferred(providers)?.let { p -> withTimeoutOrNull(TIMEOUT_MS) { lm.awaitLocation(context, p) } }
     } catch (e: SecurityException) {
         null // 확인한 뒤에 권한이 꺼진 경우
     }

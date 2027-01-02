@@ -62,6 +62,7 @@ class EveAccessibilityService : AccessibilityService() {
 
     private var watcher: dev.eve.assistant.aware.ScreenWatcher? = null
     private var adSkipper: dev.eve.assistant.aware.AdSkipper? = null
+    private var doze: dev.eve.assistant.doze.DozeWatch? = null
     private var silver: dev.eve.assistant.game.SilverWatch? = null
 
     override fun onServiceConnected() {
@@ -70,6 +71,7 @@ class EveAccessibilityService : AccessibilityService() {
         adSkipper = dev.eve.assistant.aware.AdSkipper(this)
         silver = dev.eve.assistant.game.SilverWatch(this)
         VilleCards.attach(this)
+        doze = dev.eve.assistant.doze.DozeWatch(this)
         (applicationContext as EveApp).brief.attach(this)
     }
 
@@ -78,6 +80,7 @@ class EveAccessibilityService : AccessibilityService() {
         watcher?.stop(); watcher = null
         adSkipper?.stop(); adSkipper = null
         silver?.stop(); silver = null
+        doze?.stop(); doze = null
         VilleCards.detach(this)
         (applicationContext as EveApp).brief.detach(this)
         if (instance === this) instance = null

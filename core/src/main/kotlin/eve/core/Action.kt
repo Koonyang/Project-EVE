@@ -1,6 +1,9 @@
 package eve.core
 
 import eve.core.calendar.CalScope
+import eve.core.gauge.CountOp
+import eve.core.gauge.Direction
+import eve.core.gauge.GaugeKind
 import eve.core.life.LifeKind
 import eve.core.life.LifeQuery
 import eve.core.life.SpendCategory
@@ -25,6 +28,7 @@ sealed interface Action {
     sealed interface Compare : Action
     sealed interface Travel : Action
     sealed interface Tickets : Action
+    sealed interface Gauge : Action
 
     /** days: 1=일 … 7=토 (java.util.Calendar 규약) */
     data class SetAlarm(val hour: Int, val minute: Int, val label: String?, val days: List<Int>?) : Phone
@@ -100,13 +104,25 @@ sealed interface Action {
     /** 지금 있는 곳에서 가까운 곳을 찾는다. */
     data class NearbyPlace(val query: String) : Travel
 
+    /** 지금 타고 가는 차에서 내릴 곳에 다 오면 깨운다. */
+    data class RideWake(val to: String) : Travel
+    data object RideStop : Travel
+    data object RideLeft : Travel
+
     /** 시외버스 빈자리 감시. date: YYYY-MM-DD, start/end: HH:mm */
     data class TicketWatchStart(val from: String, val to: String, val date: String, val start: String, val end: String, val seats: Int = 1) : Tickets
     data object TicketWatchList : Tickets
     data class TicketWatchStop(val target: String) : Tickets
 
+    /** 방위를 재서 [to]가 어느 쪽인지 말하고 나침반 화면을 연다. */
+    data class FindDirection(val to: Direction) : Gauge
+    data class Count(val op: CountOp, val amount: Int = 1) : Gauge
+    data class OpenGauge(val kind: GaugeKind) : Gauge
+
     /** 오늘 날씨·일정·끝나가는 혜택·지출을 한 번에. */
     data object DailyBrief : Action
+    /** 잠들어서 끈 영상을 어디까지 봤는지. */
+    data object LastWatched : Action
     /** 마트 할인 재료로 메뉴 추천. */
     data class SuggestMeal(val ask: eve.core.food.FoodAsk) : Action
     data object GenshinStatus : Action

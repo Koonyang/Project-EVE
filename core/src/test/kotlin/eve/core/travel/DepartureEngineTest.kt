@@ -327,4 +327,19 @@ class DepartureEngineTest {
         assertEquals(emptyList(), p.kinds)
         assertEquals(TripStage.DONE, p.book.trips.single().stage)
     }
+
+    @Test fun planRideFallsBackToDistance() = runTest {
+        val p = FakePorts()
+        p.answer = { throw TravelException(TravelError.NETWORK) }
+        val plan = (p.engine.planRide("강남역") as eve.core.ride.RideStart.Ready).plan
+        assertEquals(GANGNAM, plan.goal)
+        assertTrue(plan.legs.isEmpty())
+        assertTrue("인터넷" in eve.core.ride.RideText.started(plan))
+        p.here = GANGNAM
+        assertEquals("이미 근처야", (p.engine.planRide("강남역") as eve.core.ride.RideStart.Missed).reason)
+        p.here = HOME; p.dailyLimit = 1
+        assertTrue("다 썼어" in (p.engine.planRide("강남역") as eve.core.ride.RideStart.Ready).plan.why!!)
+        p.found = { emptyList() }
+        assertTrue(p.engine.planRide("없는곳") is eve.core.ride.RideStart.Missed)
+    }
 }

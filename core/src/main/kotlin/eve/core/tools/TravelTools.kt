@@ -32,4 +32,20 @@ internal val travelTools = listOf<Tool<*>>(
         lock = LockRule.APP,
         confirm = { a, _ -> "출발 알림 끄기" to a.to },
     ) { Action.DepartureCancel(str("to"), optClock("arrive_by")) },
+    tool<Action.RideWake>(
+        "ride_wake", "지하철·버스·기차를 타고 가는 동안 지켜보다가 내릴 곳에 다 오면 깨운다. '강남역에서 깨워 줘', '도착하면 알려 줘'처럼 장소에 닿을 때. 시각에 깨우는 것은 set_alarm",
+        text("to", "내릴 역이나 정류장. 지하철역은 '역'까지(예: 강남역)"),
+        lock = LockRule.APP,
+        confirm = { a, _ -> "내릴 곳에서 깨우기" to a.to },
+    ) { Action.RideWake(str("to")) },
+    tool<Action.RideStop>(
+        "ride_stop", "내릴 곳에서 깨우기를 끈다",
+        lock = LockRule.APP,
+        confirm = { _, _ -> "내릴 곳에서 깨우기 끄기" to "" },
+    ) { Action.RideStop },
+    tool<Action.RideLeft>(
+        "ride_left", "내릴 곳에서 깨우기를 켜 둔 동안 몇 정거장 남았는지 본다",
+        lock = LockRule.APP,
+        confirm = { _, _ -> "남은 정거장" to "" },
+    ) { Action.RideLeft },
 )

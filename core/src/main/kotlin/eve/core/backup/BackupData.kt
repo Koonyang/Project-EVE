@@ -77,6 +77,8 @@ data class BackupSettings(
     val foodMarts: List<String>? = null,
     /** 배터리가 적을 때 절전을 물을지. null이면 이 칸이 없던 백업. */
     val batteryNap: Boolean? = null,
+    /** 잠들면 끄기. null이면 이 칸이 없던 백업. */
+    val dozeOff: Boolean? = null,
 ) {
     val listenRules get() = ListenRules(away, sleepHours, heavyUseHours, drop, charging, headset)
 }

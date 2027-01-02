@@ -20,6 +20,7 @@ object ClaimCheck {
     internal val LOOKUPS = setOf(
         "find_contact", "recall_memory", "calendar_list", "web_search", "read_page", "calculate", "look_at_screen", "travel_time", "nearby_place",
         "query_log", "find_perk", "compare_barcode", "ticket_list", "daily_brief", "suggest_meal", "genshin_status", "silver_energy",
+        "ride_left", "last_watched", "compass",
     )
 
     private val FAILED = listOf("오류", CANCELLED, NEED_UNLOCK, "권한 없음", "처리할 수 있는 앱 없음")
