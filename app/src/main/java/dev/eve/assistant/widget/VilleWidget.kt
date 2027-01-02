@@ -12,7 +12,8 @@ import dev.eve.assistant.R
 
 /**
  * 홈 화면의 위성(1x1): 전지판 날개를 단 빌레. 누르면 그 얼굴이 그대로 늘어난다([VilleBarActivity]).
- * 창의 얼굴은 위젯 그림 속 얼굴과 똑같은 자리·크기에서 시작한다(StretchBar의 WIDGET_R). 그래서 기다리지 않고 겹쳐 그려도 둘로 보이지 않는다.
+ * 창의 얼굴은 위젯 그림 속 얼굴과 똑같은 자리·크기에서 시작한다(StretchBar의 WIDGET_R). 기다리지 않고 바로 겹쳐 그린다.
+ * 닫을 때는 얼굴을 맞추지 않고, 빌레가 다 사라진 뒤에 위젯을 되돌린다. 홈 화면이 알려 주는 위치가 몇 dp 어긋나 얼굴이 둘로 보인다.
  */
 class VilleWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = draw(context, manager, ids)

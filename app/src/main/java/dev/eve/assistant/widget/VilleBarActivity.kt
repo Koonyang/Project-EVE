@@ -97,8 +97,7 @@ class VilleBarActivity : ComponentActivity() {
     /** 듣기와 읽기를 멈추고 줄어든다. 하던 일은 이어서 한다(어시스턴트 창을 닫을 때와 같다). */
     private fun close() {
         if (closing) return
-        closing = true
-        VilleWidget.showSatellite(this, widgetId, true)
+        closing = true // 위젯은 빌레가 다 사라진 뒤 finish에서 되돌린다. 먼저 되돌리면 얼굴이 둘로 보인다.
         voice.detach()
     }
 
