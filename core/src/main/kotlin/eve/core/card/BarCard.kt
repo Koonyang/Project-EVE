@@ -33,6 +33,7 @@ object BarCards {
         Action.TicketWatchList -> result.takeIf { "→" in it }?.let { BarCard("표 감시", rows = it.lines().map(::BarRow)) }
         is Action.CompareReport -> if ("비교를 시작했어요" in result) BarCard("비교 레포트", "조사 시작", listOf(BarRow(action.a), BarRow(action.b))) else null
         is Action.QueryLog -> life()?.let { LifeText.card(it, action.query, today) }
+        Action.DailyBrief -> result.lines().takeIf { it.size > 1 }?.let { l -> BarCard("브리핑", rows = l.map { BarRow(it) }) }
         else -> null
     }
 

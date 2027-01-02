@@ -105,5 +105,8 @@ sealed interface Action {
     data object TicketWatchList : Tickets
     data class TicketWatchStop(val target: String) : Tickets
 
+    /** 오늘 날씨·일정·끝나가는 혜택·지출을 한 번에. */
+    data object DailyBrief : Action
+
     data class Calculate(val expr: String) : Action
 }

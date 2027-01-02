@@ -25,6 +25,12 @@ object PerkAlerts {
     fun mark(book: PerkBook, now: LocalDateTime): PerkBook =
         PerkBook(book.perks.map { p -> next(p, now.toLocalDate())?.takeIf { it.first <= now }?.let { p.copy(told = it.second) } ?: p })
 
+    /** 브리핑에서 이미 본 것([ids])은 오늘 10시에 다시 알리지 않는다. */
+    fun markShown(book: PerkBook, ids: Set<String>, now: LocalDateTime): PerkBook {
+        val marked = mark(book, maxOf(now, now.toLocalDate().atTime(HOUR, 0))).perks.associateBy { it.id }
+        return PerkBook(book.perks.map { if (it.id in ids) marked.getValue(it.id) else it })
+    }
+
     /** 다음에 깨어날 시각. */
     fun wakeAt(book: PerkBook, now: LocalDateTime): LocalDateTime? =
         book.perks.mapNotNull { next(it, now.toLocalDate())?.first }.minOrNull()?.let { maxOf(it, now) }

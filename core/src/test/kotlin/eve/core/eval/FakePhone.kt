@@ -75,6 +75,7 @@ class FakePhone : ActionExecutor {
                 Triple("2026-12-26", DENTIST, "12월 26일(토) 10:00~11:00 치과"),
                 Triple("2026-12-26", MEETING, "12월 26일(토) 15:00~16:00 팀 회의 (매주 반복)"),
             ).filter { it.first in action.from..action.to }.joinToString("\n") { "[${it.second}] ${it.third}" }.ifEmpty { "일정 없음" }
+            Action.DailyBrief -> "12월 25일 금요일 · 3~9° · 오후에 비, 우산 챙기세요\n일정  19:00 저녁 약속\n혜택  배민 쿠폰 내일까지\n지출  어제 12,000원 · 이번 달 24,200원"
             is Action.CalendarAdd -> "추가함: ${action.title} ${action.start}"
             is Action.CalendarUpdate -> "고침"
             is Action.CalendarDelete -> "지움"

@@ -110,6 +110,21 @@ class SecureSettings(context: Context) {
         get() = prefs.getBoolean("departure", false)
         set(v) = prefs.edit().putBoolean("departure", v).apply()
 
+    /** 아침 브리핑. 기본 꺼짐. */
+    var briefEnabled: Boolean
+        get() = prefs.getBoolean("brief", false)
+        set(v) = prefs.edit().putBoolean("brief", v).apply()
+
+    /** 아침 브리핑에 넣을 항목. 끈 것을 적어 두어, 나중에 생긴 항목은 켜진 채로 시작한다. */
+    var briefParts: Set<eve.core.brief.BriefPart>
+        get() = prefs.getStringSet("brief_off", emptySet())!!.let { off -> eve.core.brief.BriefPart.entries.filterTo(linkedSetOf()) { it.name !in off } }
+        set(v) = prefs.edit().putStringSet("brief_off", eve.core.brief.BriefPart.entries.filter { it !in v }.mapTo(HashSet()) { it.name }).apply()
+
+    /** 아침 브리핑을 마지막으로 보여 준 날(YYYY-MM-DD). */
+    var briefShown: String?
+        get() = prefs.getString("brief_shown", null)
+        set(v) = prefs.edit().putString("brief_shown", v).apply()
+
     /** 약속에 몇 분 일찍 도착할지. */
     var departureBufferMin: Int
         get() = prefs.getInt("departure_buffer", 10)
