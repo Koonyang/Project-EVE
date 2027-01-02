@@ -69,6 +69,7 @@ internal val MENU = listOf(
         MenuItem(17, EveIcons.Train, "표 조회 시험", "시외버스·KTX 조회가 되는지 확인(시험용)"),
     )),
     MenuGroup("앱", listOf(
+        MenuItem(23, EveIcons.Battery, "배터리 절전", "배터리가 적으면 절전 모드를 묻고 빌레도 자기"),
         MenuItem(SETTINGS_ONBOARDING, EveIcons.Flag, "시작하기", "처음 쓰는 방법과 권한"),
         MenuItem(5, EveIcons.Download, "업데이트", "새 버전 확인"),
     )),
@@ -132,6 +133,7 @@ fun SettingsHost(app: EveApp, tab: Int, onTab: (Int) -> Unit, onBack: () -> Unit
             20 -> GenshinSettings(app, content)
             21 -> SilverSettings(app, content)
             22 -> FoodSettings(app, content)
+            23 -> BatterySettings(app, content)
             14 -> MistakesScreen(app.controller.mistakes, content)
             else -> UpdateScreen(app, content)
         } }

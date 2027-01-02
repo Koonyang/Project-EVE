@@ -13,6 +13,8 @@ OpenAI 호환 클라우드 AI를 안드로이드 기본 비서로 쓰는 개인�
 - 메뉴 추천: `core/food/`(받기·고르기·글) + `app/food/Food`. 할인·순위 계산은 마르테스트로 저장소(`scripts/build_ville.js` → `data/ville.json`)에서 하고 여기서는 고르기만 한다. 파일 모양을 바꾸면 `version`을 올리고 양쪽을 같이 고친다.
 - 비교 레포트: `core/compare/`의 `CompareResearch`(검색 → 읽기 → 뽑기) → `FactCheck`(원문에 없는 값 버리기) → `CompareWriter`(결론·문단). `app/compare/CompareReports`가 뒤에서 돌리고 알린다. AI가 준 값은 `FactCheck`를 거치지 않고 레포트에 넣지 않는다.
 - AI 도구 추가: ① `core/Action.kt`에 동작 한 줄 ② `core/tools/XxxTools.kt`에 정의(설명·인자·잠금 규칙·확인 문구·사용 기록) ③ `app/exec/XxxHandler.kt`에 실행. 새 묶음·단독 정의만 `ToolCatalog.tools`에도 넣는다. 빠뜨리면 `ToolCatalogTest`나 컴파일이 잡는다.
+- 배터리 절전: `core/power/Nap`(언제 묻고 자고 깰지) + `app/power/BatteryNap`. 스스로 마이크를 켜거나 화면·알림을 읽는 기능을 만들면 `nap.asleep`일 때 쉬게 한다.
+- AI 없이 하는 명령: `QuickCommand`. 문장 전체가 맞을 때만 잡고, 모양을 늘리면 `QuickReply`가 답을 만들 수 있는지 `QuickCommandTest`로 확인한다.
 - 답을 앱이 만드는 곳: `QuickReply`(알람·타이머·기기·앱 열기 하나만 시키면 AI를 다시 안 부르고 답함. 실행 결과 글은 `QuickReply.Result`에서만 만든다), `ClaimCheck`(도구 없이 "했어요"라고 하면 한 번 다시 시킴). 애매하면 AI에 넘기는 쪽으로 둔다. 찾기만 하는 도구를 새로 만들면 `ClaimCheck.LOOKUPS`에도 넣는다.
 - 이름으로 찾는 도구가 못 찾으면 "없음"만 돌려주지 말고 `Near`로 가진 것을 보여 줘 AI가 뜻으로 고르게 한다. 지우거나 고치는 도구면 `Near.askFirst`를 쓰고 `GuessGuard.target`에도 넣는다. 줄임말을 규칙이나 프롬프트 예문으로 하나씩 늘리지 않는다.
 - 알림과 앱 밖에서 뜨는 말은 모두 `app/card/`를 거친다: 알림은 `VilleNotices.builder`+`post`(종류는 `VilleChannel`에 추가), 결과 한 줄은 `VilleCards.result`(토스트 대신). 손짓을 보내거나 화면을 찍는 코드는 `VilleCards.held`로 감싼다.

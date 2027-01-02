@@ -36,6 +36,7 @@ object QuickReply {
      */
     fun of(userText: String, done: List<Pair<Action, String>>, now: ZonedDateTime, casual: Boolean = false): String? {
         life(userText, done, casual)?.let { return it }
+        status(userText, done, casual)?.let { return it }
         if (done.isEmpty() || !isSingleRequest(userText)) return null
         val lines = done.map { (a, r) -> line(userText, a, r, now) ?: return null }.distinct()
         return lines.joinToString(" ") { (if (casual) it.removeSuffix("요") else it) + "." }
@@ -56,6 +57,24 @@ object QuickReply {
         val said = done.map { it.second }.distinct().joinToString(" ")
         return if (casual) LifeText.casual(said) else said
     }
+
+    /** 브리핑과 게임 상태는 글이 이미 답이다. 통째로 물었을 때만 그대로 말하고, 판단을 묻거나 하나만 물으면 AI에 넘긴다. */
+    private fun status(text: String, done: List<Pair<Action, String>>, casual: Boolean): String? {
+        val (action, result) = done.singleOrNull() ?: return null
+        val asked = when (action) {
+            Action.DailyBrief -> ASKS_BRIEF
+            Action.GenshinStatus, Action.SilverStatus -> ASKS_GAME
+            else -> return null
+        }
+        val t = text.trim()
+        if (t.length > MAX_LENGTH || !asked.containsMatchIn(t) || JUDGE.containsMatchIn(t) || LIFE_THINK.containsMatchIn(t) || MORE_TO_DO.containsMatchIn(t)) return null
+        if (result.isBlank() || result.startsWith("오류") || result == CANCELLED || result == NEED_UNLOCK) return null
+        return readable(result).let { if (casual) LifeText.casual(it) else it }
+    }
+
+    /** 화면용 줄글을 소리 내어 읽어도 되는 문장으로. */
+    internal fun readable(text: String): String = text.lines().map { it.replace(Regex("[\\s\u3000]+"), " ").trim() }.filter { it.isNotEmpty() }
+        .joinToString(" ") { l -> l.replace(GAUGE, "$1 $2").replace(" · ", ", ").let { if (it.last() in ".!?)") it else "$it." } }
 
     /** 일이 하나뿐이고 묻는 말이 아닌지. 헷갈리면 false(AI를 한 번 더 부를 뿐 틀리지는 않는다). */
     internal fun isSingleRequest(text: String): Boolean {
@@ -126,6 +145,11 @@ object QuickReply {
         return rest.split(Regex("[\\s.,!~]+")).filter { it.isNotEmpty() }.all { OPEN_WORDS.matches(it) }
     }
 
+    private val ASKS_BRIEF = Regex("브리핑|정리|오늘 뭐 있")
+    private val ASKS_GAME = Regex("레진|기력|에너지|일퀘|변환기|상태")
+    /** 상태를 보고 판단해 달라는 말. */
+    private val JUDGE = Regex("까(요)?\\??$|해야|돼|되나|충분")
+    private val GAUGE = Regex("(레진|기력) (\\d+)/\\d+")
     private const val MAX_LENGTH = 30
     private const val MAX_LIFE_LENGTH = 60
     private val LIFE_THINK = Regex("왜|이유|어떻게\\s?(해|하|줄)|줄이|줄일|아끼|괜찮|많은\\s?(편|거)|적은\\s?(편|거)|조언|추천|분석|비싸|비싼")

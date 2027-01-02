@@ -56,6 +56,7 @@ class ScreenWatcher(private val svc: EveAccessibilityService) {
 
     fun onChange() {
         val app = svc.applicationContext as EveApp
+        if (app.nap.asleep.value) return
         if (!app.settings.screenAwareEnabled && !app.settings.chatAwareEnabled && !perkOn(app)) return
         handler.removeCallbacks(check)
         handler.postDelayed(check, DEBOUNCE_MS)
@@ -69,6 +70,7 @@ class ScreenWatcher(private val svc: EveAccessibilityService) {
     /** 디바운스 뒤 호출(메인). 읽기·검사는 백그라운드, 카드만 메인에서. */
     private fun inspect() {
         val app = svc.applicationContext as EveApp
+        if (app.nap.asleep.value) return
         val s = app.settings
         val perk = perkOn(app)
         val ai = s.isConfigured && (s.screenAwareEnabled || s.chatAwareEnabled)

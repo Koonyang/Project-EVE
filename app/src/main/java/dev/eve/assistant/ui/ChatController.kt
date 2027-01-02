@@ -43,6 +43,7 @@ data class UiMessage(
 )
 
 private const val STOPPED = "멈췄어요."
+private val QUICK_STOPPED = mapOf(eve.core.CANCELLED to "취소했어요.", eve.core.NEED_UNLOCK to "잠금을 풀어야 할 수 있어요.")
 
 /** 앱 화면과 어시스턴트 세션이 함께 쓰는 대화 상태. 대화 원문은 메모리에만 두고, 끝나면 요약만 남긴다([talks]). */
 class ChatController(
@@ -207,6 +208,14 @@ class ChatController(
             onReply?.invoke(reply)
             return
         }
+        eve.core.QuickCommand.of(eve.core.stripWakeName(t, settings.assistantName), java.time.ZonedDateTime.now())?.let { call ->
+            runQuick(t, heard, call)
+            return
+        }
+        askAi(t, heard)
+    }
+
+    private fun askAi(t: String, heard: eve.core.voice.Heard?) {
         if (!settings.isConfigured) {
             add("설정 화면에서 서버 주소, 모델, API 키를 먼저 입력해 주세요.", error = true)
             return
@@ -228,13 +237,7 @@ class ChatController(
                     name = settings.assistantName, routines = routineSummary(routines.routines.value),
                     screenAgent = settings.screenAgentEnabled &&
                         dev.eve.assistant.access.EveAccessibilityService.isEnabled(appContext),
-                    memoryBlock = if (canSeeMemories()) listOf(
-                        eve.core.memory.selectMemories(
-                            memory.book.value, t,
-                            history.takeLast(4).filter { it.role != "system" }.mapNotNull { it.content },
-                        ).toPrompt(),
-                        talks.promptBlock(),
-                    ).filter { it.isNotEmpty() }.joinToString("\n\n") else "",
+                    memoryBlock = memoryBlock(t),
                     heardNote = heard?.let { vocabulary?.note(it, private = canSeeMemories()) ?: it.note() }.orEmpty(),
                     strongClient = eve.core.strongClientFor(settings.baseUrl, settings.apiKey,
                         settings.model, settings.strongModel, settings.thinkingEffort),
@@ -289,6 +292,53 @@ class ChatController(
         draftTurn++
         _draft.value = null
         onDraft?.invoke(null)
+    }
+
+    private fun memoryBlock(t: String): String = if (canSeeMemories()) listOf(
+        eve.core.memory.selectMemories(
+            memory.book.value, t,
+            history.takeLast(4).filter { it.role != "system" }.mapNotNull { it.content },
+        ).toPrompt(),
+        talks.promptBlock(),
+    ).filter { it.isNotEmpty() }.joinToString("\n\n") else ""
+
+    /** 뻔한 명령은 AI 없이 한다. 기록은 도구를 부른 것과 똑같이 남긴다. 해내지 못했으면 AI가 처음부터 맡는다. */
+    private fun runQuick(t: String, heard: eve.core.voice.Heard?, call: eve.core.FunctionCall) {
+        _busy.value = true
+        stopped = false
+        job = scope.launch {
+            var handOver = false
+            try {
+                val action = eve.core.ToolParser.parse(call.name, call.arguments).getOrThrow()
+                val known = action !is Action.OpenApp || withContext(Dispatchers.IO) {
+                    eve.core.exactApp(action.name, dev.eve.assistant.exec.Launcher(appContext) {}.apps()) != null
+                }
+                if (!known) { handOver = true; return@launch }
+                val result = loggedExecutor.execute(action)
+                val stop = result == eve.core.CANCELLED || result == eve.core.NEED_UNLOCK
+                val reply = if (stop) QUICK_STOPPED.getValue(result)
+                    else eve.core.QuickReply.of(t, listOf(action to result), java.time.ZonedDateTime.now(), casual = eve.core.casualIn(memoryBlock(t)))
+                        // 이미 했는데 AI에 넘기면 두 번 한다.
+                        ?: result.takeIf { eve.core.ClaimCheck.acted(call.name, it) }
+                if (reply == null) { handOver = true; return@launch }
+                eve.core.ChatLog.sink("AI 없이 처리: ${call.name}")
+                val id = "quick_${history.size}"
+                history += ChatMessage("user", t)
+                history += ChatMessage("assistant", "", listOf(eve.core.ToolCall(id, function = call)))
+                history += ChatMessage("tool", result, toolCallId = id)
+                history += ChatMessage("assistant", reply)
+                add(reply, turn = lastTurn())
+                onReply?.invoke(reply)
+            } catch (e: CancellationException) {
+                if (stopped) add(STOPPED)
+                throw e
+            } catch (e: Exception) {
+                handOver = true
+            } finally {
+                _busy.value = false
+                if (handOver) askAi(t, heard)
+            }
+        }
     }
 
     /** 부르는 말이 걸린 루틴은 AI 없이 바로 실행(무료 모델 한도 절약). */

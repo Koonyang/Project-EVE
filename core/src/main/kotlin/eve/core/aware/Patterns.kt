@@ -17,6 +17,11 @@ object AwarePatterns {
 
     fun isOtp(text: String): Boolean = OTP.containsMatchIn(text)
 
+    /** 법에 따라 광고 문자 맨 앞에 붙는 표시. 통신사가 붙이는 [Web발신]은 건너뛴다. */
+    private val AD = Regex("""^\s*(\[[^\]\n]{1,12}]\s*)?[(\[]\s*광고\s*[)\]]""")
+
+    fun isMarkedAd(text: String): Boolean = AD.containsMatchIn(text)
+
     /** 날짜와 시간이 함께 있어야 일정으로 본다. */
     fun hasSchedule(text: String): Boolean = DATE.containsMatchIn(text) && TIME.containsMatchIn(text)
 

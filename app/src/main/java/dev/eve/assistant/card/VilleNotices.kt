@@ -38,6 +38,7 @@ enum class VilleChannel(val id: String, val old: String, val label: String, val 
     BRIEF("ville_brief", "brief", "아침 브리핑", CardKind.ASK),
     GENSHIN("ville_genshin", "genshin", "원신", CardKind.ASK),
     COMPARE("ville_compare", "compare", "비교 레포트", CardKind.ASK),
+    BATTERY("ville_battery", "battery", "배터리 절전", CardKind.ASK),
 }
 
 /** 빌레 얼굴·색·소리를 입힌 알림과, 그와 짝인 카드. */

@@ -55,7 +55,7 @@ class TalkKeeper(
 
     /** AI가 답했다. 조용해지면 요약하도록 시계를 다시 맞춘다. */
     @Synchronized fun answered(history: List<ChatMessage>) {
-        if (!enabled() || talk.blocked) return
+        if (!enabled() || talk.blocked || !Talks.worthKeeping(history)) return
         talk.pending = Talks.transcript(history)
         talk.endedAt = now()
         timer?.cancel()

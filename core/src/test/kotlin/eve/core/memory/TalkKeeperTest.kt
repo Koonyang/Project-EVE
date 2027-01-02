@@ -46,6 +46,18 @@ class TalkKeeperTest {
         assertEquals(listOf("요약1"), k.texts())
     }
 
+    @Test fun plainCommandsAreNotSummarized() = runTest {
+        val ai = Ai { "요약$it" }
+        val k = keeper(ai)
+        fun command(t: String) = listOf(ChatMessage("user", t),
+            ChatMessage("assistant", "", listOf(eve.core.ToolCall("1", function = eve.core.FunctionCall("device_control", "{}")))),
+            ChatMessage("tool", "손전등 켬", toolCallId = "1"), ChatMessage("assistant", "손전등 켰어요."))
+        k.answered(command("손전등 켜줘")); advanceUntilIdle()
+        assertEquals(0, ai.asked.size)
+        k.answered(command("손전등 켜줘") + talk("나 이사 가")); advanceUntilIdle()
+        assertEquals(listOf("요약1"), k.texts())
+    }
+
     @Test fun continuedTalkUpdatesSameSummaryWithPrevious() = runTest {
         val ai = Ai { "요약$it" }
         val k = keeper(ai)

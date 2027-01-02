@@ -75,6 +75,8 @@ data class BackupSettings(
     val genshinDailyHour: Int? = null,
     /** 장 보는 마트. null이면 이 칸이 없던 백업. */
     val foodMarts: List<String>? = null,
+    /** 배터리가 적을 때 절전을 물을지. null이면 이 칸이 없던 백업. */
+    val batteryNap: Boolean? = null,
 ) {
     val listenRules get() = ListenRules(away, sleepHours, heavyUseHours, drop, charging, headset)
 }
